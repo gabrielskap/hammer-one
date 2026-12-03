@@ -1,0 +1,26 @@
+import { areas } from '../domain/catalog'
+import { userAccess } from '../domain/access'
+import type { DemoState, User } from '../domain/model'
+import type { icons } from '../ui/icons'
+
+export type NavItem = { path: string; name: string; icon: keyof typeof icons; id: string }
+
+export const moduleLinks: NavItem[] = areas.map(area => ({ path: `/modulos/${area.id}`, name: area.name, icon: area.icon, id: area.id }))
+export const home: NavItem = { path: '/', name: 'Visão geral', icon: 'home', id: 'dashboard' }
+export const modules: NavItem = { path: '/modulos', name: 'Módulos', icon: 'layers', id: '' }
+export const approvals: NavItem = { path: '/aprovacoes', name: 'Aprovações', icon: 'approvals', id: 'approvals' }
+export const adminLinks: NavItem[] = [
+  { path: '/usuarios', name: 'Usuários', icon: 'people', id: 'users' },
+  { path: '/perfis', name: 'Perfis e permissões', icon: 'shield', id: 'profiles' },
+  { path: '/organizacao', name: 'Estrutura organizacional', icon: 'org', id: 'organization' },
+  { path: '/auditoria', name: 'Auditoria local', icon: 'audit', id: 'audit' },
+  { path: '/configuracoes', name: 'Configurações', icon: 'settings', id: 'settings' },
+]
+export const allLinks = [home, modules, approvals, ...adminLinks, ...moduleLinks]
+
+export function visibleLinks(state: DemoState, user: User) {
+  const operational = moduleLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id))
+  return [home, modules, approvals, ...adminLinks, ...operational].filter(item =>
+    !item.id || userAccess(state, user, { resource: item.id, action: 'read', target: {} }),
+  )
+}

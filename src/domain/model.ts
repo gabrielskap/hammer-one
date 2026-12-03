@@ -1,0 +1,120 @@
+import { z } from 'zod'
+import { actions, areas, resourceById } from './catalog'
+
+export const orgTypes = {
+  company: 'Empresa',
+  branch: 'Filial',
+  department: 'Departamento',
+  costCenter: 'Centro de custo',
+  position: 'Cargo',
+  team: 'Equipe',
+  project: 'Projeto',
+} as const
+
+export type OrgType = keyof typeof orgTypes
+export const scopeLabels = { ...orgTypes, owner: 'Responsável pelo registro' }
+export type Dimension = keyof typeof scopeLabels
+export const orgTypeList = Object.keys(orgTypes) as OrgType[]
+export const dimensions = Object.keys(scopeLabels) as Dimension[]
+export const parentTypes: Record<OrgType, OrgType[]> = {
+  company: [],
+  branch: ['company'],
+  department: ['company', 'branch', 'department'],
+  costCenter: ['company', 'branch', 'department', 'costCenter'],
+  position: ['company', 'department'],
+  team: ['company', 'branch', 'department'],
+  project: ['company', 'branch', 'department', 'team'],
+}
+
+const id = z.string().min(1)
+const name = z.string().trim().min(2, 'Informe ao menos 2 caracteres.').max(80, 'Use até 80 caracteres.')
+const description = z.string().trim().max(240, 'Use até 240 caracteres.')
+const assignment = z.object({
+  organizationId: z.string(),
+  profileIds: z.array(id),
+})
+const periodEnd = z.union([z.literal(''), z.iso.date('Informe uma data válida.')])
+
+export const userInputSchema = assignment.extend({
+  name,
+  email: z.string().trim().toLowerCase().pipe(z.email('Informe um e-mail de demonstração válido.'))
+    .refine(email => email.endsWith('.example') || email.endsWith('@example.com'), 'Use um e-mail fictício, como nome@hammer.example.'),
+}).extend({
+  profileIds: z.array(id).min(1, 'Selecione pelo menos um perfil.'),
+})
+
+export const conditionSchema = z.discriminatedUnion('mode', [
+  z.object({ dimension: z.enum(dimensions), mode: z.literal('subject') }),
+  z.object({ dimension: z.enum(dimensions), mode: z.literal('value'), value: id }),
+])
+
+export const grantSchema = z.object({
+  resource: id,
+  actions: z.array(z.enum(Object.keys(actions) as (keyof typeof actions)[])).min(1, 'Marque ao menos uma ação.'),
+  scope: z.array(conditionSchema),
+  expiresOn: periodEnd,
+}).superRefine((grant, context) => {
+  const resource = resourceById.get(grant.resource)
+  if (!resource || grant.actions.some(action => !resource.actions.includes(action))) {
+    context.addIssue({ code: 'custom', path: ['actions'], message: 'Selecione ações válidas para o recurso.' })
+  }
+  if (new Set(grant.scope.map(item => item.dimension)).size !== grant.scope.length) {
+    context.addIssue({ code: 'custom', path: ['scope'], message: 'Cada atributo pode aparecer uma vez por regra.' })
+  }
+})
+
+export const profileInputSchema = z.object({
+  name,
+  description,
+  grants: z.array(grantSchema),
+})
+
+export const orgInputSchema = z.object({
+  name,
+  code: z.string().trim().min(1, 'Informe um código.').max(20, 'Use até 20 caracteres.'),
+  type: z.enum(orgTypeList),
+  parentId: z.string(),
+})
+
+export const settingsSchema = z.object({
+  workspaceName: name,
+  timeZone: z.enum(['America/Sao_Paulo', 'America/Manaus', 'UTC']),
+  enabledAreas: z.array(z.enum(areas.map(area => area.id))),
+})
+
+const userSchema = userInputSchema.extend({ id, active: z.boolean() })
+const profileSchema = profileInputSchema.extend({ id, active: z.boolean() })
+const orgSchema = orgInputSchema.extend({ id, active: z.boolean() })
+
+export const approvalSchema = z.object({
+  id, title: z.string(), ownerId: id, team: z.string(), date: z.iso.date(),
+  status: z.enum(['pending', 'approved', 'returned']),
+})
+
+export const eventSchema = z.object({
+  id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
+  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals']),
+})
+
+export const stateSchema = z.object({
+  version: z.literal(1),
+  users: z.array(userSchema),
+  profiles: z.array(profileSchema),
+  org: z.array(orgSchema),
+  settings: settingsSchema,
+  approvals: z.array(approvalSchema),
+  activity: z.array(eventSchema),
+})
+
+export type UserInput = z.infer<typeof userInputSchema>
+export type ProfileInput = z.infer<typeof profileInputSchema>
+export type OrgInput = z.infer<typeof orgInputSchema>
+export type Settings = z.infer<typeof settingsSchema>
+export type Grant = z.infer<typeof grantSchema>
+export type ScopeCondition = z.infer<typeof conditionSchema>
+export type User = z.infer<typeof userSchema>
+export type Profile = z.infer<typeof profileSchema>
+export type OrgUnit = z.infer<typeof orgSchema>
+export type Approval = z.infer<typeof approvalSchema>
+export type Activity = z.infer<typeof eventSchema>
+export type DemoState = z.infer<typeof stateSchema>

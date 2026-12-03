@@ -1,0 +1,77 @@
+import { areas, resources } from '../domain/catalog'
+import type { DemoState } from '../domain/model'
+
+export const demoAccounts = [
+  { id: 'lucas', name: 'Lucas Almeida', label: 'Administrador demo', initials: 'LA', detail: 'Explore cadastros, perfis e configurações.' },
+  { id: 'nina', name: 'Nina Costa', label: 'Consulta demo', initials: 'NC', detail: 'Veja a navegação com acesso limitado.' },
+] as const
+
+export const seed: DemoState = {
+  version: 1,
+  org: [
+    { id: 'hammer', name: 'Hammer Consult · Demo', code: 'HAM', type: 'company', parentId: '', active: true },
+    { id: 'sao-paulo', name: 'São Paulo', code: 'SP', type: 'branch', parentId: 'hammer', active: true },
+    { id: 'admin', name: 'Administração', code: 'ADM', type: 'department', parentId: 'sao-paulo', active: true },
+    { id: 'operations', name: 'Operações', code: 'OPS', type: 'department', parentId: 'sao-paulo', active: true },
+    { id: 'finance', name: 'Financeiro', code: 'FIN', type: 'department', parentId: 'sao-paulo', active: true },
+    { id: 'cost-01', name: 'Operações corporativas', code: 'CC-01', type: 'costCenter', parentId: 'operations', active: true },
+    { id: 'analyst', name: 'Analista', code: 'ANA', type: 'position', parentId: 'operations', active: true },
+    { id: 'team-01', name: 'Equipe Atlas', code: 'ATLAS', type: 'team', parentId: 'operations', active: true },
+    { id: 'project-01', name: 'Projeto Horizonte', code: 'HZT', type: 'project', parentId: 'team-01', active: true },
+  ],
+  users: [
+    { id: 'lucas', name: 'Lucas Almeida', email: 'lucas@hammer.example', organizationId: 'admin', profileIds: ['administrator'], active: true },
+    { id: 'nina', name: 'Nina Costa', email: 'nina@hammer.example', organizationId: 'operations', profileIds: ['viewer'], active: true },
+    { id: 'marina', name: 'Marina Ribeiro', email: 'marina@hammer.example', organizationId: 'finance', profileIds: ['finance'], active: true },
+    { id: 'andre', name: 'André Santos', email: 'andre@hammer.example', organizationId: 'team-01', profileIds: ['viewer'], active: true },
+    { id: 'beatriz', name: 'Beatriz Lima', email: 'beatriz@hammer.example', organizationId: 'operations', profileIds: ['viewer'], active: false },
+  ],
+  profiles: [
+    {
+      id: 'administrator', name: 'Administração demo', description: 'Acesso amplo para explorar e configurar o ambiente de demonstração.', active: true,
+      grants: resources.map(resource => ({ resource: resource.id, actions: [...resource.actions], scope: [], expiresOn: '' })),
+    },
+    {
+      id: 'viewer', name: 'Consulta operacional', description: 'Visão geral, projetos e central de aprovações em modo de consulta.', active: true,
+      grants: ['dashboard', 'projetos', 'approvals'].map(resource => ({ resource, actions: ['read'], scope: [], expiresOn: '' })),
+    },
+    {
+      id: 'finance', name: 'Analista financeiro', description: 'Consulta o módulo financeiro e exemplifica escopo por departamento.', active: true,
+      grants: [
+        { resource: 'dashboard', actions: ['read'], scope: [], expiresOn: '' },
+        { resource: 'financeiro', actions: ['read'], scope: [], expiresOn: '' },
+        { resource: 'financeiro.lancamentos', actions: ['read'], scope: [{ dimension: 'department', mode: 'subject' }], expiresOn: '' },
+      ],
+    },
+  ],
+  settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo', enabledAreas: areas.map(area => area.id) },
+  approvals: [
+    { id: 'req-101', title: 'Revisão do material de integração', ownerId: 'nina', team: 'Operações', date: '2026-11-28', status: 'pending' },
+    { id: 'req-102', title: 'Atualização do cadastro da equipe', ownerId: 'lucas', team: 'Administração', date: '2026-11-26', status: 'pending' },
+    { id: 'req-103', title: 'Conferência de documentos do projeto', ownerId: 'andre', team: 'Equipe Atlas', date: '2026-11-24', status: 'pending' },
+    { id: 'req-104', title: 'Revisão do cronograma demonstrativo', ownerId: 'marina', team: 'Financeiro', date: '2026-11-20', status: 'approved' },
+  ],
+  activity: [
+    { id: 'event-1', title: 'Usuário cadastrado', detail: 'Marina Ribeiro · Financeiro', at: '2026-11-28T14:15:00Z', category: 'users' },
+    { id: 'event-2', title: 'Perfil atualizado', detail: 'Consulta operacional', at: '2026-11-27T16:40:00Z', category: 'profiles' },
+    { id: 'event-3', title: 'Equipe cadastrada', detail: 'Equipe Atlas · Operações', at: '2026-11-26T13:30:00Z', category: 'organization' },
+    { id: 'event-4', title: 'Solicitação aprovada', detail: 'Revisão do cronograma demonstrativo', at: '2026-11-20T12:00:00Z', category: 'approvals' },
+  ],
+}
+
+export const financeSeries = [
+  { month: 'Jan', income: 54, costs: 30 },
+  { month: 'Fev', income: 65, costs: 41 },
+  { month: 'Mar', income: 62, costs: 34 },
+  { month: 'Abr', income: 80, costs: 49 },
+  { month: 'Mai', income: 76, costs: 43 },
+  { month: 'Jun', income: 90, costs: 55 },
+  { month: 'Jul', income: 73, costs: 46 },
+  { month: 'Ago', income: 87, costs: 51 },
+  { month: 'Set', income: 78, costs: 50 },
+  { month: 'Out', income: 95, costs: 58 },
+  { month: 'Nov', income: 105, costs: 61 },
+  { month: 'Dez', income: 122, costs: 69 },
+]
+
+export const projectSample = { active: 8, focus: 'Projeto Horizonte' }

@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, Layers3, Plus, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { api } from '../../api/client'
+import type { HammerApi } from '../../api/contract'
+import { useApp } from '../../app/context'
+import { Badge, Button, ErrorText, LinkButton, Loading } from '../../ui/components'
+import { icons } from '../../ui/icons'
+import { ActivityList } from '../workspace/Activity'
+
+type DashboardData = Awaited<ReturnType<HammerApi['getDashboard']>>
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+
+function FinanceChart({ series }: { series: DashboardData['finance'] }) {
+  const [period, setPeriod] = useState(6)
+  const [selected, setSelected] = useState<string>()
+  const rows = series.slice(-period)
+  const detail = rows.find(row => row.month === selected) ?? rows.at(-1)
+  const axis = [150, 100, 50, 0]
+
+  return <section className="panel chart-panel">
+    <div className="panel-heading">
+      <div><h2>Panorama financeiro</h2><p>Receitas e despesas fictícias · 2026</p></div>
+      <select className="compact-select" aria-label="Período do gráfico" value={period} onChange={event => { setPeriod(Number(event.target.value)); setSelected(undefined) }}>
+        <option value={6}>6 meses</option><option value={12}>12 meses</option>
+      </select>
+    </div>
+    <div className="chart-legend"><span><i />Receitas</span><span><i />Despesas</span></div>
+    <div className="plot" aria-label="Receitas e despesas por mês">
+      <div className="axis" aria-hidden="true">{axis.map(value => <span key={value}>{value === 0 ? '0' : `${value} mil`}</span>)}</div>
+      <div className="chart-body">
+        <div className="gridlines" aria-hidden="true">{axis.map(value => <i key={value} />)}</div>
+        {rows.map(row => <button className="bar-group" type="button" key={row.month} aria-pressed={row.month === detail?.month}
+          aria-label={`${row.month}: receitas ${money.format(row.income * 1000)}, despesas ${money.format(row.costs * 1000)}`}
+          onClick={() => setSelected(row.month)}>
+          <span className="bars" aria-hidden="true"><i style={{ height: `${row.income / 1.5}%` }} /><i style={{ height: `${row.costs / 1.5}%` }} /></span>
+          <span className="month">{row.month}</span>
+        </button>)}
+      </div>
+    </div>
+    {detail && <div className="chart-detail" aria-live="polite"><strong>{detail.month}</strong><span>Receitas {money.format(detail.income * 1000)}</span><span>Despesas {money.format(detail.costs * 1000)}</span></div>}
+  </section>
+}
+
+export function Dashboard() {
+  const { user, state, links, can } = useApp()
+  const financeVisible = links.some(link => link.id === 'financeiro')
+  const projectsVisible = links.some(link => link.id === 'projetos')
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard })
+  const approvalCount = state.approvals.filter(item => item.status === 'pending').length
+  const activeUsers = state.users.filter(item => item.active).length
+  const shortcuts = [
+    { label: 'Gerenciar usuários', detail: 'Cadastros e acessos', path: '/usuarios', id: 'users', Icon: UsersRound, color: 'mint' },
+    { label: 'Perfis e permissões', detail: 'Regras e escopos', path: '/perfis', id: 'profiles', Icon: ShieldCheck, color: 'violet' },
+    { label: 'Estrutura organizacional', detail: 'Unidades, equipes e cargos', path: '/organizacao', id: 'organization', Icon: Building2, color: 'blue' },
+    { label: 'Central de aprovações', detail: 'Análise de solicitações demo', path: '/aprovacoes', id: 'approvals', Icon: ClipboardCheck, color: 'sand' },
+  ].filter(item => can(item.id, 'read'))
+  const last = data?.finance.at(-1)
+  const prior = data?.finance.at(-2)
+  const trend = last && prior ? (last.income / prior.income - 1) : undefined
+  const percent = trend === undefined ? '' : new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(trend)
+  const cards = [
+    { show: financeVisible && last, label: 'Receitas demo', value: last ? money.format(last.income * 1000) : '', note: 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: '/modulos/financeiro' },
+    { show: projectsVisible && data, label: 'Projetos em andamento', value: data?.projects.active, note: data?.projects.focus, icon: BriefcaseBusiness, color: 'blue', path: '/modulos/projetos' },
+    { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados na demo`, icon: UsersRound, color: 'violet', path: '/usuarios' },
+    { show: can('approvals', 'read'), label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações da demonstração', icon: ClipboardCheck, color: 'sand', path: '/aprovacoes' },
+  ].filter(item => item.show)
+  const operational = links.filter(link => link.path.startsWith('/modulos/'))
+  const highlights = ['financeiro', 'rh-dp', 'projetos', 'importacoes'].map(id => operational.find(item => item.id === id)).filter(item => item !== undefined)
+
+  return <div className="dashboard page-stack">
+    <header className="dashboard-heading">
+      <div><h1>Visão geral</h1><p>Acompanhe os indicadores e acesse as áreas do workspace.</p></div>
+      <Badge tone="green">Ambiente demo</Badge>
+    </header>
+    <section className="welcome">
+      <div className="welcome-art" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+      <div className="welcome-content">
+        <h2>Olá, {user.name.split(' ')[0]}.</h2>
+        <p>Bem-vindo ao {state.settings.workspaceName}. Explore os módulos e gerencie a estrutura corporativa em um único lugar.</p>
+        <Link to="/modulos" className="welcome-link">Explorar módulos <ArrowRight size={16} /></Link>
+      </div>
+    </section>
+    {error && <div className="panel p-4"><ErrorText error={error} /><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
+    {cards.length > 0 && <section className="metrics" aria-label="Indicadores">
+      {cards.map(card => <Link to={card.path} className="panel metric" key={card.label}>
+        <div className="metric-top"><span className={`tile-icon tile-${card.color}`}><card.icon size={19} /></span><ArrowUpRight size={16} className="metric-arrow" /></div>
+        <span className="metric-label">{card.label}</span>
+        <strong>{card.value}</strong>
+        <div className="metric-note">{card.trend && <span className="trend">{card.up ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{card.trend}</span>}{card.note}</div>
+      </Link>)}
+    </section>}
+    {(financeVisible || shortcuts.length > 0) && <div className={`dashboard-grid ${!financeVisible || !shortcuts.length ? 'dashboard-grid-single' : ''}`}>
+      {financeVisible && data && <FinanceChart series={data.finance} />}
+      {financeVisible && isPending && <section className="panel"><Loading /></section>}
+      {shortcuts.length > 0 && <section className="panel shortcuts-panel">
+        <div className="panel-heading"><div><h2>Acessos rápidos</h2><p>Páginas disponíveis para sua conta</p></div></div>
+        <div className="shortcut-list">{shortcuts.map(({ label, detail, path, Icon, color }) => <Link to={path} key={path}>
+          <span className={`tile-icon tile-${color}`}><Icon size={17} /></span><span><strong>{label}</strong><small>{detail}</small></span><ArrowRight size={16} />
+        </Link>)}</div>
+      </section>}
+    </div>}
+    {(can('audit', 'read') || highlights.length > 0) && <div className={`dashboard-grid ${!can('audit', 'read') || !highlights.length ? 'dashboard-grid-single' : ''}`}>
+      {can('audit', 'read') && <section className="panel">
+        <div className="panel-heading"><div><h2>Atividade recente</h2><p>Alterações registradas no ambiente demo</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
+        <ActivityList events={state.activity.slice(0, 4)} timeZone={state.settings.timeZone} />
+      </section>}
+      {highlights.length > 0 && <section className="panel shortcuts-panel">
+        <div className="panel-heading"><div><h2>Módulos em planejamento</h2><p>Conheça o escopo de cada área</p></div><Layers3 className="muted" size={19} /></div>
+        <div className="shortcut-list">{highlights.map(item => { const Icon = icons[item.icon]; return <Link to={item.path} key={item.id}>
+          <span className="tile-icon tile-mint"><Icon size={17} /></span><span><strong>{item.name}</strong></span><ArrowRight size={16} />
+        </Link> })}</div>
+        <div className="panel-bottom"><Link className="text-link" to="/modulos"><Plus size={15} /> Ver catálogo de módulos</Link></div>
+      </section>}
+    </div>}
+  </div>
+}
