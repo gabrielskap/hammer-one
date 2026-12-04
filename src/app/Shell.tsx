@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { icons } from '../ui/icons'
-import { Badge, Empty, IconButton, initials, Loading, Modal } from '../ui/components'
+import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
 import { useApp } from './context'
 import { adminLinks, type NavItem } from './navigation'
 import { Brand } from './Login'
@@ -12,7 +12,7 @@ import { setSession } from './session'
 function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { links, state, user } = useApp()
   const [expanded, setExpanded] = useState(false)
-  const main = links.filter(link => ['/', '/modulos', '/modulos/solicitacoes', '/aprovacoes'].includes(link.path))
+  const main = links.filter(link => ['/', '/modulos', '/modulos/solicitacoes', '/aprovacoes', '/modulos/portal', '/modulos/tarefas'].includes(link.path))
   const admin = links.filter(link => adminLinks.some(item => item.id === link.id))
   const operations = links.filter(link => link.path.startsWith('/modulos/') && !main.includes(link))
   const featured = ['financeiro', 'rh-dp', 'projetos', 'importacoes', 'relatorios']
@@ -44,7 +44,7 @@ function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNav
 
 type Panel = 'search' | 'alerts' | 'menu' | 'about' | null
 
-export function Shell({ dark, onTheme }: { dark: boolean; onTheme: () => void }) {
+export function Shell({ dark, onTheme, workspaceError, retry }: { dark: boolean; onTheme: () => void; workspaceError?: Error | null; retry?: () => void }) {
   const workspace = useApp()
   const { state, user, links, can } = workspace
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('hammer-one:collapsed') === 'yes')
@@ -122,7 +122,13 @@ export function Shell({ dark, onTheme }: { dark: boolean; onTheme: () => void })
           <IconButton label="Sobre a demonstração" className="about-trigger" onClick={() => setPanel('about')}><CircleHelp size={19} /></IconButton>
         </div>
       </header>
-      <main id="main-content" className="main" tabIndex={-1}><Suspense fallback={<Loading />}><Outlet /></Suspense></main>
+      <main id="main-content" className="main" tabIndex={-1}>
+        {workspaceError && <div className="panel form-body mb-4">
+          <strong>Dados da última atualização</strong><ErrorText error={workspaceError} />
+          <div><Button variant="outline" onClick={retry}>Tentar novamente</Button></div>
+        </div>}
+        <Suspense fallback={<Loading />}><Outlet /></Suspense>
+      </main>
       <footer className="workspace-footer"><span>Hammer One</span><span>V0.1 · Ambiente de demonstração</span></footer>
     </div>
     {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre páginas, módulos e registros disponíveis para sua conta." onClose={close}>

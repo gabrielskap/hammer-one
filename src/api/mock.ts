@@ -1,14 +1,16 @@
 import { activeDate, orgAncestors, orgAttributes, userAccess } from '../domain/access'
 import type { AccessRequest, Attributes } from '../domain/access'
+import { bookArea, bookDefinition, bookResource, projectBooks, workspaceBooks } from '../domain/books'
 import {
-  legacyStateSchema, orgInputSchema, parentTypes, profileInputSchema, projectInputSchema,
-  requestDecisionSchema, requestInputSchema, settingsSchema, stateSchema, taskInputSchema, taskStatusSchema, userInputSchema,
+  legacyStateSchema, orgInputSchema, parentTypes, profileInputSchema, projectInputSchema, projectStateSchema,
+  requestDecisionSchema, requestInputSchema, settingsSchema, stateSchema, taskInputSchema, taskStatusSchema, userInputSchema, workRecordFields,
 } from '../domain/model'
 import type { Activity, DemoState, Grant } from '../domain/model'
 import { projectTarget, projectTaskResource } from '../domain/projects'
+import { workRecordTarget } from '../domain/work-records'
 import { importHistoryStorageKey } from './import-history'
 import type { HammerApi } from './contract'
-import { financeSeries, seed } from './fixtures'
+import { financeSeries, seed, viewerTools } from './fixtures'
 
 export const storageKey = 'hammer-one:workspace:v1'
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
@@ -28,7 +30,7 @@ function globalReadOnly(grants: Grant[], resource: string) {
   return matches.length === 1 && isGlobal(grant) && grant.actions.length === 1 && grant.actions[0] === 'read' ? grant : undefined
 }
 
-function upgradeLegacyDemo(state: ReturnType<typeof legacyStateSchema.parse>): DemoState {
+function upgradeLegacyDemo(state: ReturnType<typeof legacyStateSchema.parse>): ReturnType<typeof projectStateSchema.parse> {
   const admin = state.profiles.find(profile => profile.id === 'administrator')
   if (admin) {
     const hasAdminGrant = (resource: string, action: AccessRequest['action']) => admin.grants.some(grant =>
@@ -75,6 +77,39 @@ function upgradeLegacyDemo(state: ReturnType<typeof legacyStateSchema.parse>): D
   }
 }
 
+function upgradeProjectDemo(state: ReturnType<typeof projectStateSchema.parse>): DemoState {
+  const admin = state.profiles.find(profile => profile.id === 'administrator')
+  const unrestricted = (grants: Grant[], resource: string, action: AccessRequest['action']) =>
+    grants.some(grant => grant.resource === resource && isGlobal(grant) && grant.actions.includes(action))
+
+  if (admin && unrestricted(admin.grants, 'settings', 'update') && unrestricted(admin.grants, 'users', 'create')) {
+    for (const book of workspaceBooks) {
+      if (bookResource(book) === book) globalReadOnly(admin.grants, book)?.actions.push('create', 'update')
+    }
+    for (const resource of [...projectBooks, 'relatorios.metas'] as const) {
+      const area = bookArea(resource)
+      const management = area === 'projetos' ? 'update' : 'export'
+      if (unrestricted(admin.grants, area, 'read') && unrestricted(admin.grants, area, management) &&
+        !admin.grants.some(grant => grant.resource === resource)) {
+        admin.grants.push({ resource, actions: ['read', 'create', 'update'], scope: [], expiresOn: '' })
+      }
+    }
+  }
+
+  const viewer = state.profiles.find(profile => profile.id === 'viewer')
+  const priorViewer = seed.profiles.find(profile => profile.id === 'viewer')!
+  const priorGrants = priorViewer.grants.filter(grant => !viewerTools.some(id => id === grant.resource))
+  if (viewer && viewer.name === priorViewer.name && viewer.description === priorViewer.description &&
+    viewer.grants.length === priorGrants.length && priorGrants.every(expected => viewer.grants.some(grant =>
+      grant.resource === expected.resource && isGlobal(grant) && grant.actions.length === expected.actions.length &&
+      expected.actions.every(action => grant.actions.includes(action)),
+    ))) {
+    viewer.grants.push(...viewerTools.map(resource => ({ resource, actions: ['read' as const], scope: [], expiresOn: '' })))
+  }
+  const sampleProject = state.org.some(unit => unit.id === 'project-01' && unit.type === 'project' && unit.name === 'Projeto Horizonte' && unit.code === 'HZT')
+  return { ...state, version: 4, workRecords: structuredClone(seed.workRecords.filter(row => !row.projectId || sampleProject)) }
+}
+
 export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, latency = 140): HammerApi {
   function load(): DemoState {
     const raw = storage.getItem(storageKey)
@@ -83,8 +118,10 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         const json: unknown = JSON.parse(raw)
         const parsed = stateSchema.safeParse(json)
         if (parsed.success) return parsed.data
+        const projectState = projectStateSchema.safeParse(json)
+        if (projectState.success) return upgradeProjectDemo(projectState.data)
         const legacy = legacyStateSchema.safeParse(json)
-        if (legacy.success) return upgradeLegacyDemo(legacy.data)
+        if (legacy.success) return upgradeProjectDemo(upgradeLegacyDemo(legacy.data))
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error
       }
@@ -332,6 +369,28 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         if (task.status === nextStatus) return
         task.status = nextStatus
         record(state, 'tasks', nextStatus === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada', `${task.title} · ${project.name}`)
+      })
+    },
+    async saveWorkRecord(actor, input, id) {
+      const values = workRecordFields.parse(input)
+      const area = bookArea(values.book)
+      const resource = bookResource(values.book)
+      await write(state => {
+        if (!state.settings.enabledAreas.includes(area)) throw new Error('O módulo está desativado.')
+        requireAccess(state, actor, area, 'read')
+        if (area === 'projetos') editableProject(state, values.projectId)
+        else if (values.projectId) throw new Error('O vínculo com projetos é reservado aos registros do projeto.')
+        const current = id ? find(state.workRecords, id) : undefined
+        if (current && (current.book !== values.book || current.projectId !== values.projectId)) throw new Error('O vínculo do registro é fixo.')
+        if (current) requireAccess(state, actor, resource, 'update', workRecordTarget(state, current))
+        const target = workRecordTarget(state, values)
+        requireAccess(state, actor, resource, 'read', target)
+        requireAccess(state, actor, resource, current ? 'update' : 'create', target)
+        requireActiveAssignee(state, values.ownerId, current?.ownerId)
+        const updatedAt = new Date().toISOString()
+        if (current) Object.assign(current, values, { updatedAt })
+        else state.workRecords.unshift({ ...values, id: crypto.randomUUID(), updatedAt })
+        record(state, 'records', current ? 'Registro atualizado' : 'Registro cadastrado', `${bookDefinition(values.book).title} · ${values.title}`)
       })
     },
     async resetDemo() {

@@ -1,31 +1,35 @@
-import { lazy, useEffect } from 'react'
+import { lazy, useEffect, type ComponentType } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { stateKey, useWorkspace } from '../api/client'
 import { storageKey } from '../api/mock'
 import { userAccess } from '../domain/access'
-import { areas, isDemoArea, type DemoAreaId } from '../domain/catalog'
+import { areas, type AreaId } from '../domain/catalog'
+import { workspaceBooks } from '../domain/books'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { Users } from '../features/admin/Users'
 import { Approvals, Audit } from '../features/workspace/Activity'
 import { ModuleCatalog, PlannedModule } from '../features/workspace/Modules'
-import { Empty, LinkButton, Loading } from '../ui/components'
+import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
 import { Workspace, useApp, type WorkspaceContext } from './context'
 import { Login } from './Login'
 import { visibleLinks } from './navigation'
-import { useSession } from './session'
+import { expiredSession, setSession, useSession } from './session'
 import { Shell } from './Shell'
 import { useTheme } from './theme'
 
 const Profiles = lazy(() => import('../features/admin/Profiles').then(module => ({ default: module.Profiles })))
 const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
-const demoPages = {
+const RecordPage = lazy(() => import('../features/records/Records').then(module => ({ default: module.Records })))
+const demoPages: Partial<Record<AreaId, ComponentType>> = {
   projetos: lazy(() => import('../features/projects/Projects').then(module => ({ default: module.Projects }))),
   importacoes: lazy(() => import('../features/imports/Imports').then(module => ({ default: module.Imports }))),
   solicitacoes: lazy(() => import('../features/workspace/Requests').then(module => ({ default: module.Requests }))),
   relatorios: lazy(() => import('../features/reports/Reports').then(module => ({ default: module.Reports }))),
-} satisfies Record<DemoAreaId, unknown>
+  portal: lazy(() => import('../features/workspace/Portal').then(module => ({ default: module.Portal }))),
+  tarefas: lazy(() => import('../features/workspace/Portal').then(module => ({ default: module.TaskCalendar }))),
+}
 
 function AccessDenied() {
   return <Empty title="Página indisponível" description="A página está desativada ou fora do acesso da conta atual." action={<LinkButton to="/modulos" back>Ver módulos disponíveis</LinkButton>} />
@@ -37,10 +41,10 @@ function AreaRoute() {
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
   if (!links.some(item => item.id === id)) return <AccessDenied />
-  if (isDemoArea(area.id)) {
-    const Page = demoPages[area.id]
-    return <Page />
-  }
+  const book = workspaceBooks.find(key => key === area.id)
+  if (book) return <RecordPage key={book} book={book} />
+  const Page = demoPages[area.id]
+  if (Page) return <Page />
   return <PlannedModule area={area} />
 }
 
@@ -50,8 +54,9 @@ function NotFound() {
 
 export function App() {
   const session = useSession()
+  const expired = session === expiredSession
   const { theme, toggle } = useTheme()
-  const workspace = useWorkspace()
+  const workspace = useWorkspace(Boolean(session) && !expired)
   const queryClient = useQueryClient()
   const state = workspace.data
   const user = state?.users.find(item => item.id === session && item.active)
@@ -64,8 +69,17 @@ export function App() {
     return () => window.removeEventListener('storage', sync)
   }, [queryClient])
 
-  if (session && workspace.isPending) return <Loading />
-  if (!user || !state) return <Login error={workspace.isError ? 'Falha ao carregar os dados locais.' : session ? 'A conta da sessão está indisponível.' : undefined} />
+  if (!session || expired) return <Login error={expired ? 'Sua sessão expirou. Entre novamente para continuar.' : undefined} resume={expired} />
+  if (workspace.isPending) return <Loading />
+  if (workspace.isError && !state) return <main className="main page-stack">
+    <Empty title="Workspace indisponível" description="O carregamento foi interrompido. Você pode tentar novamente." />
+    <ErrorText error={workspace.error} />
+    <div className="row-actions">
+      <Button disabled={workspace.isFetching} onClick={() => void workspace.refetch()}>{workspace.isFetching ? 'Carregando…' : 'Tentar novamente'}</Button>
+      <Button variant="outline" onClick={() => setSession('')}>Voltar à entrada</Button>
+    </div>
+  </main>
+  if (!user || !state) return <Login error="A conta da sessão está indisponível." />
 
   const links = visibleLinks(state, user)
   const context: WorkspaceContext = {
@@ -75,7 +89,7 @@ export function App() {
 
   return <Workspace.Provider value={context}>
     <Routes>
-      <Route element={<Shell key={user.id} dark={theme === 'dark'} onTheme={toggle} />}>
+      <Route element={<Shell key={user.id} dark={theme === 'dark'} onTheme={toggle} workspaceError={workspace.error} retry={() => void workspace.refetch()} />}>
         <Route index element={context.can('dashboard', 'read') ? <Dashboard /> : <Navigate to="/modulos" replace />} />
         <Route path="modulos" element={<ModuleCatalog />} />
         <Route path="modulos/:id" element={<AreaRoute />} />

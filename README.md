@@ -24,16 +24,20 @@ Abra o endereço local informado pelo Vite. Selecione **Administrador demo** par
 | Organização | Empresa, filial, departamento, centro de custo, cargo, equipe e projeto, com hierarquia, lista e edição |
 | Configurações | Nome do workspace, fuso horário e disponibilidade dos módulos |
 | Solicitações e aprovações | Envio e acompanhamento das próprias solicitações, aprovação ou devolução por outra conta autorizada, notificação local da decisão e histórico de alterações na auditoria |
-| Importações e integrações | Simulação com exemplos CSV e JSON, mapeamento, prévia, validação, duplicidades e histórico local |
-| Relatórios e metas | Consulta e exportação do recorte filtrado de usuários, estrutura organizacional e aprovações. A definição das metas fica em planejamento |
-| Projetos e Operações | Piloto com diretório de projetos, vínculo à estrutura organizacional, responsável, datas, quadro de tarefas e progresso calculado pelas atividades concluídas |
-| Demais módulos | Telas iniciais de planejamento para financeiro, RH e DP, CRM, licitações, contratos, compras e fornecedores, logística, patrimônio, estoque, TI, jurídico, compliance, fiscal e contábil, além dos demais módulos corporativos e evolutivos |
+| Importações e integrações | Exemplos e abertura local de CSV/JSON fictícios, separador configurável, mapeamento, prévia, validação, duplicidades e histórico do resumo |
+| Relatórios e metas | Consulta e exportação filtrada de usuários, estrutura organizacional e aprovações. Metas demo editáveis, com comparação à conclusão de tarefas no recorte visível |
+| Projetos e Operações | Diretório, quadro de tarefas, progresso, horas, medições, custos e previsões de faturamento demonstrativos por projeto |
+| Ferramentas corporativas | Documentos de texto com prévia e download, comunicados com publicação, portal do colaborador e calendário com filtros de projeto, responsável e situação |
+| Módulos operacionais | Cadastros e acompanhamento demo de contas a pagar e receber, oportunidades, contratos, cotações e registros de RH/DP |
+| Outros módulos | Telas de planejamento para licitações, logística, patrimônio, estoque, TI, jurídico, compliance, fiscal e contábil, além das áreas evolutivas |
 
 Para experimentar uma solicitação de ponta a ponta, envie-a como **Consulta demo**, troque para **Administrador demo** no mesmo navegador e analise-a em **Aprovações**. Ao voltar à conta solicitante, o sino oferece um atalho para a decisão.
 
-Em **Importações e Integrações**, os exemplos acompanham o aplicativo. **Registrar simulação** salva o resumo da prévia no histórico. O destino é um cadastro fictício usado somente na simulação.
+Em **Importações e Integrações**, escolha um exemplo ou abra um arquivo fictício em UTF-8 de até 1 MB e 500 registros. Para CSV, escolha vírgula, ponto e vírgula ou tabulação antes de abrir. Para JSON, use uma lista de objetos com valores simples. **Registrar simulação** guarda a origem genérica e as contagens da prévia. O conteúdo do arquivo é usado apenas na simulação em memória.
 
 Em **Projetos e Operações**, o **Administrador demo** pode cadastrar um projeto vinculado a uma unidade, criar tarefas para usuários fictícios e movimentá-las pelas situações do quadro. A conta **Consulta demo** pode explorar o piloto em modo de leitura. Ao voltar à **Visão geral**, os cartões e a lista de progresso mostram os dados disponíveis para a conta.
+
+Na ficha do projeto, use **Registros do projeto** para cadastrar horas, medições, custos e previsões de faturamento. A **Visão geral** acompanha as tarefas. O **Portal do colaborador** reúne tarefas próprias, solicitações, documentos e comunicados publicados.
 
 ### Semântica do simulador de acesso
 
@@ -49,7 +53,7 @@ O piloto usa os projetos da estrutura organizacional como cadastro de referênci
 - `src/features` organiza as páginas por funcionalidade. A interface consulta e altera dados por TanStack Query.
 - `src/ui` e `src/styles.css` contêm os componentes, tokens e padrões de layout. Tailwind CSS, Lucide e componentes locais com Radix Dialog seguem a composição do shadcn/ui.
 - `src/domain` contém o catálogo de recursos e módulos, contratos Zod, hierarquia e avaliação RBAC/ABAC. Os formulários de cadastro usam React Hook Form e validação Zod. O editor de regras mantém o rascunho local até a validação completa.
-- `src/api/contract.ts` define a interface consumida pela aplicação. `src/api/mock.ts` implementa essa interface com persistência no navegador e migra os cadastros da versão anterior. A simulação de importação mantém histórico local próprio, apagado junto com o restante dos dados em **Restaurar dados demo**. Uma implementação HTTP futura pode substituir o adaptador selecionado em `src/api/client.ts`.
+- `src/api/contract.ts` define a interface consumida pela aplicação. O adaptador local mantém cadastros e migra versões anteriores. O histórico de importação fica no navegador e é apagado junto com o restante da demonstração em **Restaurar dados demo**.
 - `public` guarda os PNGs oficiais fornecidos, preservados no formato original. A fonte também é servida localmente.
 
 ## Verificações
@@ -71,12 +75,25 @@ npm.cmd run test:e2e
 
 Para revisar o build localmente, execute `npm run preview` depois de `npm run build`. O diretório de saída é `dist/`.
 
+## Contrato HTTP de demonstração
+
+O modo padrão usa armazenamento local. Para testar a comunicação com um serviço de dados fictícios, configure `VITE_HAMMER_DEMO_API_URL` antes de iniciar ou compilar a aplicação. Use uma URL relativa servida na mesma origem ou um serviço de desenvolvimento autorizado. O protocolo desta opção é um contrato de teste para a interface.
+
+| Operação | Contrato de teste |
+| --- | --- |
+| Carregar workspace | `GET /workspace` com o JSON validado por `stateSchema` em `src/domain/model.ts` |
+| Carregar painel | `GET /dashboard` com `{ finance: [{ month, income, costs }] }` |
+| Gravar alterações | `POST /commands/<método>` com o corpo `{ "args": [...] }` na ordem do método em `src/api/contract.ts`. Retorne sucesso 2xx ao concluir |
+| Sessão e erros | 401 encaminha à entrada, 403 informa falta de acesso e falhas de rede ou 5xx oferecem nova tentativa nas consultas. A sessão demo expira após oito horas |
+
+O adaptador HTTP é para homologação com dados fictícios. O serviço definitivo deverá estabelecer a identidade e validar cada permissão no servidor. O contrato, a autenticação e as fontes de produção dependem da API da Hammer.
+
 ## Limites e backlog
 
-- A V0.1 roda no navegador com dados de exemplo e sessão local. Autenticação, autorização de produção, auditoria protegida, integrações e PostgreSQL serão implementados em etapas futuras.
+- A V0.1 usa dados de exemplo e uma sessão demo. Autenticação e auditoria de produção, fontes oficiais e PostgreSQL ficam para etapas futuras.
 - O Hammer One foi planejado para coexistir com os sistemas atuais. Identificar fontes, formatos e proprietários dos dados antes de adaptar a prévia demonstrativa a uma importação real com trilha de origem e reprocessamento.
 - Definir tipos de solicitação, responsáveis e alçadas; escolher indicadores e metas corporativas; validar quais dados podem ser exportados.
-- Levantar a execução real dos projetos, incluindo apontamentos, medições, custos e faturamento.
+- Homologar os campos, as etapas de aprovação e os valores de cada área. O piloto de projetos cobre lançamentos gerenciais fictícios. A operação oficial de medições e faturamento depende do levantamento.
 - Levantar a operação da Hammer e os processos de contabilidade e Departamento Pessoal. Validar alçadas, segregação de funções, escopos organizacionais, cadastros e fontes de indicadores antes da homologação.
 - Projetar a API modular futura com NestJS, PostgreSQL e Prisma, além de autenticação, políticas de acesso no servidor, contratos de dados e auditoria persistente.
 - Desenvolver RH e DP como um módulo integrado. O motor próprio de folha ficará para uma fase posterior, com rubricas, parâmetros versionados, vigência, simulação e homologação. A V0.1 contém a tela de planejamento e dados demonstrativos, sem cálculos legais ou transmissões oficiais.

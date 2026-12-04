@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { userAccess } from '../domain/access'
 import type { ProjectInput, TaskInput } from '../domain/model'
 import { projectProgress, projectTarget } from '../domain/projects'
-import { seed } from './fixtures'
+import { projectBooks, workspaceBooks } from '../domain/books'
+import { seed, viewerTools } from './fixtures'
 import { createMockApi, storageKey } from './mock'
 
 const project: ProjectInput = {
@@ -29,11 +30,15 @@ function workspace(initial?: unknown) {
 function legacyWorkspaceV2() {
   const state = structuredClone(seed)
   for (const profile of state.profiles) {
-    profile.grants = profile.grants.filter(grant => grant.resource !== 'projetos.tarefas')
+    profile.grants = profile.grants.filter(grant => !['projetos.tarefas', 'relatorios.metas', ...projectBooks.filter(book => book !== 'projetos.medicoes')].includes(grant.resource) &&
+      (profile.id !== 'viewer' || !viewerTools.some(resource => resource === grant.resource)))
+    for (const grant of profile.grants) {
+      if (workspaceBooks.some(book => book === grant.resource)) grant.actions = ['read']
+    }
     const projectGrant = profile.grants.find(grant => grant.resource === 'projetos')
     if (projectGrant) projectGrant.actions = ['read']
   }
-  return { ...state, version: 2, projectPlans: undefined, projectTasks: undefined }
+  return { ...state, version: 2, projectPlans: undefined, projectTasks: undefined, workRecords: undefined }
 }
 
 describe('API do piloto de projetos', () => {
@@ -157,7 +162,7 @@ describe('Migração para dados de projetos', () => {
     previous.approvals[0].title = 'Solicitação criada antes do piloto'
     const { api, values } = workspace(previous)
     const migrated = await api.getState()
-    expect(migrated.version).toBe(3)
+    expect(migrated.version).toBe(4)
     expect(migrated.org).toEqual(previous.org)
     expect(migrated.users).toEqual(previous.users)
     expect(migrated.approvals).toEqual(previous.approvals)
@@ -166,7 +171,7 @@ describe('Migração para dados de projetos', () => {
     expect(admin.grants.find(grant => grant.resource === 'projetos.tarefas')?.actions).toEqual(['read', 'create', 'update'])
     expect(migrated.profiles.find(profile => profile.id === 'viewer')?.grants.find(grant => grant.resource === 'projetos.tarefas')?.actions).toEqual(['read'])
     await api.saveProject('lucas', { ...project, name: 'Projeto anterior', code: 'PRJ-V2', parentId: 'operations' }, 'legacy-project')
-    expect(JSON.parse(values.get(storageKey)!)).toMatchObject({ version: 3 })
+    expect(JSON.parse(values.get(storageKey)!)).toMatchObject({ version: 4 })
     expect((await api.getState()).projectPlans.find(plan => plan.projectId === 'legacy-project')?.ownerId).toBe(project.ownerId)
   })
 
@@ -184,7 +189,12 @@ describe('Migração para dados de projetos', () => {
     })
     const { api } = workspace(previous)
     const migrated = await api.getState()
-    expect(migrated.profiles).toEqual(previous.profiles)
+    const migratedAdmin = migrated.profiles.find(profile => profile.id === 'administrator')!
+    expect(migratedAdmin.grants.find(grant => grant.resource === 'projetos')).toEqual(existingProjectGrant)
+    expect(migratedAdmin.grants.find(grant => grant.resource === 'solicitacoes')?.actions).toEqual(['read'])
+    expect(migratedAdmin.grants.some(grant => grant.resource === 'projetos.tarefas')).toBe(false)
+    expect(migrated.profiles.find(profile => profile.id === 'viewer')).toEqual(viewer)
+    expect(migrated.profiles.find(profile => profile.id === 'custom-project-profile')).toEqual(previous.profiles.at(-1))
     expect(migrated.settings).toEqual(previous.settings)
   })
 })

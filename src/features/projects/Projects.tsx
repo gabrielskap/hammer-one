@@ -10,6 +10,7 @@ import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
 import { projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { Badge, Button, Empty, ErrorText, IconButton, LinkButton, normalize, Notice, PageHeading } from '../../ui/components'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
+import { ProjectRecords } from '../records/Records'
 import './projects.css'
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
@@ -190,6 +191,7 @@ function ProjectDetail({ project }: { project: OrgUnit }) {
         })}
       </div> : <div className="panel"><Empty title="Nenhuma tarefa disponível" description="As tarefas aparecem conforme o escopo de consulta da conta." /></div>}
     </section>
+    <ProjectRecords project={project} />
     {editingProject && <ProjectEditor project={project} onClose={() => setEditingProject(false)} onSaved={() => {
       setEditingProject(false)
       setNotice('Projeto atualizado.')

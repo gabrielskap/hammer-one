@@ -9,7 +9,7 @@ import { RequestListTools, RequestStatusBadge, useRequestList } from './RequestL
 
 const eventIcons = {
   users: icons.people, profiles: icons.shield, organization: icons.org, settings: icons.settings,
-  approvals: icons.approvals, requests: icons.inbox, projects: icons.briefcase, tasks: icons.approvals,
+  approvals: icons.approvals, requests: icons.inbox, projects: icons.briefcase, tasks: icons.approvals, records: icons.file,
 }
 
 export function ActivityList({ events, timeZone }: { events: Activity[]; timeZone: string }) {
@@ -29,7 +29,7 @@ export function Audit() {
   const [filter, setFilter] = useState('all')
   const categories = {
     all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações',
-    requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos',
+    requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos', records: 'Registros',
   }
   return <div className="page-stack">
     <PageHeading title="Auditoria local" description="Veja as últimas alterações da demonstração armazenadas neste navegador." />

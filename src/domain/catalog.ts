@@ -1,3 +1,5 @@
+import { books, projectBooks } from './books'
+
 export const areas = [
   { id: 'diretoria', name: 'Diretoria', icon: 'chart', group: 'Gestão', description: 'Indicadores consolidados, metas e planejamento estratégico.', next: ['Definir indicadores, responsáveis e fontes de dados.', 'Validar a periodicidade das análises executivas.'] },
   { id: 'financeiro', name: 'Financeiro', icon: 'wallet', group: 'Operação', description: 'Contas a pagar e receber, orçamento, fluxo de caixa e controladoria.', next: ['Mapear os processos financeiros e a origem dos dados.', 'Validar alçadas de aprovação, conciliação e fechamento.'] },
@@ -16,9 +18,9 @@ export const areas = [
   { id: 'fiscal', name: 'Fiscal e Contábil', icon: 'calculator', group: 'Operação', description: 'Documentos fiscais, plano de contas e controles.', next: ['Definir a relação com a contabilidade e identificar as fontes de dados.'] },
   { id: 'importacoes', name: 'Importações e Integrações', icon: 'upload', group: 'Corporativo', description: 'Mapeie campos, valide exemplos fictícios e consulte o histórico de simulações.', next: ['Identificar origens, formatos e a fonte oficial de cada entidade.'] },
   { id: 'solicitacoes', name: 'Solicitações internas', icon: 'inbox', group: 'Corporativo', description: 'Envie uma solicitação fictícia e acompanhe a decisão da equipe de análise.', next: ['Definir tipos de solicitação e seus responsáveis.'] },
-  { id: 'documentos', name: 'Documentos', icon: 'folder', group: 'Corporativo', description: 'Documentos corporativos, modelos e vigências.', next: ['Validar classificação, guarda, vencimentos e assinaturas.'] },
+  { id: 'documentos', name: 'Documentos', icon: 'folder', group: 'Corporativo', description: 'Central de documentos demonstrativos e modelos de texto.', next: ['Validar classificação, guarda, vencimentos e assinaturas.'] },
   { id: 'portal', name: 'Portal do colaborador', icon: 'people', group: 'Corporativo', description: 'Acesso do colaborador a serviços, documentos e comunicados.', next: ['Definir os serviços e dados disponíveis no portal.'] },
-  { id: 'tarefas', name: 'Tarefas e calendário', icon: 'calendar', group: 'Corporativo', description: 'Tarefas, calendário corporativo e vencimentos.', next: ['Mapear prazos, responsáveis e eventos internos.'] },
+  { id: 'tarefas', name: 'Tarefas e calendário', icon: 'calendar', group: 'Corporativo', description: 'Agenda de entregas e prazos das tarefas disponíveis para sua conta.', next: ['Mapear eventos internos.'] },
   { id: 'conhecimento', name: 'Conhecimento e comunicados', icon: 'book', group: 'Corporativo', description: 'Repositório de conhecimento e avisos internos.', next: ['Definir grupos, publicação e organização do conteúdo.'] },
   { id: 'automacoes', name: 'Automações e formulários', icon: 'workflow', group: 'Corporativo', description: 'Gatilhos, condições, ações e formulários personalizáveis.', next: ['Identificar fluxos reais antes de especificar parametrizações.'] },
   { id: 'relatorios', name: 'Relatórios e metas', icon: 'chart', group: 'Gestão', description: 'Consulte e exporte relatórios sobre cadastros e aprovações da demonstração.', next: ['Definir métricas e metas para os processos reais.'] },
@@ -42,11 +44,21 @@ export const actions = {
 export type Action = keyof typeof actions
 export type Resource = { id: string; name: string; group: string; actions: readonly Action[] }
 const adminActions = ['read', 'create', 'update', 'deactivate'] as const
+export const recordActions = ['read', 'create', 'update'] as const
 const demoAreaActions = {
   projetos: ['read', 'create', 'update'],
   importacoes: ['read', 'create'],
   solicitacoes: ['read', 'create'],
   relatorios: ['read', 'export'],
+  portal: ['read'],
+  tarefas: ['read'],
+  financeiro: ['read'],
+  comercial: recordActions,
+  contratos: recordActions,
+  compras: recordActions,
+  'rh-dp': recordActions,
+  documentos: recordActions,
+  conhecimento: recordActions,
 } as const satisfies Partial<Record<AreaId, readonly Action[]>>
 
 export type DemoAreaId = keyof typeof demoAreaActions
@@ -64,10 +76,12 @@ export const resources: readonly Resource[] = [
   { id: 'audit', name: 'Auditoria local', group: 'Administração', actions: ['read'] },
   { id: 'approvals', name: 'Aprovações', group: 'Corporativo', actions: ['read', 'approve'] },
   ...areas.map(area => ({ ...area, actions: isDemoArea(area.id) ? demoAreaActions[area.id] : ['read'] as const })),
-  { id: 'financeiro.lancamentos', name: 'Financeiro · Lançamentos (planejado)', group: 'Operação', actions: ['read', 'create', 'update', 'approve', 'execute', 'export'] },
+  { id: 'financeiro.lancamentos', name: 'Financeiro · Lançamentos', group: 'Operação', actions: ['read', 'create', 'update', 'approve', 'execute', 'export'] },
   { id: 'rh-dp.folha', name: 'RH e DP · Folha (planejado)', group: 'Operação', actions: ['read', 'approve', 'export'] },
   { id: 'projetos.tarefas', name: 'Projetos · Tarefas', group: 'Operação', actions: ['read', 'create', 'update'] },
-  { id: 'projetos.medicoes', name: 'Projetos · Medições (planejado)', group: 'Operação', actions: ['read', 'create', 'update', 'approve'] },
+  ...projectBooks.map(id => ({ id, name: `Projetos · ${books[id].title}`, group: 'Operação',
+    actions: id === 'projetos.medicoes' ? ['read', 'create', 'update', 'approve'] as const : recordActions })),
+  { id: 'relatorios.metas', name: books['relatorios.metas'].title, group: 'Gestão', actions: recordActions },
 ]
 
 export const resourceById = new Map(resources.map(resource => [resource.id, resource]))

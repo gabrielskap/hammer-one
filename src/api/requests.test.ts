@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { seed } from './fixtures'
+import { projectBooks, workspaceBooks } from '../domain/books'
+import { seed, viewerTools } from './fixtures'
 import { createMockApi, storageKey } from './mock'
 
 const requestInput = {
@@ -21,14 +22,14 @@ function workspace(initial?: unknown) {
 function legacyWorkspace() {
   const state = structuredClone(seed)
   const admin = state.profiles.find(profile => profile.id === 'administrator')!
-  admin.grants = admin.grants.filter(grant => grant.resource !== 'projetos.tarefas')
+  admin.grants = admin.grants.filter(grant => !['projetos.tarefas', 'relatorios.metas', ...projectBooks.filter(book => book !== 'projetos.medicoes')].includes(grant.resource))
   for (const grant of admin.grants) {
-    if (['solicitacoes', 'importacoes', 'relatorios', 'projetos'].includes(grant.resource)) grant.actions = ['read']
+    if (['solicitacoes', 'importacoes', 'relatorios', 'projetos', ...workspaceBooks].includes(grant.resource)) grant.actions = ['read']
   }
   const viewer = state.profiles.find(profile => profile.id === 'viewer')!
-  viewer.grants = viewer.grants.filter(grant => !['solicitacoes', 'projetos.tarefas'].includes(grant.resource))
+  viewer.grants = viewer.grants.filter(grant => !['solicitacoes', 'projetos.tarefas', ...viewerTools].includes(grant.resource))
   viewer.description = 'Visão geral, projetos e central de aprovações em modo de consulta.'
-  return { ...state, version: 1, projectPlans: undefined, projectTasks: undefined }
+  return { ...state, version: 1, projectPlans: undefined, projectTasks: undefined, workRecords: undefined }
 }
 
 describe('Solicitações na API de demonstração', () => {
@@ -96,7 +97,7 @@ describe('Migração local do workspace', () => {
     expect(migrated.approvals[0].description).toBeUndefined()
 
     await api.createRequest('nina', requestInput)
-    expect(JSON.parse(values.get(storageKey)!)).toMatchObject({ version: 3 })
+    expect(JSON.parse(values.get(storageKey)!)).toMatchObject({ version: 4 })
   })
 
   it('mantém privilégios antigos quando os perfis de demonstração foram reconfigurados', async () => {

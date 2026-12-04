@@ -49,7 +49,7 @@ export function Dashboard() {
   const { user, state, links, can } = useApp()
   const financeVisible = links.some(link => link.id === 'financeiro')
   const projectsVisible = links.some(link => link.id === 'projetos')
-  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: financeVisible })
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: financeVisible, networkMode: 'always' })
   const approvalCount = state.approvals.filter(item => item.status === 'pending').length
   const activeUsers = state.users.filter(item => item.active).length
   const activeProjects = projectsVisible ? state.org.filter(unit => unit.type === 'project' && unit.active) : []

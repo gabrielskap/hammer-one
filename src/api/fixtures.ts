@@ -1,6 +1,9 @@
 import { areas, resources } from '../domain/catalog'
 import type { DemoState } from '../domain/model'
 import { projectTaskResource } from '../domain/projects'
+import { demoRecords } from './record-fixtures'
+
+export const viewerTools = ['tarefas', 'portal', 'documentos', 'conhecimento'] as const
 
 export const demoAccounts = [
   { id: 'lucas', name: 'Lucas Almeida', label: 'Administrador demo', initials: 'LA', detail: 'Explore cadastros, perfis e configurações.' },
@@ -8,7 +11,8 @@ export const demoAccounts = [
 ] as const
 
 export const seed: DemoState = {
-  version: 3,
+  version: 4,
+  workRecords: demoRecords,
   org: [
     { id: 'hammer', name: 'Hammer Consult · Demo', code: 'HAM', type: 'company', parentId: '', active: true },
     { id: 'sao-paulo', name: 'São Paulo', code: 'SP', type: 'branch', parentId: 'hammer', active: true },
@@ -37,6 +41,7 @@ export const seed: DemoState = {
       grants: [
         ...['dashboard', 'projetos', projectTaskResource, 'approvals'].map(resource => ({ resource, actions: ['read' as const], scope: [], expiresOn: '' })),
         { resource: 'solicitacoes', actions: ['read', 'create'], scope: [], expiresOn: '' },
+        ...viewerTools.map(resource => ({ resource, actions: ['read' as const], scope: [], expiresOn: '' })),
       ],
     },
     {

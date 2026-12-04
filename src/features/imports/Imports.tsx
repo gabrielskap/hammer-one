@@ -8,6 +8,7 @@ import {
   type ImportField, type ImportPreview, type ImportSource, type ImportStatus,
 } from './preview'
 import './imports.css'
+import { maxFileBytes, parseLocalImport, type CsvDelimiter } from './local-source'
 
 const filters = [
   { id: 'all', label: 'Todas' },
@@ -78,6 +79,10 @@ export function Imports() {
   const [history, setHistory] = useState(() => readImportHistory(window.localStorage))
   const [saveError, setSaveError] = useState<unknown>()
   const [recordStatus, setRecordStatus] = useState<'idle' | 'saving' | 'recorded'>('idle')
+  const [delimiter, setDelimiter] = useState<CsvDelimiter>(';')
+  const [fileError, setFileError] = useState<unknown>()
+  const [fileName, setFileName] = useState('')
+  const [loadingFile, setLoadingFile] = useState(false)
   const previewTitle = useRef<HTMLHeadingElement>(null)
   const saving = recordStatus === 'saving'
   const canRecord = can('importacoes', 'create')
@@ -101,6 +106,22 @@ export function Imports() {
     setMapping(next.defaultMapping)
     setMappingError(undefined)
     setPreview(undefined)
+  }
+
+  async function openLocalFile(file: File) {
+    setFileError(undefined)
+    setLoadingFile(true)
+    try {
+      const format = file.name.split('.').at(-1)?.toLowerCase()
+      if (format !== 'csv' && format !== 'json') throw new Error('Escolha um arquivo CSV ou JSON.')
+      if (file.size > maxFileBytes) throw new Error('Use um arquivo de até 1 MB.')
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+      const codes = can('organization', 'read') ? state.org.map(unit => unit.code) : []
+      chooseSource(parseLocalImport(text, format, delimiter, codes))
+      setFileName(file.name)
+    } catch (error) {
+      setFileError(error instanceof TypeError ? new Error('Salve o arquivo com codificação UTF-8.') : error)
+    } finally { setLoadingFile(false) }
   }
 
   function changeMapping(field: ImportField, value: string) {
@@ -148,7 +169,7 @@ export function Imports() {
           <h2 id="import-source-title">Escolher origem</h2>
           <p>Selecione um conjunto de registros de exemplo.</p>
         </div></div>
-        <fieldset className="form-body import-sources" disabled={saving}>
+        <fieldset className="form-body import-sources" disabled={saving || loadingFile}>
           <legend className="sr-only">Exemplos de origem</legend>
           {importSources.map(item => {
             const Icon = item.id === 'unidades-csv' ? FileSpreadsheet : FileJson
@@ -163,6 +184,21 @@ export function Imports() {
             </label>
           })}
         </fieldset>
+        <fieldset className="form-body import-file" disabled={saving || loadingFile}>
+          <legend className="sr-only">Arquivo local</legend>
+          <p className="muted">Use um arquivo fictício em UTF-8. A prévia lê os dados neste navegador.</p>
+          <Field label="Separador CSV"><select value={delimiter} onChange={event => setDelimiter(event.target.value as CsvDelimiter)}>
+            <option value=";">Ponto e vírgula</option><option value=",">Vírgula</option><option value={'\t'}>Tabulação</option>
+          </select></Field>
+          <Field label="Abrir CSV ou JSON"><input type="file" accept=".csv,.json" onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void openLocalFile(file)
+          }} /></Field>
+          {loadingFile && <p role="status">Lendo arquivo…</p>}
+          {source.id === 'local-file' && <p className="import-filename">Origem selecionada · {fileName}</p>}
+          <ErrorText error={fileError} />
+        </fieldset>
       </section>
 
       <section className="panel" aria-labelledby="import-mapping-title">
@@ -171,7 +207,7 @@ export function Imports() {
           <p>Relacione as colunas da origem aos campos do destino fictício.</p>
         </div></div>
         <form onSubmit={generatePreview}>
-          <fieldset className="form-body" disabled={saving}>
+          <fieldset className="form-body" disabled={saving || loadingFile}>
             <legend className="sr-only">Campos de destino</legend>
             <div className="form-grid">
               {importFields.map(field => <Field key={field.id} label={`${field.label}${field.required ? ' (obrigatório)' : ' (opcional)'}`}>

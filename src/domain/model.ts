@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { actions, areas, resourceById } from './catalog'
+import { bookDefinition, bookIds, recordStatuses } from './books'
 
 export const orgTypes = {
   company: 'Empresa',
@@ -127,6 +128,34 @@ export const requestInputSchema = z.object({
 
 export const requestDecisionSchema = z.enum(['approved', 'returned'])
 
+export const workRecordInputSchema = z.object({
+  book: z.enum(bookIds),
+  projectId: z.string(),
+  title: z.string().trim().min(2, 'Informe um título com pelo menos 2 caracteres.').max(100),
+  kind: z.string(),
+  ownerId: z.string(),
+  date: periodEnd,
+  reference: z.string().trim().max(100),
+  number: z.string().trim().transform(value => value.replace(',', '.')),
+  status: z.enum(recordStatuses),
+  detail: z.string().trim().max(6000, 'Use até 6.000 caracteres.'),
+})
+
+export const workRecordFields = workRecordInputSchema.superRefine((input, context) => {
+  const book = bookDefinition(input.book)
+  if (!book.kinds.includes(input.kind)) context.addIssue({ code: 'custom', path: ['kind'], message: 'Selecione um tipo de registro válido.' })
+  if (book.publication && input.status === 'tracking' && !input.detail) {
+    context.addIssue({ code: 'custom', path: ['detail'], message: 'Informe o conteúdo para publicar.' })
+  }
+  if (!book.number) return
+  const value = Number(input.number)
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(input.number) || (book.number === 'percent' && value > 100) || (book.number === 'hours' && value <= 0)) {
+    context.addIssue({ code: 'custom', path: ['number'], message: book.number === 'percent' ? 'Informe uma meta de 0 a 100.' : 'Informe um número válido com até duas casas decimais.' })
+  }
+})
+
+const workRecordSchema = workRecordFields.safeExtend({ id, updatedAt: z.iso.datetime() })
+
 const approvalSchema = z.object({
   id, title: z.string(), description: z.string().optional(), ownerId: id, team: z.string(), date: z.iso.date(),
   status: z.enum(Object.keys(requestStatuses) as (keyof typeof requestStatuses)[]),
@@ -135,10 +164,10 @@ const approvalSchema = z.object({
 
 export const eventSchema = z.object({
   id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
-  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks']),
+  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks', 'records']),
 })
 
-export const stateSchema = z.object({
+export const projectStateSchema = z.object({
   version: z.literal(3),
   users: z.array(userSchema),
   profiles: z.array(profileSchema),
@@ -150,7 +179,9 @@ export const stateSchema = z.object({
   projectTasks: z.array(projectTaskSchema),
 })
 
-export const legacyStateSchema = stateSchema.omit({ projectPlans: true, projectTasks: true }).extend({
+export const stateSchema = projectStateSchema.extend({ version: z.literal(4), workRecords: z.array(workRecordSchema) })
+
+export const legacyStateSchema = projectStateSchema.omit({ projectPlans: true, projectTasks: true }).extend({
   version: z.union([z.literal(1), z.literal(2)]),
 })
 
@@ -162,6 +193,8 @@ export type Grant = z.infer<typeof grantSchema>
 export type ProjectInput = z.infer<typeof projectInputSchema>
 export type ProjectPlan = z.infer<typeof projectPlanSchema>
 export type ProjectTask = z.infer<typeof projectTaskSchema>
+export type WorkRecordInput = z.infer<typeof workRecordInputSchema>
+export type WorkRecord = z.infer<typeof workRecordSchema>
 export type TaskInput = z.infer<typeof taskInputSchema>
 export type TaskStatus = z.infer<typeof taskStatusSchema>
 export type ScopeCondition = z.infer<typeof conditionSchema>

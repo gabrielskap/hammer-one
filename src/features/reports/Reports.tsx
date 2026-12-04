@@ -4,6 +4,7 @@ import { useApp } from '../../app/context'
 import { Badge, Button, Empty, PageHeading } from '../../ui/components'
 import { filterReport, getReports, reportCsv } from './reportData'
 import type { Report } from './reportData'
+import { Records } from '../records/Records'
 import './reports.css'
 
 function ReportView({ report, canExport }: { report: Report; canExport: boolean }) {
@@ -81,5 +82,6 @@ export function Reports() {
       </div>
       <ReportView key={currentReport.id} report={currentReport} canExport={can('relatorios', 'export')} />
     </> : <section className="panel"><Empty title="Nenhum relatório disponível" description="Os relatórios aparecem conforme as permissões de visualização dos cadastros." /></section>}
+    {can('relatorios.metas', 'read') && <Records book="relatorios.metas" embedded />}
   </div>
 }

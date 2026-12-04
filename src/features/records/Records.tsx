@@ -1,0 +1,186 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { ArrowUpRight, Download, Pencil, Plus, Search } from 'lucide-react'
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { api, useDemoMutation } from '../../api/client'
+import { useApp } from '../../app/context'
+import { bookDefinition, bookResource, bookStatuses, numberLabels, projectBooks, recordStatuses } from '../../domain/books'
+import type { BookId } from '../../domain/books'
+import { workRecordFields } from '../../domain/model'
+import type { OrgUnit, WorkRecord, WorkRecordInput } from '../../domain/model'
+import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
+import { canReadWorkRecord, workRecordTarget } from '../../domain/work-records'
+import { Badge, Button, Empty, ErrorText, Field, FormFooter, IconButton, Modal, normalize, Notice, PageHeading } from '../../ui/components'
+import './records.css'
+
+export const dateLabel = (value: string) => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) : 'A definir'
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
+
+function displayNumber(record: WorkRecord) {
+  const type = bookDefinition(record.book).number
+  const value = Number(record.number)
+  if (type === 'money') return currency.format(value)
+  const amount = decimal.format(value)
+  if (type === 'hours') return `${amount} h`
+  if (type === 'percent') return `${amount}%`
+  return amount
+}
+
+function RecordEditor({ book, projectId, row, onClose, onSaved }: {
+  book: BookId; projectId: string; row?: WorkRecord; onClose: () => void; onSaved: () => void
+}) {
+  const { state, user, can } = useApp()
+  const definition = bookDefinition(book)
+  const resource = bookResource(book)
+  const allows = (ownerId: string) => {
+    const target = workRecordTarget(state, { projectId, ownerId })
+    return can(resource, 'read', target) && can(resource, row ? 'update' : 'create', target)
+  }
+  const owners = state.users.filter(person => (person.active || person.id === row?.ownerId) && allows(person.id))
+  const { register, handleSubmit, formState: { errors } } = useForm<WorkRecordInput>({
+    resolver: zodResolver(workRecordFields),
+    defaultValues: row ?? {
+      book, projectId, title: '', kind: definition.kinds[0], ownerId: allows('') ? '' : owners[0]?.id ?? '',
+      date: '', number: '', reference: '', status: 'draft', detail: '',
+    },
+  })
+  const mutation = useDemoMutation((input: WorkRecordInput) => api.saveWorkRecord(user.id, input, row?.id))
+  const close = () => { if (!mutation.isPending) onClose() }
+
+  async function save(input: WorkRecordInput) {
+    try { await mutation.mutateAsync(input); onSaved() } catch { /* shown in the form */ }
+  }
+
+  return <Modal title={row ? 'Editar registro' : 'Novo registro'} description={`${definition.title} · Use dados fictícios neste formulário.`} onClose={close}>
+    <form className="form-body" noValidate onSubmit={handleSubmit(save)}>
+      <Field label="Título" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
+      <div className="form-grid">
+        <Field label="Tipo de registro" error={errors.kind?.message}><select {...register('kind')}>
+          {definition.kinds.map(kind => <option key={kind}>{kind}</option>)}
+        </select></Field>
+        <Field label="Situação"><select {...register('status')}>
+          {recordStatuses.map(status => <option key={status} value={status}>{bookStatuses(book)[status]}</option>)}
+        </select></Field>
+        <Field label="Responsável"><select {...register('ownerId')}>
+          {allows('') && <option value="">Sem responsável</option>}
+          {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
+        </select></Field>
+        <Field label={definition.date} error={errors.date?.message}><input type="date" {...register('date')} /></Field>
+        {definition.reference && <Field label={definition.reference} error={errors.reference?.message}><input maxLength={100} {...register('reference')} /></Field>}
+        {definition.number && <Field label={numberLabels[definition.number]} error={errors.number?.message}>
+          <input inputMode="decimal" placeholder="0,00" {...register('number')} />
+        </Field>}
+      </div>
+      <Field label={definition.publication ? 'Conteúdo' : 'Observações'} error={errors.detail?.message}>
+        <textarea rows={definition.publication ? 6 : 3} maxLength={6000} {...register('detail')} />
+      </Field>
+      <ErrorText error={mutation.error} />
+      <FormFooter onClose={close} pending={mutation.isPending} submit={row ? 'Salvar alterações' : 'Cadastrar registro'} />
+    </form>
+  </Modal>
+}
+
+function downloadDocument(row: WorkRecord) {
+  const file = new Blob([row.title, '\n\n', row.detail], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${normalize(row.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'documento-demo'}.txt`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function Records({ book, project, embedded = false }: { book: BookId; project?: OrgUnit; embedded?: boolean }) {
+  const { state, can } = useApp()
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('all')
+  const [editing, setEditing] = useState<'new' | WorkRecord>()
+  const [view, setView] = useState<WorkRecord>()
+  const [saved, setSaved] = useState(false)
+  const projectId = project?.id ?? ''
+  const definition = bookDefinition(book)
+  const resource = bookResource(book)
+  const statuses = bookStatuses(book)
+  const rows = state.workRecords.filter(row => row.book === book && row.projectId === projectId && canReadWorkRecord(state, can, row))
+  const query = normalize(search)
+  const results = rows.filter(row => (status === 'all' || row.status === status) &&
+    normalize(`${row.title} ${row.kind} ${row.reference}`).includes(query))
+  const canCreate = (!project || project.active) && ['', ...state.users.filter(person => person.active).map(person => person.id)].some(ownerId => {
+    const target = workRecordTarget(state, { projectId, ownerId })
+    return can(resource, 'read', target) && can(resource, 'create', target)
+  })
+  const activeProjects = new Set(state.org.filter(unit => unit.type === 'project' && unit.active).map(unit => unit.id))
+  const tasks = book === 'relatorios.metas' && state.settings.enabledAreas.includes('projetos') && can('projetos', 'read')
+    ? state.projectTasks.filter(task => activeProjects.has(task.projectId) &&
+      can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId))) : []
+  const tasksPercent = tasks.length ? projectProgress(tasks).percent : undefined
+  const openEditor = (row: 'new' | WorkRecord) => { setEditing(row); setSaved(false) }
+  const createButton = canCreate && <Button onClick={() => openEditor('new')}><Plus size={16} /> Novo registro</Button>
+
+  return <section className={`page-stack ${embedded ? 'record-embedded' : ''}`} aria-label={definition.title}>
+    {embedded ? <div className="record-heading"><div><h2>{definition.title}</h2><p className="muted">{definition.description}</p></div>{createButton}</div> :
+      <PageHeading title={definition.title} description={definition.description} action={createButton} />}
+    {saved && <Notice>Registro salvo.</Notice>}
+    <div className="filter-line">
+      <label className="filter-search"><Search size={17} /><input type="search" aria-label={`Buscar em ${definition.title}`}
+        placeholder="Buscar registros…" value={search} onChange={event => setSearch(event.target.value)} /></label>
+      <select className="compact-select" aria-label="Filtrar registros por situação" value={status} onChange={event => setStatus(event.target.value)}>
+        <option value="all">Todas as situações</option>{recordStatuses.map(value => <option value={value} key={value}>{statuses[value]}</option>)}
+      </select>
+    </div>
+    {book === 'financeiro' && <div className="record-totals">
+      {definition.kinds.map(kind => <div className="panel record-total" key={kind}><span>{kind} · registros filtrados</span>
+        <strong>{currency.format(results.filter(row => row.kind === kind && row.status !== 'closed')
+          .reduce((cents, row) => cents + Math.round(Number(row.number) * 100), 0) / 100)}</strong><small>Valor em aberto na demonstração</small>
+      </div>)}
+    </div>}
+    {results.length ? <div className="record-grid">
+      {results.map(row => <article className="panel record-card" key={row.id}>
+        <div><span className="muted">{row.kind}</span><Badge tone={row.status === 'tracking' ? 'green' : 'blue'}>{statuses[row.status]}</Badge></div>
+        <h3>{row.title}</h3>
+        <p className="muted">{row.reference || state.users.find(owner => owner.id === row.ownerId)?.name || 'Sem responsável'}</p>
+        <div className="record-card-meta">
+          <span>{definition.date} <strong>{dateLabel(row.date)}</strong></span>
+          {definition.number && <strong>{displayNumber(row)}</strong>}
+        </div>
+        {row.book === 'relatorios.metas' && row.kind === 'Conclusão de tarefas' && <p className="muted">
+          {tasksPercent === undefined ? 'Progresso indisponível para o recorte atual.' : `Atual ${tasksPercent}% · Meta ${displayNumber(row)}`}
+        </p>}
+        <div className="record-actions">
+          <Button variant="outline" onClick={() => setView(row)}>Abrir <ArrowUpRight size={15} /></Button>
+          {(!project || project.active) && can(resource, 'update', workRecordTarget(state, row)) &&
+            <IconButton label={`Editar ${row.title}`} onClick={() => openEditor(row)}><Pencil size={16} /></IconButton>}
+        </div>
+      </article>)}
+    </div> : <div className="panel"><Empty title="Nenhum registro encontrado" description="Revise os filtros ou cadastre um exemplo para explorar o módulo." /></div>}
+    {editing && <RecordEditor book={book} projectId={projectId} row={editing === 'new' ? undefined : editing}
+      onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); setSearch(''); setStatus('all'); setSaved(true) }} />}
+    {view && <Modal title={view.title} description={`${view.kind} · ${statuses[view.status]}`} onClose={() => setView(undefined)}>
+      <div className="form-body">
+        <p className="record-text">{view.detail || 'Sem observações.'}</p>
+        {book === 'documentos' && view.detail && <Button variant="outline" onClick={() => downloadDocument(view)}><Download size={16} /> Baixar texto</Button>}
+      </div>
+    </Modal>}
+  </section>
+}
+
+export function ProjectRecords({ project }: { project: OrgUnit }) {
+  const { state, can } = useApp()
+  const [selected, setSelected] = useState<BookId>()
+  const eligible = projectBooks.filter(book => can(book, 'read', projectTarget(state, project.id, '')) ||
+    state.users.some(user => can(book, 'read', projectTarget(state, project.id, user.id))))
+  const current = eligible.find(book => book === selected) ?? eligible[0]
+  if (!current) return null
+
+  return <section className="page-stack">
+    <h2 className="record-section-title">Registros do projeto</h2>
+    <div className="tabs" role="group" aria-label="Registros do projeto">
+      {eligible.map(book => <button type="button" key={book} aria-pressed={current === book}
+        onClick={() => setSelected(book)}>{bookDefinition(book).title}</button>)}
+    </div>
+    <Records key={current} book={current} project={project} embedded />
+  </section>
+}

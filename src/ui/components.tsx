@@ -33,7 +33,8 @@ export function Loading() {
 
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null
-  const message = error instanceof Error ? error.message : 'Ocorreu um erro ao concluir a operação.'
+  const message = error instanceof Error ? error.message :
+    typeof error === 'string' ? error : 'Ocorreu um erro ao concluir a operação.'
   return <p className="error-text" role="alert"><CircleAlert size={16} />{message}</p>
 }
 

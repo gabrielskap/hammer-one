@@ -86,6 +86,10 @@ function normalizeCode(code: string) {
   return code.trim().toUpperCase()
 }
 
+function readCell(row: ImportSampleRow, column: string) {
+  return Object.hasOwn(row, column) ? row[column].trim() : ''
+}
+
 export function previewImport(source: ImportSource, mapping: ImportMapping): ImportPreview {
   validateMapping(source, mapping)
   const summary: ImportSummary = { valid: 0, duplicate: 0, invalid: 0 }
@@ -93,9 +97,9 @@ export function previewImport(source: ImportSource, mapping: ImportMapping): Imp
   const seen = new Set<string>()
   const rows = source.rows.map((record, index): ImportRow => {
     const values = {
-      code: (record[mapping.code] ?? '').trim(),
-      name: (record[mapping.name] ?? '').trim(),
-      description: (record[mapping.description] ?? '').trim(),
+      code: readCell(record, mapping.code),
+      name: readCell(record, mapping.name),
+      description: readCell(record, mapping.description),
     }
     const code = normalizeCode(values.code)
     const missing = importFields.filter(field => field.required && !values[field.id]).map(field => field.label)

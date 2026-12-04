@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Building2, LayoutDashboard, ShieldCheck } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { demoAccounts } from '../api/fixtures'
 import { api, stateKey } from '../api/client'
 import { Button, ErrorText, Modal } from '../ui/components'
@@ -15,12 +15,13 @@ export function Brand({ adaptive = false }: { adaptive?: boolean }) {
   </div>
 }
 
-export function Login({ error: workspaceError }: { error?: string }) {
+export function Login({ error: workspaceError, resume = false }: { error?: string; resume?: boolean }) {
   const [selected, setSelected] = useState<string>(demoAccounts[0].id)
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
   const [reset, setReset] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
 
   async function signIn() {
@@ -31,7 +32,7 @@ export function Login({ error: workspaceError }: { error?: string }) {
       if (!state.users.some(user => user.id === selected && user.active)) throw new Error('Esta conta demo está inativa. Selecione outra ou restaure os dados da demonstração.')
       queryClient.setQueryData(stateKey, state)
       setSession(selected)
-      navigate('/', { replace: true })
+      navigate(resume ? location.pathname + location.search : '/', { replace: true })
     } catch (issue) {
       setError(issue)
     } finally {
