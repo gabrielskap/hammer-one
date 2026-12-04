@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { HammerApi } from './contract'
 import { createMockApi } from './mock'
-import { createHttpDemoApi } from './http-demo'
+import { ApiIssue, createHttpDemoApi } from './http-demo'
+import { pilotWorkspaceApi } from './pilot-client'
 import { expireSession } from '../app/session'
 
 const demoUrl = String(import.meta.env.VITE_HAMMER_DEMO_API_URL ?? '').trim()
-export const api: HammerApi = demoUrl ? createHttpDemoApi(demoUrl, fetch, expireSession) : createMockApi(window.localStorage)
+export const pilotMode = import.meta.env.VITE_HAMMER_PILOT === '1'
+export const api: HammerApi = pilotMode ? pilotWorkspaceApi : demoUrl ? createHttpDemoApi(demoUrl, fetch, expireSession) : createMockApi(window.localStorage)
 export const stateKey = ['workspace'] as const
 
 export function useWorkspace(enabled: boolean) {
@@ -18,5 +20,8 @@ export function useDemoMutation<T>(execute: (values: T) => Promise<void>) {
     mutationFn: execute,
     networkMode: 'always',
     onSuccess: () => client.invalidateQueries({ queryKey: stateKey }),
+    onError: error => {
+      if (pilotMode && error instanceof ApiIssue && error.kind === 'session') return client.invalidateQueries({ queryKey: stateKey })
+    },
   })
 }

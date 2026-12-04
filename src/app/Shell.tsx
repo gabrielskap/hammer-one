@@ -7,9 +7,12 @@ import { useApp } from './context'
 import { adminLinks, type NavItem } from './navigation'
 import { Brand } from './Login'
 import { findWorkspaceMatches, recordPath } from './search'
-import { setSession } from './session'
 
-function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+type SessionActions = { signOut: () => void; busySigningOut?: boolean; pilot?: boolean }
+
+function Sidebar({ collapsed = false, onNavigate, signOut, busySigningOut, pilot }: SessionActions & {
+  collapsed?: boolean; onNavigate?: () => void
+}) {
   const { links, state, user } = useApp()
   const [expanded, setExpanded] = useState(false)
   const main = links.filter(link => ['/', '/modulos', '/modulos/solicitacoes', '/aprovacoes', '/modulos/portal', '/modulos/tarefas'].includes(link.path))
@@ -37,14 +40,16 @@ function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNav
     <div className="side-account">
       <span className="avatar">{initials(user.name)}</span>
       <div className="side-account-text"><strong>{user.name}</strong><small>{org?.name ?? 'Ambiente demo'}</small></div>
-      <IconButton label="Sair da demonstração" onClick={() => setSession('')}><LogOut size={17} /></IconButton>
+      <IconButton label={pilot ? 'Sair do piloto' : 'Sair da demonstração'} onClick={signOut} disabled={busySigningOut}><LogOut size={17} /></IconButton>
     </div>
   </>
 }
 
 type Panel = 'search' | 'alerts' | 'menu' | 'about' | null
 
-export function Shell({ dark, onTheme, workspaceError, retry }: { dark: boolean; onTheme: () => void; workspaceError?: Error | null; retry?: () => void }) {
+export function Shell({ dark, onTheme, workspaceError, retry, ...session }: SessionActions & {
+  dark: boolean; onTheme: () => void; workspaceError?: Error | null; retry?: () => void
+}) {
   const workspace = useApp()
   const { state, user, links, can } = workspace
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('hammer-one:collapsed') === 'yes')
@@ -102,7 +107,7 @@ export function Shell({ dark, onTheme, workspaceError, retry }: { dark: boolean;
       <div className="side-brand"><Brand /><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
         {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
       </IconButton></div>
-      <Sidebar collapsed={collapsed} />
+      <Sidebar collapsed={collapsed} {...session} />
     </aside>
     <div className="workspace">
       <header className="topbar">
@@ -119,7 +124,7 @@ export function Shell({ dark, onTheme, workspaceError, retry }: { dark: boolean;
           </button>
           <IconButton label={dark ? 'Ativar modo claro' : 'Ativar modo escuro'} onClick={onTheme}>{dark ? <Sun size={18} /> : <Moon size={18} />}</IconButton>
           <IconButton label={unread ? 'Notificações não lidas' : 'Notificações'} className="bell" onClick={() => setPanel('alerts')}><Bell size={19} />{unread && <span />}</IconButton>
-          <IconButton label="Sobre a demonstração" className="about-trigger" onClick={() => setPanel('about')}><CircleHelp size={19} /></IconButton>
+          <IconButton label={session.pilot ? 'Sobre o piloto' : 'Sobre a demonstração'} className="about-trigger" onClick={() => setPanel('about')}><CircleHelp size={19} /></IconButton>
         </div>
       </header>
       <main id="main-content" className="main" tabIndex={-1}>
@@ -127,9 +132,9 @@ export function Shell({ dark, onTheme, workspaceError, retry }: { dark: boolean;
           <strong>Dados da última atualização</strong><ErrorText error={workspaceError} />
           <div><Button variant="outline" onClick={retry}>Tentar novamente</Button></div>
         </div>}
-        <Suspense fallback={<Loading />}><Outlet /></Suspense>
+        <Suspense fallback={<Loading label={session.pilot ? 'Carregando piloto…' : undefined} />}><Outlet /></Suspense>
       </main>
-      <footer className="workspace-footer"><span>Hammer One</span><span>V0.1 · Ambiente de demonstração</span></footer>
+      <footer className="workspace-footer"><span>Hammer One</span><span>{session.pilot ? 'Piloto com API · Projetos e Tarefas' : 'V0.1 · Ambiente de demonstração'}</span></footer>
     </div>
     {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre páginas, módulos e registros disponíveis para sua conta." onClose={close}>
       <div className="form-body">
@@ -155,11 +160,12 @@ export function Shell({ dark, onTheme, workspaceError, retry }: { dark: boolean;
           : <Empty title="Nenhuma notificação" description="As atualizações disponíveis aparecerão aqui." />}
       </div>
     </Modal>}
-    {panel === 'menu' && <Modal title="Menu" description="Navegação do ambiente de demonstração." onClose={close}>
-      <div className="mobile-nav"><Sidebar onNavigate={close} /></div>
+    {panel === 'menu' && <Modal title="Menu" description="Navegação do workspace." onClose={close}>
+      <div className="mobile-nav"><Sidebar onNavigate={close} {...session} /></div>
     </Modal>}
-    {panel === 'about' && <Modal title="Sobre o Hammer One" description="V0.1 · Ambiente de demonstração" onClose={close}>
-      <div className="form-body"><p>Os registros são fictícios. As alterações ficam no navegador e podem ser restauradas pela tela de entrada.</p></div>
+    {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? 'Piloto com API · Projetos e Tarefas' : 'V0.1 · Ambiente de demonstração'} onClose={close}>
+      <div className="form-body"><p>{session.pilot ? 'O servidor do piloto armazena os registros e valida as permissões da conta.' :
+        'Os registros são fictícios. As alterações ficam no navegador e podem ser restauradas pela tela de entrada.'}</p></div>
     </Modal>}
   </div>
 }

@@ -24,9 +24,9 @@ export function projectPath(id: string) {
   return `${projectsPath}?${new URLSearchParams({ projeto: id })}`
 }
 
-export function visibleLinks(state: DemoState, user: User) {
+export function visibleLinks(state: DemoState, user: User, mode: 'demo' | 'pilot' = 'demo') {
   const operational = moduleLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id))
   return [home, modules, approvals, ...adminLinks, ...operational].filter(item =>
     !item.id || userAccess(state, user, { resource: item.id, action: 'read', target: {} }),
-  )
+  ).map(item => mode === 'pilot' && item.id === 'audit' ? { ...item, name: 'Auditoria' } : item)
 }

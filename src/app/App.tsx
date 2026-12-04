@@ -1,11 +1,14 @@
-import { lazy, useEffect, type ComponentType } from 'react'
+import { lazy, useEffect, useRef, type ComponentType } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
-import { stateKey, useWorkspace } from '../api/client'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { pilotMode, stateKey, useWorkspace } from '../api/client'
+import { ApiIssue } from '../api/http-demo'
+import { pilotClient } from '../api/pilot-client'
 import { storageKey } from '../api/mock'
 import { userAccess } from '../domain/access'
 import { areas, type AreaId } from '../domain/catalog'
 import { workspaceBooks } from '../domain/books'
+import type { DemoState, User } from '../domain/model'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { Users } from '../features/admin/Users'
 import { Approvals, Audit } from '../features/workspace/Activity'
@@ -13,6 +16,7 @@ import { ModuleCatalog, PlannedModule } from '../features/workspace/Modules'
 import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
 import { Workspace, useApp, type WorkspaceContext } from './context'
 import { Login } from './Login'
+import { PilotLogin } from './PilotLogin'
 import { visibleLinks } from './navigation'
 import { expiredSession, setSession, useSession } from './session'
 import { Shell } from './Shell'
@@ -52,10 +56,9 @@ function NotFound() {
   return <Empty title="Página não encontrada" description="Confira o endereço ou volte ao workspace." action={<LinkButton to="/" back>Voltar à visão geral</LinkButton>} />
 }
 
-export function App() {
+function DemoApp() {
   const session = useSession()
   const expired = session === expiredSession
-  const { theme, toggle } = useTheme()
   const workspace = useWorkspace(Boolean(session) && !expired)
   const queryClient = useQueryClient()
   const state = workspace.data
@@ -80,16 +83,54 @@ export function App() {
     </div>
   </main>
   if (!user || !state) return <Login error="A conta da sessão está indisponível." />
+  return <WorkspaceView state={state} user={user} error={workspace.error} retry={() => void workspace.refetch()} signOut={() => setSession('')} />
+}
 
-  const links = visibleLinks(state, user)
+function PilotApp() {
+  const client = useQueryClient()
+  const signedIn = useRef(false)
+  const workspace = useQuery({ queryKey: stateKey, queryFn: pilotClient.workspace, networkMode: 'always', refetchOnWindowFocus: 'always' })
+  useEffect(() => {
+    if (workspace.isSuccess) signedIn.current = true
+  }, [workspace.isSuccess])
+  const logout = useMutation({
+    mutationFn: pilotClient.logout, networkMode: 'always',
+    onSuccess: async () => {
+      signedIn.current = false
+      await client.resetQueries({ queryKey: stateKey })
+    },
+  })
+  if (workspace.error instanceof ApiIssue && workspace.error.kind === 'session') {
+    return <PilotLogin expired={signedIn.current} onAuthenticated={workspace.refetch} />
+  }
+  if (workspace.isPending) return <Loading label="Carregando piloto…" />
+  const state = workspace.data?.state
+  const user = state?.users.find(item => item.id === workspace.data?.userId && item.active)
+  if (!state || !user) return <main className="main page-stack">
+    <Empty title="Piloto indisponível" description="O servidor do piloto precisa estar acessível para carregar o workspace." />
+    <ErrorText error={workspace.error} />
+    <div className="row-actions"><Button disabled={workspace.isFetching} onClick={() => void workspace.refetch()}>Tentar novamente</Button></div>
+  </main>
+  return <WorkspaceView state={state} user={user} error={logout.error || workspace.error} retry={() => {
+    if (logout.error) logout.mutate()
+    else void workspace.refetch()
+  }} signOut={() => { if (!logout.isPending) logout.mutate() }} busySigningOut={logout.isPending} pilot />
+}
+
+function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pilot = false }: {
+  state: DemoState; user: User; error: Error | null; retry: () => void; signOut: () => void; busySigningOut?: boolean; pilot?: boolean
+}) {
+  const { theme, toggle } = useTheme()
+  const links = visibleLinks(state, user, pilot ? 'pilot' : 'demo')
   const context: WorkspaceContext = {
-    state, user, links,
+    mode: pilot ? 'pilot' : 'demo', state, user, links,
     can: (resource, action, target = {}) => userAccess(state, user, { resource, action, target }),
   }
 
   return <Workspace.Provider value={context}>
     <Routes>
-      <Route element={<Shell key={user.id} dark={theme === 'dark'} onTheme={toggle} workspaceError={workspace.error} retry={() => void workspace.refetch()} />}>
+      <Route element={<Shell key={user.id} dark={theme === 'dark'} onTheme={toggle} workspaceError={error}
+        retry={retry} signOut={signOut} busySigningOut={busySigningOut} pilot={pilot} />}>
         <Route index element={context.can('dashboard', 'read') ? <Dashboard /> : <Navigate to="/modulos" replace />} />
         <Route path="modulos" element={<ModuleCatalog />} />
         <Route path="modulos/:id" element={<AreaRoute />} />
@@ -104,3 +145,5 @@ export function App() {
     </Routes>
   </Workspace.Provider>
 }
+
+export function App() { return pilotMode ? <PilotApp /> : <DemoApp /> }

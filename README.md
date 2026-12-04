@@ -1,6 +1,6 @@
-# Hammer One · Frontend V0.1
+# Hammer One · V0.1
 
-Base do sistema interno da Hammer Consult em português do Brasil. Esta versão permite validar a experiência do workspace e a administração corporativa com dados fictícios. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
+Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O piloto de Projetos e Tarefas também roda com API NestJS e PostgreSQL para homologação. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
 ## Executar localmente
 
@@ -12,6 +12,45 @@ npm run dev
 ```
 
 Abra o endereço local informado pelo Vite. Selecione **Administrador demo** para administrar o ambiente ou **Consulta demo** para experimentar a navegação restrita. As contas de demonstração entram sem senha. A tela de entrada oferece **Restaurar dados demo** para recuperar a configuração inicial e apagar as alterações locais, inclusive quando uma conta ou seu perfil estiver desativado.
+
+## Executar o piloto com PostgreSQL
+
+Crie um banco PostgreSQL para homologação e configure as variáveis em um arquivo local `.env.pilot`. A migração cria o schema `hammer_pilot` nesse banco. Use dados e senhas fictícios durante a validação.
+
+| Variável | Valor |
+| --- | --- |
+| `HAMMER_DATABASE_URL` | URL de conexão do banco PostgreSQL de homologação, gravada no ambiente local |
+| `HAMMER_PILOT_ADMIN_PASSWORD` | Senha fictícia para `admin@piloto.hammer.example` |
+| `HAMMER_PILOT_VIEWER_PASSWORD` | Outra senha fictícia para `consulta@piloto.hammer.example` |
+| `VITE_HAMMER_PILOT` | `1` para habilitar o login do piloto |
+| `HAMMER_PILOT_PORT` | Opcional. Porta da API em `127.0.0.1`, com padrão `4300` |
+| `HAMMER_PILOT_PROXY_URL` | Opcional. URL da API para o Vite quando a porta for alterada |
+| `HAMMER_PILOT_COOKIE_SECURE` | Use `1` em homologação com HTTPS |
+
+As duas senhas precisam ter entre 12 e 128 caracteres. O preparo inicial é idempotente e preserva as senhas e os registros que já existem no banco.
+
+```bash
+npm ci
+npm run api:build
+npm run api:migrate
+npm run api:seed
+npm run api:start
+```
+
+Em outro terminal, execute `npm run dev -- --mode pilot`. O Vite encaminha `/api/pilot` à API local. Na publicação de um build do piloto, sirva a interface e encaminhe esse caminho para a API na mesma origem.
+
+Entre como administrador, cadastre um projeto vinculado à **Equipe Atlas · Piloto**, crie uma tarefa e mova-a para **Concluídas**. Confira a **Visão geral** e a **Auditoria**. Depois, saia e entre como consulta. Essa conta lê somente os projetos da sua unidade e das unidades subordinadas. O exemplo **Projeto interno da Administração** ajuda a conferir o isolamento.
+
+## API do piloto
+
+- `POST /api/pilot/auth/login` recebe `{ email, password }` e abre uma sessão por cookie. `POST /api/pilot/auth/logout` revoga a sessão.
+- `GET /api/pilot/workspace` devolve o identificador da conta autenticada e o recorte permitido de organização, projetos, tarefas e auditoria.
+- `POST /api/pilot/projects` e `PUT /api/pilot/projects/:projectId` criam e editam projetos.
+- `POST /api/pilot/projects/:projectId/tasks`, `PUT /api/pilot/projects/:projectId/tasks/:taskId` e `PATCH /api/pilot/projects/:projectId/tasks/:taskId/status` operam as tarefas. Os formulários e a API compartilham as validações de entrada.
+
+O servidor identifica o autor pelo cookie e grava mudanças em transações no PostgreSQL. O piloto usa senhas protegidas com Argon2id, sessão revogável de oito horas e registro de autoria das alterações. Os perfis do piloto são **administração** e **consulta da unidade**. A organização fica disponível para consulta administrativa nessa fase.
+
+O backend está em `server/`, com NestJS, o driver `pg` e migração SQL versionada. Consulte os guias oficiais para preparar o ambiente. [NestJS](https://docs.nestjs.com/first-steps) · [PostgreSQL](https://www.postgresql.org/download/)
 
 ## O que está disponível
 
@@ -66,6 +105,8 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica a migração, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica permissões, gravação, retomada após reiniciar a API e o percurso de criação e consulta pelo frontend.
+
 O Playwright valida o build nas larguras de 1440 px e 390 px. No Windows com Microsoft Edge instalado, é possível usar o navegador existente:
 
 ```powershell
@@ -90,11 +131,11 @@ O adaptador HTTP é para homologação com dados fictícios. O serviço definiti
 
 ## Limites e backlog
 
-- A V0.1 usa dados de exemplo e uma sessão demo. Autenticação e auditoria de produção, fontes oficiais e PostgreSQL ficam para etapas futuras.
+- O modo local usa dados de exemplo e sessão demo. O piloto grava no PostgreSQL e autentica duas contas de homologação. A operação corporativa ainda depende da validação de regras, fontes e identidade de produção.
 - O Hammer One foi planejado para coexistir com os sistemas atuais. Identificar fontes, formatos e proprietários dos dados antes de adaptar a prévia demonstrativa a uma importação real com trilha de origem e reprocessamento.
 - Definir tipos de solicitação, responsáveis e alçadas; escolher indicadores e metas corporativas; validar quais dados podem ser exportados.
 - Homologar os campos, as etapas de aprovação e os valores de cada área. O piloto de projetos cobre lançamentos gerenciais fictícios. A operação oficial de medições e faturamento depende do levantamento.
 - Levantar a operação da Hammer e os processos de contabilidade e Departamento Pessoal. Validar alçadas, segregação de funções, escopos organizacionais, cadastros e fontes de indicadores antes da homologação.
-- Projetar a API modular futura com NestJS, PostgreSQL e Prisma, além de autenticação, políticas de acesso no servidor, contratos de dados e auditoria persistente.
+- Validar o piloto com a equipe e evoluir o modelo de permissões, identidade corporativa, administração de usuários e integração dos demais módulos.
 - Desenvolver RH e DP como um módulo integrado. O motor próprio de folha ficará para uma fase posterior, com rubricas, parâmetros versionados, vigência, simulação e homologação. A V0.1 contém a tela de planejamento e dados demonstrativos, sem cálculos legais ou transmissões oficiais.
 - Evoluir as áreas operacionais após o levantamento, começando por um fluxo real homologado e pelos cadastros transversais que ele utiliza.

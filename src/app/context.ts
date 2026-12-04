@@ -5,6 +5,7 @@ import type { Attributes } from '../domain/access'
 import type { NavItem } from './navigation'
 
 export type WorkspaceContext = {
+  mode: 'demo' | 'pilot'
   state: DemoState
   user: User
   links: NavItem[]

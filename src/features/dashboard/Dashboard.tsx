@@ -46,7 +46,7 @@ function FinanceChart({ series }: { series: DashboardData['finance'] }) {
 }
 
 export function Dashboard() {
-  const { user, state, links, can } = useApp()
+  const { user, state, links, can, mode } = useApp()
   const financeVisible = links.some(link => link.id === 'financeiro')
   const projectsVisible = links.some(link => link.id === 'projetos')
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: financeVisible, networkMode: 'always' })
@@ -89,7 +89,7 @@ export function Dashboard() {
   return <div className="dashboard page-stack">
     <header className="dashboard-heading">
       <div><h1>Visão geral</h1><p>Acompanhe os indicadores e acesse as áreas do workspace.</p></div>
-      <Badge tone="green">Ambiente demo</Badge>
+      <Badge tone="green">{mode === 'pilot' ? 'Piloto com API' : 'Ambiente demo'}</Badge>
     </header>
     <section className="welcome">
       <div className="welcome-art" aria-hidden="true"><i /><i /><i /><i /><i /></div>
@@ -134,7 +134,7 @@ export function Dashboard() {
     </section>}
     {(can('audit', 'read') || highlights.length > 0) && <div className={`dashboard-grid ${!can('audit', 'read') || !highlights.length ? 'dashboard-grid-single' : ''}`}>
       {can('audit', 'read') && <section className="panel">
-        <div className="panel-heading"><div><h2>Atividade recente</h2><p>Alterações registradas no ambiente demo</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
+        <div className="panel-heading"><div><h2>Atividade recente</h2><p>{mode === 'pilot' ? 'Alterações registradas no servidor' : 'Alterações registradas no ambiente demo'}</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
         <ActivityList events={state.activity.slice(0, 4)} timeZone={state.settings.timeZone} />
       </section>}
       {highlights.length > 0 && <section className="panel shortcuts-panel">

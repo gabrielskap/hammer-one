@@ -25,14 +25,16 @@ export function ActivityList({ events, timeZone }: { events: Activity[]; timeZon
 }
 
 export function Audit() {
-  const { state } = useApp()
+  const { state, mode } = useApp()
   const [filter, setFilter] = useState('all')
   const categories = {
     all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações',
     requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos', records: 'Registros',
   }
   return <div className="page-stack">
-    <PageHeading title="Auditoria local" description="Veja as últimas alterações da demonstração armazenadas neste navegador." />
+    <PageHeading title={mode === 'pilot' ? 'Auditoria' : 'Auditoria local'} description={mode === 'pilot' ?
+      'Veja as alterações de projetos e tarefas registradas pelo servidor e quem as realizou.' :
+      'Veja as últimas alterações da demonstração armazenadas neste navegador.'} />
     <div className="tabs" aria-label="Filtrar atividade">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
     <section className="panel"><ActivityList timeZone={state.settings.timeZone} events={state.activity.filter(event => filter === 'all' || event.category === filter)} /></section>
   </div>
