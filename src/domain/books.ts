@@ -1,6 +1,7 @@
 import type { AreaId } from './catalog'
 
 export const recordStatuses = ['draft', 'tracking', 'closed'] as const
+export const projectHoursBook = 'projetos.horas'
 export type RecordStatus = (typeof recordStatuses)[number]
 type Book = {
   title: string
@@ -30,7 +31,7 @@ export const books = {
 export type BookId = keyof typeof books
 export const bookIds = Object.keys(books) as BookId[]
 export const workspaceBooks = ['financeiro', 'comercial', 'contratos', 'compras', 'rh-dp', 'documentos', 'conhecimento'] as const
-export const projectBooks = ['projetos.horas', 'projetos.medicoes', 'projetos.custos', 'projetos.faturamento'] as const
+export const projectBooks = [projectHoursBook, 'projetos.medicoes', 'projetos.custos', 'projetos.faturamento'] as const
 
 export function bookDefinition(id: BookId): Book {
   return books[id]

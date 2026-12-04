@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { projectHoursBook } from '../domain/books'
 import { pilotStateSchema } from '../domain/model'
 import { pilotAuthenticationSchema } from '../domain/pilot'
+import { projectHoursData } from '../domain/project-hours'
 import type { HammerApi } from './contract'
 import { ApiIssue } from './http-demo'
 
@@ -84,6 +86,10 @@ export const pilotWorkspaceApi: HammerApi = {
   saveSettings: outsidePilot,
   createRequest: outsidePilot,
   reviewApproval: outsidePilot,
-  saveWorkRecord: outsidePilot,
+  saveWorkRecord: (_actor, input, id) => {
+    if (input.book !== projectHoursBook || !input.projectId) return outsidePilot()
+    const path = `${project(input.projectId)}/hours`
+    return write(id ? `${path}/${encodeURIComponent(id)}` : path, id ? 'PUT' : 'POST', projectHoursData(input))
+  },
   resetDemo: outsidePilot,
 }

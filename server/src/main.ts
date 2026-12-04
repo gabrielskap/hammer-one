@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { orgInputSchema, pilotAccountInputSchema, profileInputSchema, projectInputSchema, taskInputSchema, taskStatusSchema } from '../../src/domain/model'
+import { projectHoursInputSchema } from '../../src/domain/project-hours'
 import { AdminService } from './admin'
 import { AuthConfig } from './auth-config'
 import { Database } from './database'
@@ -145,6 +146,22 @@ class PilotController {
     requireJson(request)
     const { status } = parse(z.object({ status: taskStatusSchema }), body)
     return this.projects.moveTask(request.actor, parse(identifier, projectId), parse(identifier, taskId), status)
+  }
+
+  @Post('projects/:projectId/hours')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  createHours(@Req() request: PilotRequest, @Param('projectId') projectId: string, @Body() body: unknown) {
+    requireJson(request)
+    return this.projects.saveHours(request.actor, parse(identifier, projectId), parse(projectHoursInputSchema, body))
+  }
+
+  @Put('projects/:projectId/hours/:hoursId')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  updateHours(@Req() request: PilotRequest, @Param('projectId') projectId: string, @Param('hoursId') hoursId: string, @Body() body: unknown) {
+    requireJson(request)
+    return this.projects.saveHours(request.actor, parse(identifier, projectId), parse(projectHoursInputSchema, body), parse(identifier, hoursId))
   }
 }
 

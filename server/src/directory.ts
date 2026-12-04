@@ -76,9 +76,10 @@ export async function writeWithAccess<T>(pool: Pool, actor: Actor, work: (db: Po
   }
 }
 
-export async function audit(db: PoolClient, actor: Actor, category: Activity['category'], title: string, detail: string, projectId?: string, taskId?: string) {
+export async function audit(db: PoolClient, actor: Actor, category: Activity['category'], title: string, detail: string,
+  references: { projectId?: string; taskId?: string; hoursId?: string } = {}) {
   await db.query(`
-    INSERT INTO hammer_pilot.audit_events (actor_id, project_id, task_id, category, title, detail)
-    VALUES ($1, $2, $3, $4, $5, $6)
-  `, [actor.id, projectId ?? null, taskId ?? null, category, title, detail])
+    INSERT INTO hammer_pilot.audit_events (actor_id, project_id, task_id, hours_id, category, title, detail)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
+  `, [actor.id, references.projectId ?? null, references.taskId ?? null, references.hoursId ?? null, category, title, detail])
 }

@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
-import { bookDefinition, bookResource, bookStatuses, numberLabels, projectBooks, recordStatuses } from '../../domain/books'
+import { bookDefinition, bookResource, bookStatuses, numberLabels, projectBooks, projectHoursBook, recordStatuses } from '../../domain/books'
 import type { BookId } from '../../domain/books'
 import { workRecordFields } from '../../domain/model'
 import type { OrgUnit, WorkRecord, WorkRecordInput } from '../../domain/model'
+import { hundredthsOfHour, projectHoursData, projectHoursInputSchema } from '../../domain/project-hours'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { canReadWorkRecord, workRecordTarget } from '../../domain/work-records'
 import { Badge, Button, Empty, ErrorText, Field, FormFooter, IconButton, Modal, normalize, Notice, PageHeading } from '../../ui/components'
@@ -16,6 +17,12 @@ import './records.css'
 export const dateLabel = (value: string) => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) : 'A definir'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
+const hoursFormFields = workRecordFields.superRefine((input, context) => {
+  const result = projectHoursInputSchema.safeParse(projectHoursData(input))
+  if (!result.success) for (const issue of result.error.issues) {
+    context.addIssue({ code: 'custom', path: issue.path, message: issue.message })
+  }
+})
 
 function displayNumber(record: WorkRecord) {
   const type = bookDefinition(record.book).number
@@ -30,19 +37,21 @@ function displayNumber(record: WorkRecord) {
 function RecordEditor({ book, projectId, row, onClose, onSaved }: {
   book: BookId; projectId: string; row?: WorkRecord; onClose: () => void; onSaved: () => void
 }) {
-  const { state, user, can } = useApp()
+  const { state, user, can, mode } = useApp()
+  const pilotHours = mode === 'pilot' && book === projectHoursBook
   const definition = bookDefinition(book)
   const resource = bookResource(book)
   const allows = (ownerId: string) => {
     const target = workRecordTarget(state, { projectId, ownerId })
     return can(resource, 'read', target) && can(resource, row ? 'update' : 'create', target)
   }
-  const owners = state.users.filter(person => (person.active || person.id === row?.ownerId) && allows(person.id))
+  const owners = pilotHours ? [] : state.users.filter(person => (person.active || person.id === row?.ownerId) && allows(person.id))
+  const initialOwner = pilotHours ? user.id : allows('') ? '' : owners[0]?.id ?? ''
   const { register, handleSubmit, formState: { errors } } = useForm<WorkRecordInput>({
-    resolver: zodResolver(workRecordFields),
+    resolver: zodResolver(pilotHours ? hoursFormFields : workRecordFields),
     defaultValues: row ?? {
-      book, projectId, title: '', kind: definition.kinds[0], ownerId: allows('') ? '' : owners[0]?.id ?? '',
-      date: '', number: '', reference: '', status: 'draft', detail: '',
+      book, projectId, title: '', kind: definition.kinds[0], ownerId: initialOwner,
+      date: '', number: '', reference: '', status: pilotHours ? 'tracking' : 'draft', detail: '',
     },
   })
   const mutation = useDemoMutation((input: WorkRecordInput) => api.saveWorkRecord(user.id, input, row?.id))
@@ -52,20 +61,22 @@ function RecordEditor({ book, projectId, row, onClose, onSaved }: {
     try { await mutation.mutateAsync(input); onSaved() } catch { /* shown in the form */ }
   }
 
-  return <Modal title={row ? 'Editar registro' : 'Novo registro'} description={`${definition.title} · Use dados fictícios neste formulário.`} onClose={close}>
+  const title = pilotHours ? (row ? 'Editar apontamento' : 'Novo apontamento') : (row ? 'Editar registro' : 'Novo registro')
+  return <Modal title={title} description={pilotHours ? 'Informe a atividade, a data e o tempo dedicado ao projeto.' :
+    `${definition.title} · Use dados fictícios neste formulário.`} onClose={close}>
     <form className="form-body" noValidate onSubmit={handleSubmit(save)}>
       <Field label="Título" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
       <div className="form-grid">
         <Field label="Tipo de registro" error={errors.kind?.message}><select {...register('kind')}>
           {definition.kinds.map(kind => <option key={kind}>{kind}</option>)}
         </select></Field>
-        <Field label="Situação"><select {...register('status')}>
+        {!pilotHours && <Field label="Situação"><select {...register('status')}>
           {recordStatuses.map(status => <option key={status} value={status}>{bookStatuses(book)[status]}</option>)}
-        </select></Field>
-        <Field label="Responsável"><select {...register('ownerId')}>
+        </select></Field>}
+        {!pilotHours && <Field label="Responsável"><select {...register('ownerId')}>
           {allows('') && <option value="">Sem responsável</option>}
           {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
-        </select></Field>
+        </select></Field>}
         <Field label={definition.date} error={errors.date?.message}><input type="date" {...register('date')} /></Field>
         {definition.reference && <Field label={definition.reference} error={errors.reference?.message}><input maxLength={100} {...register('reference')} /></Field>}
         {definition.number && <Field label={numberLabels[definition.number]} error={errors.number?.message}>
@@ -76,7 +87,7 @@ function RecordEditor({ book, projectId, row, onClose, onSaved }: {
         <textarea rows={definition.publication ? 6 : 3} maxLength={6000} {...register('detail')} />
       </Field>
       <ErrorText error={mutation.error} />
-      <FormFooter onClose={close} pending={mutation.isPending} submit={row ? 'Salvar alterações' : 'Cadastrar registro'} />
+      <FormFooter onClose={close} pending={mutation.isPending} submit={row ? 'Salvar alterações' : pilotHours ? 'Registrar horas' : 'Cadastrar registro'} />
     </form>
   </Modal>
 }
@@ -94,9 +105,12 @@ function downloadDocument(row: WorkRecord) {
 }
 
 export function Records({ book, project, embedded = false }: { book: BookId; project?: OrgUnit; embedded?: boolean }) {
-  const { state, can } = useApp()
+  const { state, can, user, mode } = useApp()
+  const pilotHours = mode === 'pilot' && book === projectHoursBook
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [startsOn, setStartsOn] = useState('')
+  const [endsOn, setEndsOn] = useState('')
   const [editing, setEditing] = useState<'new' | WorkRecord>()
   const [view, setView] = useState<WorkRecord>()
   const [saved, setSaved] = useState(false)
@@ -104,11 +118,13 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
   const definition = bookDefinition(book)
   const resource = bookResource(book)
   const statuses = bookStatuses(book)
-  const rows = state.workRecords.filter(row => row.book === book && row.projectId === projectId && canReadWorkRecord(state, can, row))
+  const rows = state.workRecords.filter(row => row.book === book && row.projectId === projectId && canReadWorkRecord(state, can, row, mode))
   const query = normalize(search)
   const results = rows.filter(row => (status === 'all' || row.status === status) &&
+    (!startsOn || row.date >= startsOn) && (!endsOn || row.date <= endsOn) &&
     normalize(`${row.title} ${row.kind} ${row.reference}`).includes(query))
-  const canCreate = (!project || project.active) && ['', ...state.users.filter(person => person.active).map(person => person.id)].some(ownerId => {
+  const possibleOwners = pilotHours ? [user.id] : ['', ...state.users.filter(person => person.active).map(person => person.id)]
+  const canCreate = (!project || project.active) && possibleOwners.some(ownerId => {
     const target = workRecordTarget(state, { projectId, ownerId })
     return can(resource, 'read', target) && can(resource, 'create', target)
   })
@@ -118,19 +134,31 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
       can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId))) : []
   const tasksPercent = tasks.length ? projectProgress(tasks).percent : undefined
   const openEditor = (row: 'new' | WorkRecord) => { setEditing(row); setSaved(false) }
-  const createButton = canCreate && <Button onClick={() => openEditor('new')}><Plus size={16} /> Novo registro</Button>
+  const createButton = canCreate && <Button onClick={() => openEditor('new')}><Plus size={16} /> {pilotHours ? 'Lançar horas' : 'Novo registro'}</Button>
+  const totalHours = pilotHours ? results.reduce((total, row) => total + hundredthsOfHour(row.number), 0) : 0
 
   return <section className={`page-stack ${embedded ? 'record-embedded' : ''}`} aria-label={definition.title}>
-    {embedded ? <div className="record-heading"><div><h2>{definition.title}</h2><p className="muted">{definition.description}</p></div>{createButton}</div> :
+    {embedded ? <div className="record-heading"><div><h2>{definition.title}</h2><p className="muted">{pilotHours ?
+      'Consulte as horas registradas neste projeto.' : definition.description}</p></div>{createButton}</div> :
       <PageHeading title={definition.title} description={definition.description} action={createButton} />}
     {saved && <Notice>Registro salvo.</Notice>}
     <div className="filter-line">
       <label className="filter-search"><Search size={17} /><input type="search" aria-label={`Buscar em ${definition.title}`}
         placeholder="Buscar registros…" value={search} onChange={event => setSearch(event.target.value)} /></label>
-      <select className="compact-select" aria-label="Filtrar registros por situação" value={status} onChange={event => setStatus(event.target.value)}>
+      {!pilotHours && <select className="compact-select" aria-label="Filtrar registros por situação" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="all">Todas as situações</option>{recordStatuses.map(value => <option value={value} key={value}>{statuses[value]}</option>)}
-      </select>
+      </select>}
     </div>
+    {pilotHours && <>
+      <div className="form-grid">
+        <Field label="Apontamentos a partir de"><input type="date" max={endsOn || undefined} value={startsOn} onChange={event => setStartsOn(event.target.value)} /></Field>
+        <Field label="Apontamentos até"><input type="date" min={startsOn || undefined} value={endsOn} onChange={event => setEndsOn(event.target.value)} /></Field>
+      </div>
+      <div className="panel record-total" aria-label="Total de horas"><span>Horas no recorte exibido</span>
+        <strong>{decimal.format(totalHours / 100)} h</strong>
+        <small>{results.length} {results.length === 1 ? 'apontamento' : 'apontamentos'}</small>
+      </div>
+    </>}
     {book === 'financeiro' && <div className="record-totals">
       {definition.kinds.map(kind => <div className="panel record-total" key={kind}><span>{kind} · registros filtrados</span>
         <strong>{currency.format(results.filter(row => row.kind === kind && row.status !== 'closed')
@@ -139,7 +167,7 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
     </div>}
     {results.length ? <div className="record-grid">
       {results.map(row => <article className="panel record-card" key={row.id}>
-        <div><span className="muted">{row.kind}</span><Badge tone={row.status === 'tracking' ? 'green' : 'blue'}>{statuses[row.status]}</Badge></div>
+        <div><span className="muted">{row.kind}</span>{!pilotHours && <Badge tone={row.status === 'tracking' ? 'green' : 'blue'}>{statuses[row.status]}</Badge>}</div>
         <h3>{row.title}</h3>
         <p className="muted">{row.reference || state.users.find(owner => owner.id === row.ownerId)?.name || 'Sem responsável'}</p>
         <div className="record-card-meta">
@@ -155,10 +183,13 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
             <IconButton label={`Editar ${row.title}`} onClick={() => openEditor(row)}><Pencil size={16} /></IconButton>}
         </div>
       </article>)}
-    </div> : <div className="panel"><Empty title="Nenhum registro encontrado" description="Revise os filtros ou cadastre um exemplo para explorar o módulo." /></div>}
+    </div> : <div className="panel"><Empty title={pilotHours ? 'Nenhum apontamento encontrado' : 'Nenhum registro encontrado'}
+      description={pilotHours ? 'Os apontamentos visíveis no período aparecem aqui.' : 'Revise os filtros ou cadastre um exemplo para explorar o módulo.'} /></div>}
     {editing && <RecordEditor book={book} projectId={projectId} row={editing === 'new' ? undefined : editing}
-      onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); setSearch(''); setStatus('all'); setSaved(true) }} />}
-    {view && <Modal title={view.title} description={`${view.kind} · ${statuses[view.status]}`} onClose={() => setView(undefined)}>
+      onClose={() => setEditing(undefined)} onSaved={() => {
+        setEditing(undefined); setSearch(''); setStatus('all'); setStartsOn(''); setEndsOn(''); setSaved(true)
+      }} />}
+    {view && <Modal title={view.title} description={`${view.kind} · ${pilotHours ? dateLabel(view.date) : statuses[view.status]}`} onClose={() => setView(undefined)}>
       <div className="form-body">
         <p className="record-text">{view.detail || 'Sem observações.'}</p>
         {book === 'documentos' && view.detail && <Button variant="outline" onClick={() => downloadDocument(view)}><Download size={16} /> Baixar texto</Button>}
@@ -168,10 +199,10 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
 }
 
 export function ProjectRecords({ project }: { project: OrgUnit }) {
-  const { state, can } = useApp()
+  const { state, can, mode } = useApp()
   const [selected, setSelected] = useState<BookId>()
-  const eligible = projectBooks.filter(book => can(book, 'read', projectTarget(state, project.id, '')) ||
-    state.users.some(user => can(book, 'read', projectTarget(state, project.id, user.id))))
+  const eligible = projectBooks.filter(book => (mode === 'demo' || book === projectHoursBook) &&
+    (can(book, 'read', projectTarget(state, project.id, '')) || state.users.some(user => can(book, 'read', projectTarget(state, project.id, user.id)))))
   const current = eligible.find(book => book === selected) ?? eligible[0]
   if (!current) return null
 

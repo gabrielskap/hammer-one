@@ -12,10 +12,12 @@ export function workRecordTarget(state: DemoState, input: Pick<WorkRecordInput, 
   return { ...orgAttributes(owner?.organizationId ?? '', state.org), owner: owner?.id }
 }
 
-export function canReadWorkRecord(state: DemoState, can: Can, input: WorkRecordInput) {
+export function canReadWorkRecord(state: DemoState, can: Can, input: WorkRecordInput, mode: 'demo' | 'pilot' = 'demo') {
   const target = workRecordTarget(state, input)
   const resource = bookResource(input.book)
-  return state.settings.enabledAreas.includes(bookArea(input.book)) && can(bookArea(input.book), 'read') &&
+  const area = bookArea(input.book)
+  const areaTarget = mode === 'pilot' && input.projectId ? projectTarget(state, input.projectId) : undefined
+  return state.settings.enabledAreas.includes(area) && can(area, 'read', areaTarget) &&
     can(resource, 'read', target) && (!bookDefinition(input.book).publication || input.status === 'tracking' ||
       can(resource, 'update', target))
 }

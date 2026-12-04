@@ -145,6 +145,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         { resource: 'dashboard', actions: ['read'], scope: [], expiresOn: '' },
         { resource: 'projetos', actions: ['read', 'create', 'update'], scope, expiresOn: '' },
         { resource: 'projetos.tarefas', actions: ['read', 'create', 'update'], scope: [...scope, { dimension: 'owner', mode: 'subject' }], expiresOn: '' },
+        { resource: 'projetos.horas', actions: ['read', 'create', 'update'], scope: [...scope, { dimension: 'owner', mode: 'subject' }], expiresOn: '' },
       ] }
       await send('directory/profiles', profile)
       const profileId = (await read()).profiles.find(item => item.name === profile.name).id
@@ -169,13 +170,23 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         const task = { title: `Entrega ${label}`, description: '', assigneeId: id, dueOn: '', status: 'todo' }
         await send(`projects/${projectId}/tasks`, task, { cookie })
         const taskId = (await read(cookie)).projectTasks.find(item => item.title === task.title).id
-        accounts.push({ ...input, id, cookie, unitId, project, projectId, task, taskId })
+        const hours = { title: `Horas ${label} ${suffix}`, kind: 'Reunião', number: '1,25', date: '2030-01-10', detail: 'Registro fictício' }
+        const hoursPath = `projects/${projectId}/hours`
+        await send(hoursPath, { ...hours, ownerId: 'pilot-admin' }, { cookie, expected: 400 })
+        await send(hoursPath, { ...hours, date: '' }, { cookie, expected: 400 })
+        await send(hoursPath, { ...hours, number: '24,01' }, { cookie, expected: 400 })
+        await send(hoursPath, hours, { cookie })
+        const record = (await read(cookie)).workRecords.find(item => item.title === hours.title)
+        assert.equal(record.ownerId, id)
+        assert.equal(record.number, '1.25')
+        accounts.push({ ...input, id, cookie, unitId, project, projectId, task, taskId, hours, hoursId: record.id })
       }
       const [first, second] = accounts
       for (const [own, other] of [[first, second], [second, first]]) {
         const workspace = await read(own.cookie)
         assert.deepEqual(workspace.projectPlans.map(plan => plan.projectId), [own.projectId])
         assert.deepEqual(workspace.projectTasks.map(task => task.id), [own.taskId])
+        assert.deepEqual(workspace.workRecords.map(record => record.id), [own.hoursId])
         assert(!workspace.org.some(unit => unit.id === other.unitId || unit.id === other.projectId))
         assert(!workspace.users.some(user => user.id === other.id))
         await send('directory/users', { ...other, actor: 'pilot-admin' }, { cookie: own.cookie, expected: 403 })
@@ -183,6 +194,10 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await send(`projects/${own.projectId}`, { ...own.project, parentId: other.unitId }, { method: 'PUT', cookie: own.cookie, expected: 403 })
         await send(`projects/${own.projectId}/tasks/${own.taskId}`, { ...own.task, assigneeId: other.id }, { method: 'PUT', cookie: own.cookie, expected: 403 })
         await send(`projects/${own.projectId}/tasks/${own.taskId}/status`, { status: 'done' }, { method: 'PATCH', cookie: own.cookie })
+        await send(`projects/${other.projectId}/hours`, own.hours, { cookie: own.cookie, expected: 403 })
+        await send(`projects/${own.projectId}/hours/${other.hoursId}`, own.hours, { method: 'PUT', cookie: own.cookie, expected: 403 })
+        await send(`projects/${own.projectId}/hours/${own.hoursId}`, { ...own.hours, number: '1,50' }, { method: 'PUT', cookie: own.cookie })
+        assert.equal((await read(own.cookie)).workRecords.find(record => record.id === own.hoursId).number, '1.50')
       }
       await setActive('units', first.unitId, false, 409)
       await setActive('users', first.id, false)
@@ -201,6 +216,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       assert(history.some(event => event.category === 'tasks' && event.title === 'Tarefa concluída' && event.detail.endsWith(first.name)))
       assert(history.some(event => event.category === 'profiles' && event.title === 'Perfil reativado' && event.detail.endsWith('Lucas Almeida')))
       assert(history.some(event => event.category === 'organization' && event.title === 'Unidade atualizada' && event.detail.endsWith('Lucas Almeida')))
+      assert(history.some(event => event.category === 'records' && event.title === 'Apontamento atualizado' && event.detail.endsWith(first.name)))
       assert(!JSON.stringify(history).includes(first.password))
     })
 
@@ -244,6 +260,22 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await page.getByRole('combobox', { name: `Situação de ${taskTitle}` }).selectOption('done')
         const completed = page.getByRole('region', { name: 'Concluídas', exact: true }).getByText(taskTitle, { exact: true })
         await visible(completed)
+        const hoursPanel = page.getByRole('region', { name: 'Apontamentos de horas', exact: true })
+        await hoursPanel.getByRole('button', { name: 'Lançar horas' }).click()
+        await form.getByLabel('Título').fill('Acompanhamento do projeto')
+        await form.getByLabel('Data do apontamento').fill('2030-01-12')
+        await form.getByLabel('Horas', { exact: true }).fill('2,25')
+        await form.getByRole('button', { name: 'Registrar horas' }).click()
+        await visible(hoursPanel.getByRole('heading', { name: 'Acompanhamento do projeto' }))
+        await visible(hoursPanel.getByLabel('Total de horas', { exact: true }).getByText('2,25 h'))
+        await hoursPanel.getByRole('button', { name: 'Editar Acompanhamento do projeto' }).click()
+        await form.getByLabel('Horas', { exact: true }).fill('2,50')
+        await form.getByRole('button', { name: 'Salvar alterações' }).click()
+        await visible(hoursPanel.getByLabel('Total de horas', { exact: true }).getByText('2,5 h'))
+        await hoursPanel.getByLabel('Apontamentos a partir de').fill('2030-01-13')
+        await visible(hoursPanel.getByRole('heading', { name: 'Nenhum apontamento encontrado' }))
+        await hoursPanel.getByLabel('Apontamentos a partir de').fill('')
+        await visible(hoursPanel.getByLabel('Total de horas', { exact: true }).getByText('2,5 h'))
         await page.goto(`${url}#/`)
         await visible(metric.getByText(`${done + 1} de ${total + 1}`, { exact: true }))
         await page.getByRole('button', { name: 'Sair do piloto', exact: true }).click()
@@ -251,6 +283,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await visible(page.getByRole('heading', { name: 'Visão geral', exact: true }))
         await page.goto(projectUrl)
         await visible(completed)
+        assert.equal(await hoursPanel.count(), 0)
         assert.equal(await page.getByRole('button', { name: 'Nova tarefa' }).count(), 0)
         await page.goto(`${url}#/modulos/projetos?projeto=pilot-project-admin`)
         await visible(page.getByRole('heading', { name: 'Projeto indisponível' }))

@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAncestors } from '../../src/domain/access'
-import { parentTypes, type Activity, type DemoState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type User } from '../../src/domain/model'
+import { projectHoursBook } from '../../src/domain/books'
+import { parentTypes, type Activity, type DemoState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type User, type WorkRecord } from '../../src/domain/model'
+import { hundredthsOfHour, type ProjectHoursInput } from '../../src/domain/project-hours'
 import { draftProjectTarget, projectTarget, projectTaskResource } from '../../src/domain/projects'
 import { Database, transaction } from './database'
 import { audit, authorize, pilotTimeZone, readDirectory, requireAccess, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
@@ -34,6 +36,15 @@ export class ProjectsService {
         FROM hammer_pilot.tasks WHERE project_id = ANY($1::text[]) ORDER BY id
       `, [[...projectIds]])
       const projectTasks = tasks.filter(task => access.can(projectTaskResource, 'read', projectTarget(targetState, task.projectId, task.assigneeId)))
+      const hours = access.hasAction(projectHoursBook, 'read') && projectIds.size ? (await db.query<
+        Omit<WorkRecord, 'book' | 'status' | 'reference' | 'updatedAt'> & { updatedAt: Date }
+      >(`
+        SELECT id, project_id AS "projectId", owner_id AS "ownerId", title, kind, to_char(worked_on, 'YYYY-MM-DD') AS date,
+          (duration_hundredths::numeric / 100)::numeric(4,2)::text AS number, detail, updated_at AS "updatedAt"
+        FROM hammer_pilot.project_hours WHERE project_id = ANY($1::text[]) ORDER BY worked_on DESC, updated_at DESC, id
+      `, [[...projectIds]])).rows : []
+      const workRecords: WorkRecord[] = hours.filter(row => access.can(projectHoursBook, 'read', projectTarget(targetState, row.projectId, row.ownerId)))
+        .map(row => ({ ...row, book: projectHoursBook, reference: '', status: 'tracking', updatedAt: row.updatedAt.toISOString() }))
 
       const ownChain = orgAncestors(access.user.organizationId, access.org)
       const assignableUsers = access.users.filter(user => user.active && assignable(access, user))
@@ -71,7 +82,7 @@ export class ProjectsService {
             (access.can(projectTaskResource, 'create', assignment) || access.can(projectTaskResource, 'update', assignment))
         })
       })
-      const accountIds = new Set([actor.id, ...projectPlans.map(plan => plan.ownerId), ...projectTasks.map(task => task.assigneeId),
+      const accountIds = new Set([actor.id, ...projectPlans.map(plan => plan.ownerId), ...projectTasks.map(task => task.assigneeId), ...workRecords.map(row => row.ownerId),
         ...(canAssign ? assignableUsers.map(user => user.id) : [])])
       const users = access.admin ? access.users : access.users.filter(user => accountIds.has(user.id)).map(({ identity, ...user }) =>
         user.id === actor.id ? user : {
@@ -87,7 +98,7 @@ export class ProjectsService {
         state: {
           version: 4, users, profiles: access.admin ? access.profiles : access.assignedProfiles, org, approvals: [],
           settings: { workspaceName: 'Hammer One · Piloto', timeZone: pilotTimeZone, enabledAreas: ['projetos', 'tarefas'] },
-          activity, projectPlans, projectTasks, workRecords: [],
+          activity, projectPlans, projectTasks, workRecords,
         },
       }
     }, true)
@@ -137,7 +148,7 @@ export class ProjectsService {
         ON CONFLICT (project_id) DO UPDATE SET owner_id = EXCLUDED.owner_id, starts_on = EXCLUDED.starts_on,
           due_on = EXCLUDED.due_on, description = EXCLUDED.description
       `, [projectId, input.ownerId || null, input.startsOn || null, input.dueOn || null, input.description])
-      await audit(db, actor, 'projects', id ? 'Projeto atualizado' : 'Projeto cadastrado', input.name, projectId)
+      await audit(db, actor, 'projects', id ? 'Projeto atualizado' : 'Projeto cadastrado', input.name, { projectId })
     })
   }
 
@@ -175,7 +186,7 @@ export class ProjectsService {
         INSERT INTO hammer_pilot.tasks (title, description, assignee_id, due_on, status, id, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
       `, [...data, taskId, projectId])
       const title = input.status === 'done' && current?.status !== 'done' ? 'Tarefa concluída' : id ? 'Tarefa atualizada' : 'Tarefa cadastrada'
-      await audit(db, actor, 'tasks', title, `${input.title} · ${project.name}`, projectId, taskId)
+      await audit(db, actor, 'tasks', title, `${input.title} · ${project.name}`, { projectId, taskId })
     })
   }
 
@@ -188,7 +199,36 @@ export class ProjectsService {
       if (task.status === status) return
       await db.query('UPDATE hammer_pilot.tasks SET status = $1 WHERE id = $2 AND project_id = $3', [status, id, projectId])
       await audit(db, actor, 'tasks', status === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada',
-        `${task.title} · ${project.name}`, projectId, id)
+        `${task.title} · ${project.name}`, { projectId, taskId: id })
+    })
+  }
+
+  async saveHours(actor: Actor, projectId: string, input: ProjectHoursInput, id?: string) {
+    await writeWithAccess(this.database.pool, actor, async (db, access) => {
+      const project = await this.activeProject(db, access, projectId)
+      const current = id ? (await db.query<{ ownerId: string }>(`
+        SELECT owner_id AS "ownerId" FROM hammer_pilot.project_hours WHERE id = $1 AND project_id = $2 FOR UPDATE
+      `, [id, projectId])).rows[0] : undefined
+      if (id && !current) {
+        requireAccess(access.admin)
+        throw new NotFoundException('Apontamento não encontrado neste projeto.')
+      }
+      const ownerId = current?.ownerId ?? actor.id
+      const target = { ...project.target, owner: ownerId }
+      requireAccess(access.can(projectHoursBook, 'read', target) && access.can(projectHoursBook, id ? 'update' : 'create', target))
+
+      const hoursId = id ?? randomUUID()
+      const fields = [input.title, input.kind, input.date, hundredthsOfHour(input.number), input.detail, hoursId, projectId]
+      if (id) await db.query(`
+        UPDATE hammer_pilot.project_hours SET title=$1, kind=$2, worked_on=$3, duration_hundredths=$4, detail=$5, updated_at=now()
+        WHERE id=$6 AND project_id=$7
+      `, fields)
+      else await db.query(`
+        INSERT INTO hammer_pilot.project_hours (title,kind,worked_on,duration_hundredths,detail,id,project_id,owner_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `, [...fields, ownerId])
+      await audit(db, actor, 'records', id ? 'Apontamento atualizado' : 'Horas registradas',
+        `${input.title} · ${project.name}`, { projectId, hoursId })
     })
   }
 }

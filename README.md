@@ -1,6 +1,6 @@
 # Hammer One · V0.1
 
-Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O piloto roda com API NestJS e PostgreSQL para homologar projetos, tarefas, usuários, perfis, estrutura organizacional e login corporativo configurável. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
+Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O piloto roda com API NestJS e PostgreSQL para homologar projetos, tarefas, apontamentos de horas, usuários, perfis, estrutura organizacional e login corporativo configurável. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
 ## Executar localmente
 
@@ -29,6 +29,8 @@ Crie um banco PostgreSQL para homologação e configure as variáveis em um arqu
 
 As duas senhas precisam ter entre 12 e 128 caracteres. O preparo inicial é idempotente e preserva as senhas, os vínculos e os registros que já existem no banco. Ao atualizar uma instalação do piloto, aplique as migrações antes de iniciar a API. A migração `002-access.sql` converte os acessos antigos em vínculos com os perfis iniciais. A migração `003-corporate-login.sql` acrescenta o vínculo corporativo e mantém as contas e sessões existentes no modo com senha.
 
+A migração `004-project-hours.sql` cria a tabela de horas, vincula os apontamentos à auditoria e concede o recurso ao perfil protegido de administração. Se a API usa uma conta técnica dedicada, conceda a ela `SELECT`, `INSERT` e `UPDATE` em `hammer_pilot.project_hours` depois da migração.
+
 ```bash
 npm ci
 npm run api:build
@@ -39,6 +41,8 @@ npm run api:start
 
 Em outro terminal, execute `npm run dev -- --mode pilot`. O Vite encaminha `/api/pilot` à API local. Na publicação de um build do piloto, sirva a interface e encaminhe esse caminho para a API na mesma origem.
 
+Para inicializar a homologação com apenas o administrador, configure `HAMMER_PILOT_ADMIN_PASSWORD` no arquivo local e execute `npm run api:seed -- --admin-only` após a migração. Essa opção prepara a unidade administrativa e a conta `admin@piloto.hammer.example`, sem carregar contas, projetos ou tarefas de exemplo.
+
 ### Validar os acessos na homologação
 
 1. Entre como administrador. Em **Estrutura organizacional**, crie duas unidades subordinadas à empresa do piloto. Cadastre um projeto em cada uma.
@@ -46,6 +50,14 @@ Em outro terminal, execute `npm run dev -- --mode pilot`. O Vite encaminha `/api
 3. Abra cada conta em uma sessão de navegador separada. Em **Projetos e Operações**, cada conta deve consultar apenas o projeto da própria unidade. Acesse também o endereço direto de um projeto da outra unidade e confirme a mensagem de indisponibilidade.
 4. Em **Perfis e permissões**, duplique o perfil de consulta para experimentar as ações **Cadastrar** e **Editar** com escopo. Acrescente, se necessário, o atributo **Responsável pelo registro**. Vincule o novo perfil a uma conta e teste após entrar novamente.
 5. Desative uma conta pela tela **Usuários** enquanto a sessão dela estiver aberta. A API passa a rejeitar a sessão imediatamente. A aba ativa retorna ao login na próxima verificação periódica. Confira o autor da desativação na **Auditoria**.
+
+### Validar o apontamento de horas
+
+1. Em **Perfis e permissões**, dê ao operador acesso ao projeto da própria unidade e permissão para consultar, criar e editar apontamentos no escopo **Responsável pelo registro** igual ao usuário. Dê ao gestor permissão de consulta de projetos e horas no escopo **Unidade e subordinadas**.
+2. Entre como operador, abra a ficha do projeto e use **Apontamentos de horas** para registrar uma atividade com data e duração. Corrija a duração e confira o total. Use o filtro de período para confirmar quais registros compõem o total exibido.
+3. Entre como gestor da mesma unidade e confira o registro. Em uma conta de outra unidade, confirme que o projeto e seus apontamentos ficam indisponíveis. Na **Auditoria**, selecione **Horas** e confira o autor de cada operação.
+
+A API vincula o lançamento à conta autenticada e mantém o responsável original nas correções. Cada lançamento aceita uma duração decimal de 0,01 a 24 horas. O total soma os apontamentos visíveis no recorte escolhido. A Hammer ainda precisa validar as regras de aprovação, o limite diário acumulado e as integrações com folha e faturamento.
 
 ### Configurar o login corporativo
 
@@ -75,6 +87,7 @@ A administração concede os perfis e escopos da Hammer One. A troca do vínculo
 - `POST /api/pilot/directory/:collection` cadastra usuários, perfis ou unidades (`users`, `profiles`, `units`). `PUT /api/pilot/directory/:collection/:id` edita o registro e `PATCH /api/pilot/directory/:collection/:id/active` recebe `{ active }`.
 - `POST /api/pilot/projects` e `PUT /api/pilot/projects/:projectId` criam e editam projetos.
 - `POST /api/pilot/projects/:projectId/tasks`, `PUT /api/pilot/projects/:projectId/tasks/:taskId` e `PATCH /api/pilot/projects/:projectId/tasks/:taskId/status` operam as tarefas. Os formulários e a API compartilham as validações de entrada.
+- `POST /api/pilot/projects/:projectId/hours` e `PUT /api/pilot/projects/:projectId/hours/:hoursId` registram e corrigem horas. O formulário envia título, tipo, data, duração e observações. A API verifica as permissões do projeto e do apontamento.
 
 O servidor identifica o autor pelo cookie e grava mudanças em transações no PostgreSQL. O piloto usa senhas protegidas com Argon2id e sessões revogáveis de oito horas. Alterações de conta, perfil, estrutura, projeto e tarefa entram na auditoria. Alterar a senha, o e-mail, a unidade ou os perfis atribuídos encerra as sessões da conta. Reativar uma conta exige um novo login.
 
@@ -135,7 +148,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica as migrações, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica leitura e escrita entre unidades, persistência, revogação de sessão e login com um provedor local que emite tokens assinados.
+Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica as migrações, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica leitura e escrita entre unidades, correção e total de horas, persistência, revogação de sessão e login com um provedor local que emite tokens assinados.
 
 O Playwright valida o build nas larguras de 1440 px e 390 px. No Windows com Microsoft Edge instalado, é possível usar o navegador existente:
 

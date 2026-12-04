@@ -29,13 +29,13 @@ export function Audit() {
   const [filter, setFilter] = useState('all')
   const categories = {
     all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações',
-    requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos', records: 'Registros',
+    requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos', records: mode === 'pilot' ? 'Horas' : 'Registros',
   }
   const visibleCategories = Object.entries(categories).filter(([key]) =>
-    mode === 'demo' || ['all', 'users', 'profiles', 'organization', 'projects', 'tasks'].includes(key))
+    mode === 'demo' || ['all', 'users', 'profiles', 'organization', 'projects', 'tasks', 'records'].includes(key))
   return <div className="page-stack">
     <PageHeading title={mode === 'pilot' ? 'Auditoria' : 'Auditoria local'} description={mode === 'pilot' ?
-      'Consulte quem alterou contas, perfis, unidades, projetos e tarefas.' :
+      'Consulte quem alterou contas, perfis, unidades, projetos, tarefas e apontamentos.' :
       'Veja as últimas alterações da demonstração armazenadas neste navegador.'} />
     <div className="tabs" aria-label="Filtrar atividade">{visibleCategories.map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
     <section className="panel"><ActivityList timeZone={state.settings.timeZone} events={state.activity.filter(event => filter === 'all' || event.category === filter)} /></section>
