@@ -36,7 +36,7 @@ export function PlannedModule({ area }: { area: Area }) {
     <LinkButton to="/modulos" back>Catálogo de módulos</LinkButton>
     <section className="panel module-intro">
       <span className="tile-icon tile-mint"><Icon size={24} /></span>
-      <Badge tone="amber">Planejado</Badge>
+      <Badge tone="blue">Planejado</Badge>
       <h1>{area.name}</h1><p>{area.description}</p>
     </section>
     <section className="panel module-next">

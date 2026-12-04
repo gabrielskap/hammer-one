@@ -116,7 +116,7 @@ export function Preview({ profile }: { profile: Profile }) {
     <label className="inline-check"><input type="checkbox" checked={includeExisting} onChange={event => setIncludeExisting(event.target.checked)} /> Incluir os demais perfis atribuídos ao usuário</label>
     {profile.grants.length !== validGrants.length && <p className="muted">Regras incompletas ficam fora da simulação até serem preenchidas.</p>}
     <div className="preview-result" aria-live="polite">
-      <Badge tone={result.allowed ? 'green' : 'amber'}>{result.allowed ? 'Acesso permitido' : 'Acesso negado'}</Badge>
+      <Badge tone={result.allowed ? 'green' : 'blue'}>{result.allowed ? 'Acesso permitido' : 'Acesso negado'}</Badge>
       <span>{result.reason}{result.matched.length ? ` Perfis correspondentes: ${result.matched.join(', ')}.` : ''}</span>
     </div>
   </div>

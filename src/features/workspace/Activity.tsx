@@ -61,7 +61,7 @@ export function Approvals() {
           const owner = state.users.find(person => person.id === item.ownerId)
           const target = { ...orgAttributes(owner?.organizationId ?? '', state.org), owner: item.ownerId }
           return <tr key={item.id}><td><strong>{item.title}</strong><small>{item.team}</small></td><td>{owner?.name ?? 'Conta indisponível'}</td>
-            <td><Badge tone={item.status === 'pending' ? 'amber' : item.status === 'approved' ? 'green' : 'neutral'}>{statuses[item.status]}</Badge></td>
+            <td><Badge tone={item.status === 'pending' ? 'blue' : item.status === 'approved' ? 'green' : 'neutral'}>{statuses[item.status]}</Badge></td>
             <td>{item.status !== 'pending' ? '—' : can('approvals', 'approve', target) ?
               <Button variant="outline" onClick={() => { mutation.reset(); setNotice(''); setSelected(item) }}>Analisar</Button> :
               <span className="muted">{item.ownerId === user.id ? 'Autoaprovação bloqueada' : 'Somente consulta'}</span>}</td></tr>

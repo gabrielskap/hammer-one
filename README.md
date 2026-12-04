@@ -1,6 +1,6 @@
 # Hammer One · Frontend V0.1
 
-Base do sistema interno da Hammer Consult em português do Brasil. Esta versão permite validar a experiência do workspace e a administração corporativa com dados fictícios. A interface usa as versões oficiais colorida e branca da marca fornecidas para o projeto.
+Base do sistema interno da Hammer Consult em português do Brasil. Esta versão permite validar a experiência do workspace e a administração corporativa com dados fictícios. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
 ## Executar localmente
 

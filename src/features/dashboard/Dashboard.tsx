@@ -52,9 +52,9 @@ export function Dashboard() {
   const activeUsers = state.users.filter(item => item.active).length
   const shortcuts = [
     { label: 'Gerenciar usuários', detail: 'Cadastros e acessos', path: '/usuarios', id: 'users', Icon: UsersRound, color: 'mint' },
-    { label: 'Perfis e permissões', detail: 'Regras e escopos', path: '/perfis', id: 'profiles', Icon: ShieldCheck, color: 'violet' },
-    { label: 'Estrutura organizacional', detail: 'Unidades, equipes e cargos', path: '/organizacao', id: 'organization', Icon: Building2, color: 'blue' },
-    { label: 'Central de aprovações', detail: 'Análise de solicitações demo', path: '/aprovacoes', id: 'approvals', Icon: ClipboardCheck, color: 'sand' },
+    { label: 'Perfis e permissões', detail: 'Regras e escopos', path: '/perfis', id: 'profiles', Icon: ShieldCheck, color: 'blue' },
+    { label: 'Estrutura organizacional', detail: 'Unidades, equipes e cargos', path: '/organizacao', id: 'organization', Icon: Building2, color: 'mint' },
+    { label: 'Central de aprovações', detail: 'Análise de solicitações demo', path: '/aprovacoes', id: 'approvals', Icon: ClipboardCheck, color: 'blue' },
   ].filter(item => can(item.id, 'read'))
   const last = data?.finance.at(-1)
   const prior = data?.finance.at(-2)
@@ -63,8 +63,8 @@ export function Dashboard() {
   const cards = [
     { show: financeVisible && last, label: 'Receitas demo', value: last ? money.format(last.income * 1000) : '', note: 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: '/modulos/financeiro' },
     { show: projectsVisible && data, label: 'Projetos em andamento', value: data?.projects.active, note: data?.projects.focus, icon: BriefcaseBusiness, color: 'blue', path: '/modulos/projetos' },
-    { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados na demo`, icon: UsersRound, color: 'violet', path: '/usuarios' },
-    { show: can('approvals', 'read'), label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações da demonstração', icon: ClipboardCheck, color: 'sand', path: '/aprovacoes' },
+    { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados na demo`, icon: UsersRound, color: 'mint', path: '/usuarios' },
+    { show: can('approvals', 'read'), label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações da demonstração', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
   ].filter(item => item.show)
   const operational = links.filter(link => link.path.startsWith('/modulos/'))
   const highlights = ['financeiro', 'rh-dp', 'projetos', 'importacoes'].map(id => operational.find(item => item.id === id)).filter(item => item !== undefined)

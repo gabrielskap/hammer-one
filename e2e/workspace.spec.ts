@@ -16,6 +16,10 @@ test('marca oficial, layout responsivo, gráfico, busca e tema', async ({ page }
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await enter(page)
+  const explore = page.getByRole('link', { name: 'Explorar módulos' })
+  await expect(explore).toHaveCSS('background-color', 'rgb(4, 205, 108)')
+  await expect(explore).toHaveCSS('color', 'rgb(8, 60, 107)')
+  await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   if (testInfo.project.name === 'mobile') {
     await expect(page.getByRole('img', { name: 'Hammer Consult' })).toHaveAttribute('src', /hammer-consult-color.png/)
     await page.getByRole('button', { name: 'Abrir menu' }).click()
@@ -33,6 +37,8 @@ test('marca oficial, layout responsivo, gráfico, busca e tema', async ({ page }
   await expect(page.locator('.chart-detail')).toContainText('54.000')
   await page.getByRole('button', { name: 'Ativar modo escuro' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(explore).toHaveCSS('background-color', 'rgb(4, 205, 108)')
+  await expect(page.locator('.topbar')).not.toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.getByRole('img', { name: 'Hammer Consult' })).toHaveAttribute('src', /hammer-consult-white.png/)
   await page.getByRole('button', { name: 'Buscar no workspace' }).click()
   await page.getByRole('searchbox').fill('permissoes')

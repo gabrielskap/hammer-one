@@ -15,7 +15,7 @@ export function IconButton({ label, className = '', ...props }: ButtonHTMLAttrib
   return <button {...props} type="button" className={`icon-button ${className}`} aria-label={label} title={label} />
 }
 
-export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'green' | 'amber' }) {
+export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'green' | 'blue' }) {
   return <span className={`badge badge-${tone}`}><span aria-hidden="true" />{children}</span>
 }
 
