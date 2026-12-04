@@ -1,6 +1,6 @@
 # Hammer One · V0.1
 
-Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O piloto roda com API NestJS e PostgreSQL para homologar projetos, tarefas, usuários, perfis e estrutura organizacional. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
+Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O piloto roda com API NestJS e PostgreSQL para homologar projetos, tarefas, usuários, perfis, estrutura organizacional e login corporativo configurável. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
 ## Executar localmente
 
@@ -27,7 +27,7 @@ Crie um banco PostgreSQL para homologação e configure as variáveis em um arqu
 | `HAMMER_PILOT_PROXY_URL` | Opcional. URL da API para o Vite quando a porta for alterada |
 | `HAMMER_PILOT_COOKIE_SECURE` | Use `1` em homologação com HTTPS |
 
-As duas senhas precisam ter entre 12 e 128 caracteres. O preparo inicial é idempotente e preserva as senhas, os vínculos e os registros que já existem no banco. Ao atualizar uma instalação do piloto, aplique a migração antes de iniciar a nova versão da API. A migração `002-access.sql` converte os acessos antigos em vínculos com os perfis iniciais.
+As duas senhas precisam ter entre 12 e 128 caracteres. O preparo inicial é idempotente e preserva as senhas, os vínculos e os registros que já existem no banco. Ao atualizar uma instalação do piloto, aplique as migrações antes de iniciar a API. A migração `002-access.sql` converte os acessos antigos em vínculos com os perfis iniciais. A migração `003-corporate-login.sql` acrescenta o vínculo corporativo e mantém as contas e sessões existentes no modo com senha.
 
 ```bash
 npm ci
@@ -47,10 +47,31 @@ Em outro terminal, execute `npm run dev -- --mode pilot`. O Vite encaminha `/api
 4. Em **Perfis e permissões**, duplique o perfil de consulta para experimentar as ações **Cadastrar** e **Editar** com escopo. Acrescente, se necessário, o atributo **Responsável pelo registro**. Vincule o novo perfil a uma conta e teste após entrar novamente.
 5. Desative uma conta pela tela **Usuários** enquanto a sessão dela estiver aberta. A API passa a rejeitar a sessão imediatamente. A aba ativa retorna ao login na próxima verificação periódica. Confira o autor da desativação na **Auditoria**.
 
+### Configurar o login corporativo
+
+Registre um cliente web confidencial no provedor OpenID Connect da Hammer. Cadastre a URL de retorno exata `<origem-do-app>/api/pilot/auth/corporate/callback`. O cliente usa o fluxo de código com PKCE S256, resposta por query e token de identidade assinado. Sirva o frontend e a API no mesmo domínio.
+
+| Variável no servidor | Valor |
+| --- | --- |
+| `HAMMER_PILOT_AUTH_MODE` | `password` para o modo padrão com contas de teste, `hybrid` para habilitar o login corporativo durante a transição ou `oidc` para aceitar somente o login corporativo |
+| `HAMMER_PILOT_PUBLIC_ORIGIN` | Origem HTTPS do app, sem caminho, consulta ou fragmento |
+| `HAMMER_PILOT_OIDC_ISSUER` | Identificador exato do emissor, igual ao campo `issuer` do documento de descoberta |
+| `HAMMER_PILOT_OIDC_CLIENT_ID` | Identificador do cliente web |
+| `HAMMER_PILOT_OIDC_CLIENT_SECRET` | Segredo do cliente guardado no servidor |
+| `HAMMER_PILOT_OIDC_CLIENT_AUTH` | Opcional. `client_secret_basic` por padrão ou `client_secret_post` conforme o registro no provedor |
+| `HAMMER_PILOT_COOKIE_SECURE` | `1` para o app HTTPS |
+
+1. Aplique a migração e inicie em `hybrid`. Entre com a conta administrativa de teste. Em **Usuários**, crie uma conta corporativa separada, atribua o perfil **Administração do piloto** e informe o `sub` dessa pessoa para este cliente. Obtenha o identificador pelo processo autorizado do provedor. O vínculo usa emissor e `sub`. O e-mail fica no cadastro. [Especificação OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0-errata2.html#ClaimStability)
+2. Em outro navegador, entre com a conta corporativa. Confira se o primeiro acesso foi confirmado na tela **Usuários**. Faça o mesmo com uma conta de consulta e verifique o recorte permitido pela unidade e pelos perfis da Hammer One.
+3. Após homologar, altere para `oidc` e reinicie a API. O servidor exige ao menos um administrador ativo com primeiro login corporativo confirmado. Nesse modo, sessões abertas por senha local perdem acesso e a tela exibe somente o login corporativo.
+
+A administração concede os perfis e escopos da Hammer One. A troca do vínculo encerra as sessões da conta. O botão **Sair do piloto** encerra a sessão na aplicação. A sessão do provedor segue a política de saída configurada no próprio provedor. Para ensaio local, `HAMMER_PILOT_OIDC_ALLOW_LOOPBACK_HTTP=1` permite HTTP quando o app e o provedor estão em endereços de loopback.
+
 ## API do piloto
 
 - `POST /api/pilot/auth/login` recebe `{ email, password }` e abre uma sessão por cookie. `POST /api/pilot/auth/logout` revoga a sessão.
-- `GET /api/pilot/workspace` devolve o identificador da conta autenticada e o recorte permitido de organização, projetos, tarefas e auditoria.
+- `GET /api/pilot/auth/options` informa as opções de entrada. `GET /api/pilot/auth/corporate/start` encaminha ao provedor e `GET /api/pilot/auth/corporate/callback` conclui o fluxo. O servidor usa uma tentativa de cinco minutos, vinculada ao navegador e de uso único, para validar o retorno.
+- `GET /api/pilot/workspace` devolve o identificador da conta autenticada, as opções de entrada e o recorte permitido de organização, projetos, tarefas e auditoria.
 - `POST /api/pilot/directory/:collection` cadastra usuários, perfis ou unidades (`users`, `profiles`, `units`). `PUT /api/pilot/directory/:collection/:id` edita o registro e `PATCH /api/pilot/directory/:collection/:id/active` recebe `{ active }`.
 - `POST /api/pilot/projects` e `PUT /api/pilot/projects/:projectId` criam e editam projetos.
 - `POST /api/pilot/projects/:projectId/tasks`, `PUT /api/pilot/projects/:projectId/tasks/:taskId` e `PATCH /api/pilot/projects/:projectId/tasks/:taskId/status` operam as tarefas. Os formulários e a API compartilham as validações de entrada.
@@ -114,7 +135,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica as migrações, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica leitura e escrita entre unidades, persistência após reiniciar a API, autoria e revogação de sessão pela interface.
+Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica as migrações, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica leitura e escrita entre unidades, persistência, revogação de sessão e login com um provedor local que emite tokens assinados.
 
 O Playwright valida o build nas larguras de 1440 px e 390 px. No Windows com Microsoft Edge instalado, é possível usar o navegador existente:
 
@@ -145,6 +166,6 @@ O adaptador HTTP é para homologação com dados fictícios. O serviço definiti
 - Definir tipos de solicitação, responsáveis e alçadas; escolher indicadores e metas corporativas; validar quais dados podem ser exportados.
 - Homologar os campos, as etapas de aprovação e os valores de cada área. O piloto de projetos cobre lançamentos gerenciais fictícios. A operação oficial de medições e faturamento depende do levantamento.
 - Levantar a operação da Hammer e os processos de contabilidade e Departamento Pessoal. Validar alçadas, segregação de funções, escopos organizacionais, cadastros e fontes de indicadores antes da homologação.
-- Validar com a equipe a hierarquia organizacional, os perfis de cada área e os limites de atribuição. Definir a integração da identidade corporativa e dos demais módulos.
+- Validar com a equipe a hierarquia organizacional, os perfis de cada área e os limites de atribuição. Registrar o cliente no provedor corporativo da Hammer, homologar os vínculos e definir o processo de desligamento e sincronização de contas.
 - Desenvolver RH e DP como um módulo integrado. O motor próprio de folha ficará para uma fase posterior, com rubricas, parâmetros versionados, vigência, simulação e homologação. A V0.1 contém a tela de planejamento e dados demonstrativos, sem cálculos legais ou transmissões oficiais.
 - Evoluir as áreas operacionais após o levantamento, começando por um fluxo real homologado e pelos cadastros transversais que ele utiliza.

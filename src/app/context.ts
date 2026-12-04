@@ -1,11 +1,13 @@
 import { createContext, useContext } from 'react'
 import type { DemoState, User } from '../domain/model'
+import type { PilotAuthentication } from '../domain/pilot'
 import type { Action } from '../domain/catalog'
 import type { Attributes } from '../domain/access'
 import type { NavItem } from './navigation'
 
 export type WorkspaceContext = {
   mode: 'demo' | 'pilot'
+  pilotAuth?: PilotAuthentication
   state: DemoState
   user: User
   links: NavItem[]

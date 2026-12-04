@@ -337,6 +337,7 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex: 0
 .login-features span { display: flex; gap: 6px; align-items: center; color: var(--rail-text); font-size: 12px; }
 .login-main { background: var(--surface); display: grid; place-items: center; padding: 32px 20px; }
 .login-form { width: min(100%, 430px); display: grid; gap: 13px; }
+.pilot-password-form { display: grid; gap: 13px; }
 .login-form-brand { display: none; }
 .login-form h2 { font-size: clamp(26px, 3vw, 33px); font-weight: 730; letter-spacing: -.05em; }
 .login-form p { color: var(--muted); line-height: 1.5; }

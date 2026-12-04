@@ -9,6 +9,7 @@ import { userAccess } from '../domain/access'
 import { areas, type AreaId } from '../domain/catalog'
 import { workspaceBooks } from '../domain/books'
 import type { DemoState, User } from '../domain/model'
+import type { PilotAuthentication } from '../domain/pilot'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { Users } from '../features/admin/Users'
 import { Approvals, Audit } from '../features/workspace/Activity'
@@ -117,16 +118,17 @@ function PilotApp() {
   return <WorkspaceView state={state} user={user} error={logout.error || workspace.error} retry={() => {
     if (logout.error) logout.mutate()
     else void workspace.refetch()
-  }} signOut={() => { if (!logout.isPending) logout.mutate() }} busySigningOut={logout.isPending} pilot />
+  }} signOut={() => { if (!logout.isPending) logout.mutate() }} busySigningOut={logout.isPending} pilot pilotAuth={workspace.data?.auth} />
 }
 
-function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pilot = false }: {
+function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pilot = false, pilotAuth }: {
   state: DemoState; user: User; error: Error | null; retry: () => void; signOut: () => void; busySigningOut?: boolean; pilot?: boolean
+  pilotAuth?: PilotAuthentication
 }) {
   const { theme, toggle } = useTheme()
   const links = visibleLinks(state, user, pilot ? 'pilot' : 'demo')
   const context: WorkspaceContext = {
-    mode: pilot ? 'pilot' : 'demo', state, user, links,
+    mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links,
     can: (resource, action, target = {}) => userAccess(state, user, { resource, action, target }),
   }
 

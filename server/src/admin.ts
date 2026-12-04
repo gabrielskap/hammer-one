@@ -2,30 +2,45 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAncestors } from '../../src/domain/access'
-import { parentTypes, type AccountInput, type OrgInput, type ProfileInput } from '../../src/domain/model'
+import { isDemoEmail, parentTypes, type AccountInput, type OrgInput, type ProfileInput, type User } from '../../src/domain/model'
 import { pilotAdminId, pilotProfileActions, pilotScopeAllowed } from '../../src/domain/pilot'
 import { Database } from './database'
+import { AuthConfig, hasUsableAdmin } from './auth-config'
 import { audit, requireAccess, writeWithAccess } from './directory'
 import { hashPassword, type Actor } from './security'
 
-async function keepAdministrator(db: PoolClient) {
-  const remaining = await db.query(`
-    SELECT 1 FROM hammer_pilot.users u JOIN hammer_pilot.units n ON n.id = u.unit_id AND n.active
-    JOIN hammer_pilot.user_profiles p ON p.user_id = u.id AND p.profile_id = $1 WHERE u.active LIMIT 1
-  `, [pilotAdminId])
-  if (!remaining.rowCount) throw new ConflictException('Mantenha pelo menos um administrador ativo no piloto.')
-}
-
 @Injectable()
 export class AdminService {
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database, private readonly auth: AuthConfig) {}
+
+  private async keepAdministrator(db: PoolClient) {
+    if (!await hasUsableAdmin(db, this.auth)) {
+      throw new ConflictException('Mantenha um administrador ativo com senha local habilitada ou login corporativo confirmado.')
+    }
+  }
+
+  private accountIdentity(input: AccountInput, user?: User) {
+    const issuer = this.auth.options.issuer
+    if (input.identitySubject !== undefined && !issuer) throw new BadRequestException('Habilite o login corporativo para alterar este vínculo.')
+    const identity = input.identitySubject === undefined ? user?.identity :
+      input.identitySubject && issuer ? { issuer, subject: input.identitySubject } : undefined
+    if (identity) {
+      if (input.password) throw new BadRequestException('Contas corporativas usam a senha gerenciada no provedor.')
+    } else {
+      if (!this.auth.password) throw new BadRequestException('Informe a identidade da conta no provedor corporativo.')
+      if (!isDemoEmail(input.email)) throw new BadRequestException('Use um e-mail fictício em contas com senha local.')
+      if ((!user || user.identity) && !input.password) throw new BadRequestException('Informe uma senha inicial.')
+    }
+    return identity
+  }
 
   async saveUser(actor: Actor, input: AccountInput, id?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       requireAccess(access.can('users', id ? 'update' : 'create'))
       const user = access.users.find(item => item.id === id)
       if (id && !user) throw new NotFoundException('Usuário não encontrado.')
-      if (!id && !input.password) throw new BadRequestException('Informe uma senha inicial.')
+      const identity = this.accountIdentity(input, user)
+      const identityChanged = user?.identity?.issuer !== identity?.issuer || user?.identity?.subject !== identity?.subject
       if (!access.org.some(unit => unit.id === input.organizationId && unit.active && unit.type !== 'project')) {
         throw new BadRequestException('Selecione uma unidade organizacional ativa.')
       }
@@ -40,22 +55,26 @@ export class AdminService {
       if (user) {
         await db.query(`
           UPDATE hammer_pilot.users SET name = $1, email = $2, unit_id = $3,
-            password_hash = COALESCE($4, password_hash) WHERE id = $5
-        `, [input.name, input.email, input.organizationId, passwordHash, userId])
+            password_hash = CASE WHEN $5::text IS NULL THEN COALESCE($4, password_hash) END,
+            oidc_confirmed_at = CASE WHEN NOT $8::boolean THEN oidc_confirmed_at END,
+            oidc_issuer = $5, oidc_subject = $6 WHERE id = $7
+        `, [input.name, input.email, input.organizationId, passwordHash, identity?.issuer ?? null, identity?.subject ?? null, userId, identityChanged])
       } else {
-        await db.query('INSERT INTO hammer_pilot.users (name,email,unit_id,password_hash,id) VALUES ($1,$2,$3,$4,$5)',
-          [input.name, input.email, input.organizationId, passwordHash, userId])
+        await db.query(`
+          INSERT INTO hammer_pilot.users (name,email,unit_id,password_hash,oidc_issuer,oidc_subject,id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+        `, [input.name, input.email, input.organizationId, passwordHash, identity?.issuer ?? null, identity?.subject ?? null, userId])
       }
       const profilesChanged = !user || profileIds.join(',') !== user.profileIds.join(',')
       if (profilesChanged) {
         await db.query('DELETE FROM hammer_pilot.user_profiles WHERE user_id = $1', [userId])
         await db.query('INSERT INTO hammer_pilot.user_profiles (user_id, profile_id) SELECT $1, unnest($2::text[])', [userId, profileIds])
-        await keepAdministrator(db)
       }
-      if (user && (profilesChanged || passwordHash || user.email !== input.email || user.organizationId !== input.organizationId)) {
+      if (profilesChanged || identityChanged) await this.keepAdministrator(db)
+      if (user && (profilesChanged || identityChanged || passwordHash || user.email !== input.email || user.organizationId !== input.organizationId)) {
         await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id = $1', [userId])
       }
       await audit(db, actor, 'users', user ? 'Usuário atualizado' : 'Usuário cadastrado', input.name)
+      if (identityChanged) await audit(db, actor, 'users', identity ? 'Identidade corporativa vinculada' : 'Identidade corporativa removida', input.name)
     })
   }
 
@@ -69,9 +88,12 @@ export class AdminService {
         !access.profiles.some(item => item.active && user.profileIds.includes(item.id)))) {
         throw new ConflictException('Vincule uma unidade e um perfil ativos antes de reativar a conta.')
       }
+      if (active && (user.identity ? user.identity.issuer !== this.auth.options.issuer : !this.auth.password)) {
+        throw new ConflictException('Configure um login habilitado para a conta antes de reativá-la.')
+      }
       await db.query('UPDATE hammer_pilot.users SET active = $1 WHERE id = $2', [active, id])
       if (!active) {
-        await keepAdministrator(db)
+        await this.keepAdministrator(db)
         await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id = $1', [id])
       }
       await audit(db, actor, 'users', active ? 'Usuário reativado' : 'Usuário desativado', user.name)

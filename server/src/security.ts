@@ -1,7 +1,9 @@
-import { CanActivate, ExecutionContext, HttpException, Injectable, UnauthorizedException } from '@nestjs/common'
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Injectable, type OnModuleInit, UnauthorizedException } from '@nestjs/common'
 import { hash, verify } from '@node-rs/argon2'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Request, Response } from 'express'
+import type { PoolClient } from 'pg'
+import { AuthConfig, hasUsableAdmin } from './auth-config'
 import { Database, transaction } from './database'
 import { lockAccess } from './directory'
 
@@ -9,11 +11,12 @@ export type Actor = { id: string; sessionHash: string }
 export type PilotRequest = Request & { actor: Actor }
 const cookieName = 'hammer_pilot'
 const sessionTime = 8 * 60 * 60 * 1000
-const cookieOptions = () => ({
-  httpOnly: true, sameSite: 'strict' as const, secure: process.env.HAMMER_PILOT_COOKIE_SECURE === '1',
+const cookieOptions = (secure: boolean) => ({
+  httpOnly: true, sameSite: 'strict' as const, secure,
   path: '/api/pilot',
 })
-const digest = (token: string) => createHash('sha256').update(token).digest('hex')
+export const digest = (token: string) => createHash('sha256').update(token).digest('hex')
+export const sessionSecret = () => randomBytes(32).toString('base64url')
 const passwordOptions = { memoryCost: 19456, timeCost: 2, parallelism: 1 }
 export const hashPassword = (password: string) => hash(password, passwordOptions)
 const usableAccount = `
@@ -24,22 +27,28 @@ const usableAccount = `
   )
 `
 
-function tokenFrom(request: Request) {
+export function tokenFrom(request: Request, cookie = cookieName) {
   for (const item of (request.headers.cookie ?? '').split(';')) {
     const [name, value] = item.trim().split('=')
-    if (name === cookieName && /^[A-Za-z0-9_-]{43}$/.test(value ?? '')) return value
+    if (name === cookie && /^[A-Za-z0-9_-]{43}$/.test(value ?? '')) return value
   }
   return undefined
 }
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly dummyHash = hashPassword(randomBytes(24).toString('base64url'))
   private readonly attempts = new Map<string, { count: number; expires: number }>()
 
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database, private readonly config: AuthConfig) {}
 
-  async login(email: string, password: string, request: Request, response: Response) {
+  async onModuleInit() {
+    if (this.config.provider && !await hasUsableAdmin(this.database.pool, this.config)) {
+      throw new Error('Confirme o login corporativo de um administrador no modo híbrido antes de desabilitar senhas locais.')
+    }
+  }
+
+  limitAttempts(request: Request) {
     const client = request.ip ?? request.socket.remoteAddress ?? 'local'
     const now = Date.now()
     for (const [key, bucket] of this.attempts) if (bucket.expires <= now) this.attempts.delete(key)
@@ -47,28 +56,54 @@ export class AuthService {
     if (bucket.count >= 30) throw new HttpException('Limite de tentativas. Aguarde alguns minutos.', 429)
     bucket.count++
     this.attempts.set(client, bucket)
+  }
 
+  async login(email: string, password: string, request: Request, response: Response) {
+    if (!this.config.password) throw new ForbiddenException('O login deste ambiente é corporativo.')
+    this.limitAttempts(request)
     const result = await this.database.pool.query<{ id: string; hash: string }>(
-      `SELECT id, password_hash AS hash FROM hammer_pilot.users u WHERE lower(email) = $1 AND ${usableAccount}`, [email],
+      `SELECT id, password_hash AS hash FROM hammer_pilot.users u
+        WHERE lower(email) = $1 AND u.password_hash IS NOT NULL AND ${usableAccount}`, [email],
     )
     const account = result.rows[0]
     const authenticated = await verify(account?.hash ?? await this.dummyHash, password)
     if (!account || !authenticated) throw new UnauthorizedException('E-mail ou senha inválidos.')
 
-    const token = randomBytes(32).toString('base64url')
-    const previous = tokenFrom(request)
-    await transaction(this.database.pool, async db => {
-      await lockAccess(db)
+    await this.openSession(request, response, 'password', async db => {
       const current = await db.query(`
         SELECT 1 FROM hammer_pilot.users u WHERE id = $1 AND password_hash = $2 AND lower(email) = $3 AND ${usableAccount}
       `, [account.id, account.hash, email])
       if (!current.rowCount) throw new UnauthorizedException('E-mail ou senha inválidos.')
+      return account.id
+    })
+  }
+
+  async loginCorporate(subject: string, request: Request, response: Response) {
+    const identityIssuer = this.config.options.issuer
+    if (!identityIssuer) throw new ForbiddenException('Login corporativo indisponível.')
+    await this.openSession(request, response, 'oidc', async db => {
+      const current = await db.query<{ id: string }>(`
+        SELECT id FROM hammer_pilot.users u WHERE oidc_issuer = $1 AND oidc_subject = $2 AND ${usableAccount}
+      `, [identityIssuer, subject])
+      const account = current.rows[0]
+      if (!account) throw new UnauthorizedException('Acesso corporativo indisponível.')
+      await db.query('UPDATE hammer_pilot.users SET oidc_confirmed_at = now() WHERE id = $1 AND oidc_confirmed_at IS NULL', [account.id])
+      return account.id
+    })
+  }
+
+  private async openSession(request: Request, response: Response, method: 'password' | 'oidc', account: (db: PoolClient) => Promise<string>) {
+    const token = sessionSecret()
+    const previous = tokenFrom(request)
+    await transaction(this.database.pool, async db => {
+      await lockAccess(db)
+      const userId = await account(db)
       await db.query('DELETE FROM hammer_pilot.sessions WHERE expires_at <= now()')
       if (previous) await db.query('DELETE FROM hammer_pilot.sessions WHERE token_hash = $1', [digest(previous)])
-      await db.query('INSERT INTO hammer_pilot.sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
-        [digest(token), account.id, new Date(Date.now() + sessionTime)])
+      await db.query('INSERT INTO hammer_pilot.sessions (token_hash, user_id, expires_at, method) VALUES ($1, $2, $3, $4)',
+        [digest(token), userId, new Date(Date.now() + sessionTime), method])
     })
-    response.cookie(cookieName, token, { ...cookieOptions(), maxAge: sessionTime })
+    response.cookie(cookieName, token, { ...cookieOptions(this.config.secure), maxAge: sessionTime })
   }
 
   async authenticate(request: Request): Promise<Actor> {
@@ -78,7 +113,9 @@ export class AuthService {
       SELECT u.id, s.token_hash AS "sessionHash"
       FROM hammer_pilot.sessions s JOIN hammer_pilot.users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND ${usableAccount}
-    `, [digest(token)])
+        AND ((s.method = 'password' AND $2::boolean AND u.password_hash IS NOT NULL)
+          OR (s.method = 'oidc' AND u.oidc_issuer = $3))
+    `, [digest(token), this.config.password, this.config.options.issuer])
     if (!result.rows[0]) throw new UnauthorizedException('Sua sessão expirou.')
     return result.rows[0]
   }
@@ -86,7 +123,7 @@ export class AuthService {
   async logout(request: Request, response: Response) {
     const token = tokenFrom(request)
     if (token) await this.database.pool.query('DELETE FROM hammer_pilot.sessions WHERE token_hash = $1', [digest(token)])
-    response.clearCookie(cookieName, cookieOptions())
+    response.clearCookie(cookieName, cookieOptions(this.config.secure))
   }
 }
 

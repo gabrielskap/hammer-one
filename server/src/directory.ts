@@ -15,12 +15,14 @@ export async function readDirectory(db: PoolClient) {
     FROM hammer_pilot.units ORDER BY name, id
   `)
   const { rows: profiles } = await db.query<Profile>('SELECT id, name, description, active, grants FROM hammer_pilot.profiles ORDER BY name, id')
-  const { rows: users } = await db.query<User>(`
+  const { rows: accounts } = await db.query<Omit<User, 'identity'> & { identity: User['identity'] | null }>(`
     SELECT u.id, u.name, u.email, u.unit_id AS "organizationId", u.active,
+      CASE WHEN u.oidc_issuer IS NOT NULL THEN
+        jsonb_build_object('issuer', u.oidc_issuer, 'subject', u.oidc_subject, 'confirmed', u.oidc_confirmed_at IS NOT NULL) END AS identity,
       ARRAY(SELECT up.profile_id FROM hammer_pilot.user_profiles up WHERE up.user_id = u.id ORDER BY up.profile_id) AS "profileIds"
     FROM hammer_pilot.users u ORDER BY u.name, u.id
   `)
-  return { org, profiles, users }
+  return { org, profiles, users: accounts.map(({ identity, ...account }) => ({ ...account, identity: identity ?? undefined })) }
 }
 
 export function authorize(directory: Awaited<ReturnType<typeof readDirectory>>, actor: Actor) {
@@ -65,6 +67,9 @@ export async function writeWithAccess<T>(pool: Pool, actor: Actor, work: (db: Po
     })
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+      if ('constraint' in error && error.constraint === 'users_corporate_identity') {
+        throw new ConflictException('Esta identidade corporativa já está vinculada a outra conta.')
+      }
       throw new ConflictException('Já existe um registro com o mesmo e-mail, nome de perfil ou código.')
     }
     throw error

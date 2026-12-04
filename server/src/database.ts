@@ -35,7 +35,7 @@ export async function migrate(pool: Pool) {
     await client.query('SELECT pg_advisory_xact_lock(24507001)')
     await client.query('CREATE SCHEMA IF NOT EXISTS hammer_pilot')
     await client.query('CREATE TABLE IF NOT EXISTS hammer_pilot.migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')
-    const migrations = ['001-pilot.sql', '002-access.sql']
+    const migrations = ['001-pilot.sql', '002-access.sql', '003-corporate-login.sql']
     for (const [index, name] of migrations.entries()) {
       const version = index + 1
       if ((await client.query('SELECT 1 FROM hammer_pilot.migrations WHERE version = $1', [version])).rowCount) continue

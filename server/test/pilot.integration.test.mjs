@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { createServer as viteServer } from 'vite'
+import { testIdentityProvider } from './oidc-provider.mjs'
 
 const adminEmail = 'admin@piloto.hammer.example'
 const viewerEmail = 'consulta@piloto.hammer.example'
@@ -20,7 +21,7 @@ if (!postgres || !adminPassword || !viewerPassword) {
   throw new Error('Configure o banco descartável HAMMER_PILOT_TEST_DATABASE_URL e as duas senhas fictícias do piloto.')
 }
 
-const environment = { ...process.env, HAMMER_DATABASE_URL: postgres, HAMMER_PILOT_COOKIE_SECURE: '0' }
+const environment = { ...process.env, HAMMER_DATABASE_URL: postgres, HAMMER_PILOT_COOKIE_SECURE: '0', HAMMER_PILOT_AUTH_MODE: 'password' }
 const built = 'server/dist/server/src'
 const credentials = (role) => role === 'admin'
   ? { email: adminEmail, password: adminPassword } : { email: viewerEmail, password: viewerPassword }
@@ -34,11 +35,11 @@ async function freePort() {
   return port
 }
 
-async function startApi() {
+async function startApi(settings = {}) {
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
   const child = spawn(process.execPath, [`${built}/main.js`], {
-    env: { ...environment, HAMMER_PILOT_PORT: String(port) }, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...environment, ...settings, HAMMER_PILOT_PORT: String(port) }, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
   })
   let errors = ''
   child.stderr.on('data', buffer => { errors += buffer.toString() })
@@ -90,6 +91,8 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         startsOn: '2030-01-01', dueOn: '2030-01-20', description: 'Projeto fictício de teste.',
       }
       assert.equal((await request('workspace')).status, 401)
+      assert.deepEqual(await (await request('auth/options')).json(), { password: true, issuer: null })
+      assert.equal((await request('auth/corporate/start')).status, 404)
       assert.equal((await request('auth/login', { method: 'POST', body: { email: adminEmail, password: viewerPassword } })).status, 401)
       const viewerCookie = await authenticate(request, 'viewer')
       const adminCookie = await authenticate(request, 'admin')
@@ -304,6 +307,146 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       } finally {
         await browser?.close()
         await vite.close()
+      }
+    })
+
+    await t.test('valida login corporativo, vínculo explícito e transição sem senha local', async () => {
+      const appPort = await freePort()
+      const appOrigin = `http://127.0.0.1:${appPort}`
+      const provider = await testIdentityProvider(appOrigin)
+      const corporate = {
+        HAMMER_PILOT_AUTH_MODE: 'hybrid', HAMMER_PILOT_OIDC_ALLOW_LOOPBACK_HTTP: '1',
+        HAMMER_PILOT_OIDC_ISSUER: provider.issuer, HAMMER_PILOT_PUBLIC_ORIGIN: appOrigin,
+        HAMMER_PILOT_OIDC_CLIENT_ID: provider.clientId, HAMMER_PILOT_OIDC_CLIENT_SECRET: provider.secret,
+        HAMMER_PILOT_OIDC_CLIENT_AUTH: 'client_secret_basic',
+      }
+      const modeOidc = { ...corporate, HAMMER_PILOT_AUTH_MODE: 'oidc' }
+      let ssoApi
+      let vite
+      let browser
+      try {
+        await assert.rejects(startApi(modeOidc), /Confirme o login corporativo/)
+        ssoApi = await startApi(corporate)
+        process.env.HAMMER_PILOT_PROXY_URL = ssoApi.url
+        vite = await viteServer({ server: { host: '127.0.0.1', port: appPort, strictPort: true } })
+        await vite.listen()
+        const request = http(ssoApi.url)
+        const localCookie = await authenticate(request, 'admin')
+        const requestWithAdmin = async (path, body, method = 'POST', expected = 204) => {
+          const response = await request(path, { cookie: localCookie, method, body })
+          assert.equal(response.status, expected, `${method} ${path}: ${await response.text()}`)
+        }
+        const workspace = async () => (await (await request('workspace', { cookie: localCookie })).json()).state
+        const accountEmail = `corporativo-${randomUUID().slice(0, 8)}@hammer.example`
+        const subject = `viewer-${randomUUID()}`
+        assert.deepEqual(await (await request('auth/options')).json(), { password: true, issuer: provider.issuer })
+        await requestWithAdmin('directory/users/pilot-admin', {
+          ...(await workspace()).users.find(user => user.id === 'pilot-admin'), identitySubject: 'sem-primeiro-login',
+        }, 'PUT', 409)
+
+        browser = await chromium.launch({ channel: process.env.HAMMER_BROWSER_CHANNEL || undefined })
+        const admin = await browser.newPage({ viewport: { width: 390, height: 844 } })
+        await admin.goto(`${appOrigin}/#/usuarios`)
+        await admin.getByLabel('E-mail').fill(adminEmail)
+        await admin.getByLabel('Senha').fill(adminPassword)
+        await admin.getByRole('button', { name: 'Entrar no piloto' }).click()
+        await admin.getByRole('button', { name: 'Novo usuário' }).click()
+        const form = admin.getByRole('dialog')
+        await form.getByLabel('Nome', { exact: true }).fill('Consulta corporativa')
+        await form.getByLabel('E-mail').fill(accountEmail)
+        await form.getByLabel('Forma de entrada').selectOption('corporate')
+        await form.getByLabel('Identificador da conta no provedor', { exact: false }).fill(subject)
+        assert.equal(await form.getByLabel('Senha inicial').count(), 0)
+        await form.getByLabel('Unidade vinculada').selectOption('pilot-ops')
+        await form.getByRole('checkbox', { name: 'Consulta da unidade' }).check()
+        await form.getByRole('button', { name: 'Cadastrar usuário' }).click()
+        await admin.getByText('Usuário cadastrado.', { exact: true }).waitFor({ timeout: 10000 })
+        const linked = (await workspace()).users.find(user => user.email === accountEmail)
+        assert.deepEqual(linked.identity, { issuer: provider.issuer, subject, confirmed: false })
+        await requestWithAdmin('directory/users', {
+          name: 'Identidade duplicada', email: `duplicada-${accountEmail}`, identitySubject: subject,
+          organizationId: 'pilot-ops', profileIds: ['viewer'],
+        }, 'POST', 409)
+
+        const member = await browser.newPage()
+        await member.goto(appOrigin)
+        const corporateButton = member.getByRole('button', { name: 'Entrar com conta corporativa' })
+        provider.select({ sub: 'usuario-sem-vinculo', email: accountEmail })
+        const callbackResponse = member.waitForResponse(response => new URL(response.url()).pathname === '/api/pilot/auth/corporate/callback')
+        await corporateButton.click()
+        assert.equal(new URL((await callbackResponse).headers().location).searchParams.get('signin'), 'denied')
+        await member.getByText('O login corporativo não foi concluído.', { exact: false }).waitFor({ timeout: 10000 })
+        assert.equal(new URL(member.url()).search, '')
+        provider.select({ sub: subject, email: 'email-alterado@hammer.example' })
+        const validCallback = member.waitForResponse(response => new URL(response.url()).pathname === '/api/pilot/auth/corporate/callback')
+        await corporateButton.click()
+        assert.equal(new URL((await validCallback).headers().location).searchParams.get('signin'), null)
+        await member.getByRole('heading', { name: 'Visão geral', exact: true }).waitFor({ timeout: 10000 })
+        const memberState = await (await member.request.get(`${appOrigin}/api/pilot/workspace`)).json()
+        assert.equal(memberState.userId, linked.id)
+        assert(memberState.state.projectPlans.some(plan => plan.projectId === 'pilot-horizonte'))
+        assert(!memberState.state.projectPlans.some(plan => plan.projectId === 'pilot-project-admin'))
+        assert(memberState.state.users.every(user => !('identity' in user)))
+        assert.equal((await workspace()).users.find(user => user.id === linked.id).identity.confirmed, true)
+
+        async function openFlow(api, selected) {
+          provider.select(selected)
+          const initial = await fetch(`${api.url}/api/pilot/auth/corporate/start`, { redirect: 'manual' })
+          assert.equal(initial.status, 302)
+          const cookie = initial.headers.get('set-cookie')
+          assert.match(cookie, /HttpOnly/i)
+          assert.match(cookie, /SameSite=Lax/i)
+          const login = await fetch(initial.headers.get('location'), { redirect: 'manual' })
+          assert.equal(login.status, 302)
+          const target = new URL(login.headers.get('location'))
+          return { url: new URL(`${target.pathname}${target.search}`, api.url), cookie: cookie.split(';')[0] }
+        }
+        const finish = ({ url, cookie }) => fetch(url, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} })
+        const result = async flow => {
+          const response = await finish(flow)
+          assert.equal(response.status, 302)
+          assert.equal(new URL(response.headers.get('location')).origin, appOrigin)
+          return { issue: new URL(response.headers.get('location')).searchParams.get('signin'),
+            cookies: response.headers.getSetCookie(), safeHeaders: response.headers.get('referrer-policy') === 'no-referrer' }
+        }
+        const bound = await openFlow(ssoApi, { sub: subject })
+        assert.equal((await result({ url: bound.url })).issue, 'denied')
+        const succeeded = await result(bound)
+        assert.equal(succeeded.issue, null)
+        assert(succeeded.safeHeaders)
+        assert(succeeded.cookies.some(cookie => cookie.startsWith('hammer_pilot=')))
+        const repeated = await result(bound)
+        assert.equal(repeated.issue, 'denied')
+        assert(repeated.cookies.every(cookie => !cookie.startsWith('hammer_pilot=')))
+        const unexpected = await openFlow(ssoApi, { sub: subject })
+        unexpected.url.searchParams.set('state', 'unexpected')
+        assert.equal((await result(unexpected)).issue, 'denied')
+        assert.equal((await result(await openFlow(ssoApi, { sub: subject, wrongNonce: true }))).issue, 'denied')
+        await requestWithAdmin(`directory/users/${linked.id}/active`, { active: false }, 'PATCH')
+        assert.equal((await member.request.get(`${appOrigin}/api/pilot/workspace`)).status(), 401)
+        assert.equal((await result(await openFlow(ssoApi, { sub: subject }))).issue, 'denied')
+
+        const adminSubject = `administrator-${randomUUID()}`
+        const adminAccount = { name: 'Administração corporativa', email: `admin-${accountEmail}`, identitySubject: adminSubject,
+          organizationId: 'pilot-admin-unit', profileIds: ['admin'] }
+        await requestWithAdmin('directory/users', adminAccount)
+        await assert.rejects(startApi(modeOidc), /Confirme o login corporativo/)
+        const corporateAdmin = await result(await openFlow(ssoApi, { sub: adminSubject }))
+        const corporateCookie = corporateAdmin.cookies.find(cookie => cookie.startsWith('hammer_pilot=')).split(';')[0]
+        await ssoApi.stop()
+        ssoApi = await startApi(modeOidc)
+        const only = http(ssoApi.url)
+        assert.deepEqual(await (await only('auth/options')).json(), { password: false, issuer: provider.issuer })
+        assert.equal((await only('workspace', { cookie: localCookie })).status, 401)
+        assert.equal((await only('auth/login', { method: 'POST', body: credentials('admin') })).status, 403)
+        assert.equal((await only('workspace', { cookie: corporateCookie })).status, 200)
+        const denied = await only('directory/users/pilot-admin/active', { method: 'PATCH', body: { active: false }, cookie: localCookie })
+        assert.equal(denied.status, 401)
+      } finally {
+        await browser?.close()
+        await vite?.close()
+        await ssoApi?.stop()
+        await provider.close()
       }
     })
   } finally { await api.stop() }

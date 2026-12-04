@@ -73,7 +73,7 @@ export class ProjectsService {
       })
       const accountIds = new Set([actor.id, ...projectPlans.map(plan => plan.ownerId), ...projectTasks.map(task => task.assigneeId),
         ...(canAssign ? assignableUsers.map(user => user.id) : [])])
-      const users = access.admin ? access.users : access.users.filter(user => accountIds.has(user.id)).map(user =>
+      const users = access.admin ? access.users : access.users.filter(user => accountIds.has(user.id)).map(({ identity, ...user }) =>
         user.id === actor.id ? user : {
           ...user, email: 'conta@piloto.hammer.example', organizationId: '', profileIds: ['reference'],
           active: canAssign && user.active && assignable(access, user),

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { Action } from './catalog'
 
 export const pilotAdminId = 'admin'
@@ -10,3 +11,6 @@ export const pilotProfileActions: Readonly<Record<string, readonly Action[] | un
 }
 
 export const pilotScopeAllowed = (resource: string) => resource === 'projetos' || resource === 'projetos.tarefas'
+
+export const pilotAuthenticationSchema = z.object({ password: z.boolean(), issuer: z.url().nullable() })
+export type PilotAuthentication = z.infer<typeof pilotAuthenticationSchema>

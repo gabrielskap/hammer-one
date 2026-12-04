@@ -5,7 +5,9 @@ import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { orgInputSchema, pilotAccountInputSchema, profileInputSchema, projectInputSchema, taskInputSchema, taskStatusSchema } from '../../src/domain/model'
 import { AdminService } from './admin'
+import { AuthConfig } from './auth-config'
 import { Database } from './database'
+import { CorporateLogin } from './oidc'
 import { ProjectsService } from './projects'
 import { AuthService, SessionGuard, type PilotRequest } from './security'
 
@@ -26,7 +28,22 @@ function requireJson(request: Request) {
 
 @Controller('pilot')
 class PilotController {
-  constructor(private readonly auth: AuthService, private readonly projects: ProjectsService, private readonly admin: AdminService) {}
+  constructor(private readonly auth: AuthService, private readonly projects: ProjectsService, private readonly admin: AdminService,
+    private readonly authConfig: AuthConfig, private readonly corporate: CorporateLogin) {}
+
+  @Get('auth/options')
+  @Header('Cache-Control', 'no-store')
+  options() { return this.authConfig.options }
+
+  @Get('auth/corporate/start')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  startCorporate(@Req() request: Request, @Res() response: Response) { return this.corporate.start(request, response) }
+
+  @Get('auth/corporate/callback')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  finishCorporate(@Req() request: Request, @Res() response: Response) { return this.corporate.finish(request, response) }
 
   @Post('auth/login')
   @HttpCode(204)
@@ -48,7 +65,9 @@ class PilotController {
   @Get('workspace')
   @UseGuards(SessionGuard)
   @Header('Cache-Control', 'no-store')
-  workspace(@Req() request: PilotRequest) { return this.projects.workspace(request.actor) }
+  async workspace(@Req() request: PilotRequest) {
+    return { ...await this.projects.workspace(request.actor), auth: this.authConfig.options }
+  }
 
   private saveDirectory(request: PilotRequest, collection: string, body: unknown, id?: string) {
     requireJson(request)
@@ -129,7 +148,7 @@ class PilotController {
   }
 }
 
-@Module({ controllers: [PilotController], providers: [Database, AuthService, SessionGuard, ProjectsService, AdminService] })
+@Module({ controllers: [PilotController], providers: [Database, AuthConfig, AuthService, CorporateLogin, SessionGuard, ProjectsService, AdminService] })
 class PilotModule {}
 
 async function bootstrap() {
@@ -138,7 +157,12 @@ async function bootstrap() {
   const app = await NestFactory.create(PilotModule, { logger: ['log', 'warn', 'error'] })
   app.setGlobalPrefix('api')
   app.enableShutdownHooks()
-  await app.listen(port, '127.0.0.1')
+  try {
+    await app.listen(port, '127.0.0.1')
+  } catch (error) {
+    await app.get(Database).pool.end()
+    throw error
+  }
 }
 
 void bootstrap().catch(error => { console.error(error instanceof Error ? error.message : 'Falha ao iniciar a API.'); process.exitCode = 1 })

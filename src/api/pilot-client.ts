@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { stateSchema } from '../domain/model'
+import { pilotStateSchema } from '../domain/model'
+import { pilotAuthenticationSchema } from '../domain/pilot'
 import type { HammerApi } from './contract'
 import { ApiIssue } from './http-demo'
 
-const workspaceSchema = z.object({ userId: z.string().min(1), state: stateSchema })
+const workspaceSchema = z.object({ userId: z.string().min(1), state: pilotStateSchema, auth: pilotAuthenticationSchema })
 const messageSchema = z.object({ message: z.string().max(300) })
 
 async function request(path: string, method = 'GET', body?: unknown) {
@@ -34,6 +35,13 @@ async function workspace() {
   return data.data
 }
 
+async function authentication() {
+  const response = await request('auth/options')
+  const data = pilotAuthenticationSchema.safeParse(await response.json().catch(() => undefined))
+  if (!data.success) throw new ApiIssue('response', 'O servidor retornou opções de entrada inesperadas.')
+  return data.data
+}
+
 async function write(path: string, method: string, values: unknown) {
   await request(path, method, values)
 }
@@ -53,6 +61,8 @@ const setDirectoryActive = (collection: Collection, id: string, active: boolean)
 
 export const pilotClient = {
   workspace,
+  authentication,
+  corporateStart: '/api/pilot/auth/corporate/start',
   login: (email: string, password: string) => write('auth/login', 'POST', { email, password }),
   logout: () => write('auth/logout', 'POST', {}),
 }
