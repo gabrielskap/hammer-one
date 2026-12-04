@@ -1,11 +1,11 @@
-import type { DemoState, OrgInput, ProfileInput, ProjectInput, RequestDecision, RequestInput, Settings, TaskInput, TaskStatus, UserInput, WorkRecordInput } from '../domain/model'
+import type { AccountInput, DemoState, OrgInput, ProfileInput, ProjectInput, RequestDecision, RequestInput, Settings, TaskInput, TaskStatus, WorkRecordInput } from '../domain/model'
 
 export interface HammerApi {
   getState(): Promise<DemoState>
   getDashboard(): Promise<{
     finance: { month: string; income: number; costs: number }[]
   }>
-  saveUser(actor: string, input: UserInput, id?: string): Promise<void>
+  saveUser(actor: string, input: AccountInput, id?: string): Promise<void>
   setUserActive(actor: string, id: string, active: boolean): Promise<void>
   saveProfile(actor: string, input: ProfileInput, id?: string): Promise<void>
   setProfileActive(actor: string, id: string, active: boolean): Promise<void>

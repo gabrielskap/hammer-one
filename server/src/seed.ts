@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import { databasePool, transaction } from './database'
 import { hashPassword } from './security'
+import { lockAccess } from './directory'
 
 export const adminEmail = 'admin@piloto.hammer.example'
 export const viewerEmail = 'consulta@piloto.hammer.example'
@@ -16,6 +17,7 @@ async function main() {
   const pool = databasePool()
   try {
     await transaction(pool, async db => {
+      await lockAccess(db)
       const units = [
         ['pilot-company', 'Hammer · Piloto', 'PILOTO', 'company', null],
         ['pilot-ops', 'Operações · Piloto', 'OPS-PIL', 'department', 'pilot-company'],
@@ -32,8 +34,11 @@ async function main() {
         ['pilot-admin', 'Lucas Almeida', adminEmail, adminHash, 'admin', 'pilot-admin-unit'],
         ['pilot-viewer', 'Nina Costa', viewerEmail, viewerHash, 'viewer', 'pilot-ops'],
       ]) await db.query(`
-        INSERT INTO hammer_pilot.users(id, name, email, password_hash, role, unit_id) VALUES ($1, $2, $3, $4, $5, $6)
-        ON CONFLICT (id) DO NOTHING
+        WITH created AS (
+          INSERT INTO hammer_pilot.users(id, name, email, password_hash, unit_id) VALUES ($1, $2, $3, $4, $6)
+          ON CONFLICT (id) DO NOTHING RETURNING id
+        )
+        INSERT INTO hammer_pilot.user_profiles (user_id, profile_id) SELECT id, $5 FROM created
       `, account)
 
       await db.query(`

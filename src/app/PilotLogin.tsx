@@ -26,8 +26,8 @@ export function PilotLogin({ expired, onAuthenticated }: { expired: boolean; onA
       <Brand />
       <div className="login-copy">
         <span className="login-decoration"><Building2 size={28} /></span>
-        <h1>Projetos e Operações</h1>
-        <p>Piloto do Hammer One para cadastrar projetos e acompanhar tarefas.</p>
+        <h1>Hammer One</h1>
+        <p>Ambiente de homologação para projetos, tarefas e gestão de acessos.</p>
       </div>
       <small>Hammer One · Piloto com API</small>
     </section>

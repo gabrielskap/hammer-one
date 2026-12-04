@@ -89,7 +89,10 @@ function DemoApp() {
 function PilotApp() {
   const client = useQueryClient()
   const signedIn = useRef(false)
-  const workspace = useQuery({ queryKey: stateKey, queryFn: pilotClient.workspace, networkMode: 'always', refetchOnWindowFocus: 'always' })
+  const workspace = useQuery({
+    queryKey: stateKey, queryFn: pilotClient.workspace, networkMode: 'always', refetchOnWindowFocus: 'always',
+    refetchInterval: query => query.state.data && !(query.state.error instanceof ApiIssue && query.state.error.kind === 'session') ? 10_000 : false,
+  })
   useEffect(() => {
     if (workspace.isSuccess) signedIn.current = true
   }, [workspace.isSuccess])

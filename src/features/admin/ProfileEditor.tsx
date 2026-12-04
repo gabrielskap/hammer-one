@@ -5,6 +5,7 @@ import type { Action } from '../../domain/catalog'
 import { actions, resourceById, resources } from '../../domain/catalog'
 import { dimensions, grantSchema, profileInputSchema, scopeLabels } from '../../domain/model'
 import type { Dimension, Grant, Profile, ProfileInput, ScopeCondition } from '../../domain/model'
+import { pilotProfileActions, pilotScopeAllowed } from '../../domain/pilot'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { Badge, Button, ErrorText, Field, FormFooter, IconButton, Modal } from '../../ui/components'
@@ -13,18 +14,24 @@ const resourceGroups = [...new Set(resources.map(resource => resource.group))]
 type DraftRule = { key: string; grant: Grant; initiallyOpen: boolean }
 type DraftValues = Record<string, string>
 
-function ResourceOptions() {
-  return <>{resourceGroups.map(group => <optgroup key={group} label={group}>{resources.filter(resource => resource.group === group).map(resource =>
-    <option key={resource.id} value={resource.id}>{resource.name}</option>,
-  )}</optgroup>)}</>
+function ResourceOptions({ available = resources }: { available?: typeof resources }) {
+  return <>{resourceGroups.map(group => {
+    const options = available.filter(resource => resource.group === group)
+    return options.length > 0 && <optgroup key={group} label={group}>{options.map(resource =>
+      <option key={resource.id} value={resource.id}>{resource.name}</option>)}</optgroup>
+  })}</>
 }
 
 function RuleFields({ rule, onChange, onRemove, error }: {
   rule: DraftRule; onChange: (grant: Grant) => void; onRemove: () => void; error?: string
 }) {
-  const { state } = useApp()
+  const { state, mode } = useApp()
   const { grant } = rule
   const resource = resourceById.get(grant.resource)
+  const pilot = mode === 'pilot'
+  const canScope = !pilot || pilotScopeAllowed(grant.resource)
+  const available = pilot ? resources.filter(item => pilotProfileActions[item.id]) : resources
+  const availableActions = pilot ? pilotProfileActions[grant.resource] : resource?.actions
   const nextDimension = dimensions.find(dimension => !grant.scope.some(item => item.dimension === dimension))
 
   function updateCondition(index: number, condition: ScopeCondition) {
@@ -39,17 +46,20 @@ function RuleFields({ rule, onChange, onRemove, error }: {
     <summary><span><strong>{resource?.name ?? 'Nova regra'}</strong><small>{grant.actions.length} {grant.actions.length === 1 ? 'ação' : 'ações'} · {grant.scope.length ? `${grant.scope.length} atributo(s)` : 'Escopo global'}{grant.expiresOn ? ' · Temporária' : ''}</small></span><ChevronDown size={17} /></summary>
     <div className="rule-body">
       <div className="form-grid">
-        <Field label="Recurso"><select value={grant.resource} onChange={event => onChange({ ...grant, resource: event.target.value, actions: [] })}><ResourceOptions /></select></Field>
+        <Field label="Recurso"><select value={grant.resource} onChange={event => {
+          const resource = event.target.value
+          onChange({ ...grant, resource, actions: [], scope: !pilot || pilotScopeAllowed(resource) ? grant.scope : [] })
+        }}><ResourceOptions available={available} /></select></Field>
         <Field label="Expira em (opcional)"><input type="date" value={grant.expiresOn} onChange={event => onChange({ ...grant, expiresOn: event.target.value })} /></Field>
       </div>
       <fieldset className="checklist action-checks"><legend>Ações permitidas</legend>
-        {resource?.actions.map(action => <label key={action}><input type="checkbox" checked={grant.actions.includes(action)} onChange={event => changeAction(action, event.target.checked)} />{actions[action]}</label>)}
+        {availableActions?.map(action => <label key={action}><input type="checkbox" checked={grant.actions.includes(action)} onChange={event => changeAction(action, event.target.checked)} />{actions[action]}</label>)}
       </fieldset>
       <div className="scope-block">
         <h4>Escopo da regra</h4>
-        <p className="muted">{grant.scope.length ? 'Todos os atributos desta regra devem corresponder ao registro.' : 'Escopo global. Adicione atributos para restringir a regra.'}</p>
+        <p className="muted">{grant.scope.length ? 'Todos os atributos desta regra devem corresponder ao registro.' : canScope ? 'Escopo global. Adicione atributos para restringir a regra.' : 'Esta regra habilita a página. O acesso aos registros segue as permissões de projetos e tarefas.'}</p>
         {grant.scope.map((condition, index) => {
-          const options = condition.dimension === 'owner' ? state.users : state.org.filter(unit => unit.type === condition.dimension)
+          const options = condition.dimension === 'owner' ? state.users : state.org.filter(unit => condition.dimension === 'unit' || unit.type === condition.dimension)
           return <div className="scope-row" key={index}>
             <Field label="Atributo"><select value={condition.dimension} onChange={event => updateCondition(index, { dimension: event.target.value as Dimension, mode: 'subject' })}>
               {dimensions.filter(dimension => dimension === condition.dimension || !grant.scope.some(item => item.dimension === dimension)).map(dimension =>
@@ -66,9 +76,9 @@ function RuleFields({ rule, onChange, onRemove, error }: {
           </div>
         })}
         <div className="rule-footer">
-          <Button variant="outline" disabled={!nextDimension} onClick={() => {
+          {canScope && <Button variant="outline" disabled={!nextDimension} onClick={() => {
             if (nextDimension) onChange({ ...grant, scope: [...grant.scope, { dimension: nextDimension, mode: 'subject' }] })
-          }}><Plus size={15} /> Adicionar atributo</Button>
+          }}><Plus size={15} /> Adicionar atributo</Button>}
           <Button variant="ghost" onClick={onRemove}><Trash2 size={15} /> Remover regra</Button>
         </div>
       </div>

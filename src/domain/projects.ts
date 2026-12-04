@@ -1,13 +1,19 @@
 import { orgAttributes } from './access'
 import type { Attributes } from './access'
-import type { DemoState, ProjectTask, TaskStatus } from './model'
+import type { DemoState, OrgUnit, ProjectTask, TaskStatus } from './model'
 
 export const projectTaskResource = 'projetos.tarefas'
 export const taskStatuses = { todo: 'A fazer', inProgress: 'Em andamento', done: 'Concluída' } as const satisfies Record<TaskStatus, string>
 
-export function projectTarget(state: DemoState, projectId: string, ownerId?: string): Attributes {
+export function projectTarget(state: Pick<DemoState, 'org' | 'projectPlans'>, projectId: string, ownerId?: string): Attributes {
   const owner = ownerId ?? state.projectPlans.find(plan => plan.projectId === projectId)?.ownerId
   return { ...orgAttributes(projectId, state.org), owner: owner || undefined }
+}
+
+export function draftProjectTarget(id: string, parentId: string, org: OrgUnit[], ownerId: string): Attributes {
+  const parent = orgAttributes(parentId, org)
+  return { ...parent, project: id || undefined, unit: id || parent.unit, unitPath: id ? [id, ...(parent.unitPath ?? [])] : parent.unitPath,
+    owner: ownerId || undefined }
 }
 
 export function projectProgress(tasks: readonly Pick<ProjectTask, 'status'>[]) {

@@ -14,7 +14,21 @@ describe('política RBAC e ABAC de demonstração', () => {
   it('deriva atributos da hierarquia', () => {
     expect(orgAttributes('project-01', seed.org)).toEqual({
       project: 'project-01', team: 'team-01', department: 'operations', branch: 'sao-paulo', company: 'hammer',
+      unit: 'project-01', unitPath: ['project-01', 'team-01', 'operations', 'sao-paulo', 'hammer'],
     })
+  })
+
+  it('aplica o escopo de unidade ao próprio nó e aos descendentes', () => {
+    const profile: Profile = { ...finance, grants: [{
+      resource: 'projetos', actions: ['read'], scope: [{ dimension: 'unit', mode: 'subject' }], expiresOn: '',
+    }] }
+    const check = (targetId: string) => evaluateAccess([profile],
+      { resource: 'projetos', action: 'read', target: orgAttributes(targetId, seed.org) },
+      orgAttributes('operations', seed.org), today).allowed
+    expect(check('operations')).toBe(true)
+    expect(check('project-01')).toBe(true)
+    expect(check('finance')).toBe(false)
+    expect(check('sao-paulo')).toBe(false)
   })
 
   it('nega acesso sem regra, sem atributo correspondente ou com conta inativa', () => {

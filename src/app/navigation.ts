@@ -1,5 +1,5 @@
 import { areas } from '../domain/catalog'
-import { userAccess } from '../domain/access'
+import { activeDate, userAccess } from '../domain/access'
 import type { DemoState, User } from '../domain/model'
 import type { icons } from '../ui/icons'
 
@@ -26,7 +26,10 @@ export function projectPath(id: string) {
 
 export function visibleLinks(state: DemoState, user: User, mode: 'demo' | 'pilot' = 'demo') {
   const operational = moduleLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id))
+  const date = mode === 'pilot' ? activeDate(state.settings.timeZone) : ''
+  const scopedProjects = mode === 'pilot' && state.profiles.some(profile => profile.active && user.profileIds.includes(profile.id) &&
+    profile.grants.some(grant => grant.resource === 'projetos' && grant.actions.includes('read') && (!grant.expiresOn || grant.expiresOn >= date)))
   return [home, modules, approvals, ...adminLinks, ...operational].filter(item =>
-    !item.id || userAccess(state, user, { resource: item.id, action: 'read', target: {} }),
+    !item.id || (item.id === 'projetos' && scopedProjects) || userAccess(state, user, { resource: item.id, action: 'read', target: {} }),
   ).map(item => mode === 'pilot' && item.id === 'audit' ? { ...item, name: 'Auditoria' } : item)
 }

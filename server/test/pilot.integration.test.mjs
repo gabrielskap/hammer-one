@@ -68,7 +68,7 @@ function http(origin) {
 }
 
 async function authenticate(request, role) {
-  const response = await request('auth/login', { method: 'POST', body: credentials(role) })
+  const response = await request('auth/login', { method: 'POST', body: typeof role === 'string' ? credentials(role) : role })
   assert.equal(response.status, 204)
   const header = response.headers.get('set-cookie')
   assert.match(header, /HttpOnly/i)
@@ -126,7 +126,82 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       assert(audit.state.activity.some(event => event.title === 'Tarefa concluída' && event.detail.includes('Lucas Almeida')))
     })
 
-    await t.test('conclui uma tarefa no frontend e lê os dados com a conta de consulta', async () => {
+    await t.test('isola unidades, aplica escopo de escrita e revoga sessões', async () => {
+      const request = http(api.url)
+      const adminCookie = await authenticate(request, 'admin')
+      const suffix = randomUUID().slice(0, 8)
+      const read = async (cookie = adminCookie) => (await (await request('workspace', { cookie })).json()).state
+      const send = async (path, body, { method = 'POST', cookie = adminCookie, expected = 204 } = {}) => {
+        const response = await request(path, { method, cookie, body })
+        assert.equal(response.status, expected, `${method} ${path}: ${await response.text()}`)
+      }
+      const setActive = (section, id, active, expected = 204) =>
+        send(`directory/${section}/${id}/active`, { active }, { method: 'PATCH', expected })
+      const scope = [{ dimension: 'unit', mode: 'subject' }]
+      const profile = { name: `Operador por unidade ${suffix}`, description: '', grants: [
+        { resource: 'dashboard', actions: ['read'], scope: [], expiresOn: '' },
+        { resource: 'projetos', actions: ['read', 'create', 'update'], scope, expiresOn: '' },
+        { resource: 'projetos.tarefas', actions: ['read', 'create', 'update'], scope: [...scope, { dimension: 'owner', mode: 'subject' }], expiresOn: '' },
+      ] }
+      await send('directory/profiles', profile)
+      const profileId = (await read()).profiles.find(item => item.name === profile.name).id
+      await send('directory/profiles/admin', profile, { method: 'PUT', expected: 403 })
+      await send(`directory/profiles/${profileId}`, { ...profile, description: 'Escopo em homologação' }, { method: 'PUT' })
+      await setActive('users', 'pilot-admin', false, 409)
+      await setActive('profiles', 'admin', false, 403)
+      const accounts = []
+      for (const label of ['A', 'B']) {
+        const code = `UN-${label}-${suffix}`
+        await send('directory/units', { name: `Unidade ${label} ${suffix}`, code, type: 'department', parentId: 'pilot-company' })
+        const unitId = (await read()).org.find(unit => unit.code === code).id
+        await send(`directory/units/${unitId}`, { name: `Área ${label} ${suffix}`, code, type: 'department', parentId: 'pilot-company' }, { method: 'PUT' })
+        const input = { name: `Pessoa ${label} ${suffix}`, email: `${label.toLowerCase()}-${suffix}@piloto.hammer.example`,
+          password: randomUUID(), organizationId: unitId, profileIds: [profileId] }
+        await send('directory/users', input)
+        const { id } = (await read()).users.find(item => item.email === input.email)
+        const cookie = await authenticate(request, input)
+        const project = { name: `Projeto ${label} ${suffix}`, code: `PJ-${label}-${suffix}`, parentId: unitId, ownerId: id, startsOn: '', dueOn: '', description: '' }
+        await send('projects', project, { cookie })
+        const projectId = (await read(cookie)).projectPlans.find(item => item.ownerId === id).projectId
+        const task = { title: `Entrega ${label}`, description: '', assigneeId: id, dueOn: '', status: 'todo' }
+        await send(`projects/${projectId}/tasks`, task, { cookie })
+        const taskId = (await read(cookie)).projectTasks.find(item => item.title === task.title).id
+        accounts.push({ ...input, id, cookie, unitId, project, projectId, task, taskId })
+      }
+      const [first, second] = accounts
+      for (const [own, other] of [[first, second], [second, first]]) {
+        const workspace = await read(own.cookie)
+        assert.deepEqual(workspace.projectPlans.map(plan => plan.projectId), [own.projectId])
+        assert.deepEqual(workspace.projectTasks.map(task => task.id), [own.taskId])
+        assert(!workspace.org.some(unit => unit.id === other.unitId || unit.id === other.projectId))
+        assert(!workspace.users.some(user => user.id === other.id))
+        await send('directory/users', { ...other, actor: 'pilot-admin' }, { cookie: own.cookie, expected: 403 })
+        await send(`projects/${other.projectId}/tasks/${other.taskId}/status`, { status: 'done' }, { method: 'PATCH', cookie: own.cookie, expected: 403 })
+        await send(`projects/${own.projectId}`, { ...own.project, parentId: other.unitId }, { method: 'PUT', cookie: own.cookie, expected: 403 })
+        await send(`projects/${own.projectId}/tasks/${own.taskId}`, { ...own.task, assigneeId: other.id }, { method: 'PUT', cookie: own.cookie, expected: 403 })
+        await send(`projects/${own.projectId}/tasks/${own.taskId}/status`, { status: 'done' }, { method: 'PATCH', cookie: own.cookie })
+      }
+      await setActive('units', first.unitId, false, 409)
+      await setActive('users', first.id, false)
+      assert.equal((await request('workspace', { cookie: first.cookie })).status, 401)
+      await send('auth/login', { email: first.email, password: first.password }, { expected: 401 })
+      await setActive('users', first.id, true)
+      assert.equal((await request('workspace', { cookie: first.cookie })).status, 401)
+      const newCookie = await authenticate(request, first)
+      await setActive('profiles', profileId, false)
+      assert.equal((await request('workspace', { cookie: newCookie })).status, 401)
+      assert.equal((await request('workspace', { cookie: second.cookie })).status, 401)
+      await setActive('profiles', profileId, true)
+      assert.equal((await request('workspace', { cookie: newCookie })).status, 401)
+      const history = (await read()).activity
+      assert(history.some(event => event.category === 'users' && event.title === 'Usuário desativado' && event.detail === `${first.name} · Lucas Almeida`))
+      assert(history.some(event => event.category === 'tasks' && event.title === 'Tarefa concluída' && event.detail.endsWith(first.name)))
+      assert(history.some(event => event.category === 'profiles' && event.title === 'Perfil reativado' && event.detail.endsWith('Lucas Almeida')))
+      assert(history.some(event => event.category === 'organization' && event.title === 'Unidade atualizada' && event.detail.endsWith('Lucas Almeida')))
+      assert(!JSON.stringify(history).includes(first.password))
+    })
+
+    await t.test('opera projetos e administra acessos no navegador em desktop e mobile', async () => {
       process.env.VITE_HAMMER_PILOT = '1'
       process.env.HAMMER_PILOT_PROXY_URL = api.url
       const vite = await viteServer({ server: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
@@ -176,6 +251,56 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         assert.equal(await page.getByRole('button', { name: 'Nova tarefa' }).count(), 0)
         await page.goto(`${url}#/modulos/projetos?projeto=pilot-project-admin`)
         await visible(page.getByRole('heading', { name: 'Projeto indisponível' }))
+
+        const adminPage = await browser.newPage({ viewport: { width: 390, height: 844 } })
+        await adminPage.goto(`${url}#/usuarios`)
+        await adminPage.getByLabel('E-mail').fill(adminEmail)
+        await adminPage.getByLabel('Senha').fill(adminPassword)
+        await adminPage.getByRole('button', { name: 'Entrar no piloto' }).click()
+        await visible(adminPage.getByRole('heading', { name: 'Usuários', exact: true }))
+        assert(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+        await adminPage.goto(`${url}#/organizacao`)
+        await adminPage.getByRole('button', { name: 'Nova unidade' }).click()
+        const unitForm = adminPage.getByRole('dialog')
+        const unitName = `Unidade navegador ${randomUUID().slice(0, 6)}`
+        await unitForm.getByLabel('Nome', { exact: true }).fill(unitName)
+        await unitForm.getByLabel('Código', { exact: true }).fill(`UNI-${randomUUID().slice(0, 8)}`)
+        await unitForm.getByLabel('Tipo').selectOption('department')
+        await unitForm.getByLabel('Unidade superior').selectOption('pilot-ops')
+        await unitForm.getByRole('button', { name: 'Cadastrar unidade' }).click()
+        await visible(adminPage.getByText(unitName, { exact: true }))
+        await adminPage.goto(`${url}#/perfis`)
+        await adminPage.getByRole('button', { name: 'Duplicar Consulta da unidade', exact: true }).click()
+        const profileForm = adminPage.getByRole('dialog')
+        const copiedProfile = `Consulta navegador ${randomUUID().slice(0, 6)}`
+        await profileForm.getByLabel('Nome do perfil').fill(copiedProfile)
+        await profileForm.getByRole('button', { name: 'Criar cópia' }).click()
+        await visible(adminPage.getByText(copiedProfile, { exact: true }))
+        await adminPage.goto(`${url}#/usuarios`)
+        await adminPage.getByRole('button', { name: 'Novo usuário' }).click()
+        const accountForm = adminPage.getByRole('dialog')
+        const accountName = `Pessoa navegador ${randomUUID().slice(0, 6)}`
+        const email = `${randomUUID()}@piloto.hammer.example`
+        const password = randomUUID()
+        await accountForm.getByLabel('Nome', { exact: true }).fill(accountName)
+        await accountForm.getByLabel('E-mail').fill(email)
+        await accountForm.getByLabel('Senha inicial').fill(password)
+        await accountForm.getByLabel('Unidade vinculada').selectOption('pilot-ops')
+        await accountForm.getByRole('checkbox', { name: copiedProfile }).check()
+        await accountForm.getByRole('button', { name: 'Cadastrar usuário' }).click()
+        await visible(adminPage.getByText('Usuário cadastrado.', { exact: true }))
+        const linkedPage = await browser.newPage()
+        await linkedPage.goto(`${url}#/modulos/projetos`)
+        await linkedPage.getByLabel('E-mail').fill(email)
+        await linkedPage.getByLabel('Senha').fill(password)
+        await linkedPage.getByRole('button', { name: 'Entrar no piloto' }).click()
+        await visible(linkedPage.getByRole('link', { name: 'Projeto Horizonte · Piloto', exact: true }))
+        assert.equal(await linkedPage.getByRole('link', { name: 'Projeto interno da Administração', exact: true }).count(), 0)
+        await adminPage.getByRole('button', { name: `Desativar ${accountName}` }).click()
+        await accountForm.getByRole('button', { name: 'Desativar usuário' }).click()
+        await visible(adminPage.getByText('Usuário desativado.', { exact: true }))
+        await linkedPage.bringToFront()
+        await linkedPage.getByText('Sua sessão expirou. Entre novamente para continuar.', { exact: true }).waitFor({ timeout: 18000 })
       } finally {
         await browser?.close()
         await vite.close()

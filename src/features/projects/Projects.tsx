@@ -7,7 +7,7 @@ import { projectPath, projectsPath } from '../../app/navigation'
 import { orgAttributes } from '../../domain/access'
 import { parentTypes } from '../../domain/model'
 import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
-import { projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
+import { draftProjectTarget, projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { Badge, Button, Empty, ErrorText, IconButton, LinkButton, normalize, Notice, PageHeading } from '../../ui/components'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
 import { ProjectRecords } from '../records/Records'
@@ -58,14 +58,16 @@ function ProjectCard({ project }: { project: OrgUnit }) {
 }
 
 function ProjectDirectory() {
-  const { state, can } = useApp()
+  const { state, can, mode } = useApp()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('active')
   const [creating, setCreating] = useState(false)
   const [saved, setSaved] = useState(false)
   const possibleOwners = ['', ...state.users.filter(user => user.active).map(user => user.id)]
-  const canCreate = state.org.some(unit => unit.active && parentTypes.project.includes(unit.type) &&
-    possibleOwners.some(owner => can('projetos', 'create', { ...orgAttributes(unit.id, state.org), owner: owner || undefined })))
+  const canCreate = state.org.some(unit => unit.active && parentTypes.project.includes(unit.type) && possibleOwners.some(owner => {
+    const target = mode === 'pilot' ? draftProjectTarget('', unit.id, state.org, owner) : { ...orgAttributes(unit.id, state.org), owner: owner || undefined }
+    return can('projetos', 'create', target) && (mode === 'demo' || can('projetos', 'read', target))
+  }))
   const projects = state.org.filter(unit => unit.type === 'project')
   const visible = projects.filter(project => {
     const team = state.org.find(unit => unit.id === project.parentId)

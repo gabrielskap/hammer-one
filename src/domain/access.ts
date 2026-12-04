@@ -1,7 +1,7 @@
 import type { Action } from './catalog'
 import type { DemoState, Dimension, OrgUnit, Profile, User } from './model'
 
-export type Attributes = Partial<Record<Dimension, string>>
+export type Attributes = Partial<Record<Dimension, string>> & { unitPath?: string[] }
 export type AccessRequest = {
   resource: string
   action: Action
@@ -23,7 +23,12 @@ export function orgAncestors(id: string, units: OrgUnit[]): OrgUnit[] {
 
 export function orgAttributes(id: string, units: OrgUnit[]): Attributes {
   const result: Attributes = {}
-  for (const unit of orgAncestors(id, units)) result[unit.type] ??= unit.id
+  const chain = orgAncestors(id, units)
+  if (chain.length) {
+    result.unit = id
+    result.unitPath = chain.map(unit => unit.id)
+  }
+  for (const unit of chain) result[unit.type] ??= unit.id
   return result
 }
 
@@ -48,7 +53,9 @@ export function evaluateAccess(
     (!grant.expiresOn || grant.expiresOn >= date) &&
     grant.scope.every(condition => {
       const expected = condition.mode === 'subject' ? subject[condition.dimension] : condition.value
-      return Boolean(expected) && request.target[condition.dimension] === expected
+      if (!expected) return false
+      if (condition.dimension === 'unit' && request.target.unitPath) return request.target.unitPath.includes(expected)
+      return request.target[condition.dimension] === expected
     }),
   ))
   if (matchingProfiles.length) {

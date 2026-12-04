@@ -3,12 +3,13 @@ import { Check, Copy, FlaskConical, Pencil, Plus, Power } from 'lucide-react'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import type { Profile } from '../../domain/model'
+import { pilotAdminId } from '../../domain/pilot'
 import { Badge, Button, ErrorText, IconButton, Modal, Notice, PageHeading } from '../../ui/components'
 import { Preview, ProfileEditor } from './ProfileEditor'
 import { DirectoryTable } from './Table'
 
 export function Profiles() {
-  const { user, state, can } = useApp()
+  const { user, state, can, mode } = useApp()
   const [editor, setEditor] = useState<{ source?: Profile; duplicateName?: string }>()
   const [simulated, setSimulated] = useState<Profile>()
   const [change, setChange] = useState<Profile>()
@@ -39,14 +40,17 @@ export function Profiles() {
     {notice && <Notice>{notice}</Notice>}
     <DirectoryTable items={state.profiles} label="perfis" searchable={item => `${item.name} ${item.description}`}
       columns={['Perfil de acesso', 'Regras', 'Usuários vinculados', 'Status', 'Ações']} row={item => <>
-        <td><strong>{item.name}</strong><small>{item.description || 'Sem descrição'}</small></td>
+        <td><strong>{item.name}</strong><small>{item.description || 'Sem descrição'}</small>
+          {mode === 'pilot' && item.id === pilotAdminId && <small>Perfil protegido</small>}</td>
         <td>{item.grants.length}</td><td>{state.users.filter(person => person.profileIds.includes(item.id)).length}</td>
         <td><Badge tone={item.active ? 'green' : 'neutral'}>{item.active ? 'Ativo' : 'Inativo'}</Badge></td>
         <td><div className="row-actions">
           <IconButton label={`Simular ${item.name}`} onClick={() => setSimulated(item)}><FlaskConical size={16} /></IconButton>
-          {can('profiles', 'update') && <IconButton label={`Editar ${item.name}`} onClick={() => { setEditor({ source: item }); setNotice('') }}><Pencil size={16} /></IconButton>}
-          {can('profiles', 'create') && <IconButton label={`Duplicar ${item.name}`} onClick={() => duplicate(item)}><Copy size={16} /></IconButton>}
-          {can('profiles', 'deactivate') && <IconButton label={`${item.active ? 'Desativar' : 'Reativar'} ${item.name}`} onClick={() => { mutation.reset(); setChange(item); setNotice('') }}>{item.active ? <Power size={16} /> : <Check size={16} />}</IconButton>}
+          {(mode !== 'pilot' || item.id !== pilotAdminId) && <>
+            {can('profiles', 'update') && <IconButton label={`Editar ${item.name}`} onClick={() => { setEditor({ source: item }); setNotice('') }}><Pencil size={16} /></IconButton>}
+            {can('profiles', 'create') && <IconButton label={`Duplicar ${item.name}`} onClick={() => duplicate(item)}><Copy size={16} /></IconButton>}
+            {can('profiles', 'deactivate') && <IconButton label={`${item.active ? 'Desativar' : 'Reativar'} ${item.name}`} onClick={() => { mutation.reset(); setChange(item); setNotice('') }}>{item.active ? <Power size={16} /> : <Check size={16} />}</IconButton>}
+          </>}
         </div></td>
       </>} />
     {editor && <ProfileEditor {...editor} onClose={() => setEditor(undefined)} onSaved={message => { setEditor(undefined); setNotice(message) }} />}

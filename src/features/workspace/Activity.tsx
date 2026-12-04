@@ -14,7 +14,7 @@ const eventIcons = {
 
 export function ActivityList({ events, timeZone }: { events: Activity[]; timeZone: string }) {
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone })
-  if (!events.length) return <Empty title="Sem atividade" description="As alterações da demonstração aparecerão aqui." />
+  if (!events.length) return <Empty title="Sem atividade" description="As alterações registradas aparecerão aqui." />
   return <ul className="activity-list">{events.map(event => {
     const Icon = eventIcons[event.category]
     return <li key={event.id}><span className="tile-icon tile-mint"><Icon size={16} /></span>
@@ -31,11 +31,13 @@ export function Audit() {
     all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações',
     requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos', records: 'Registros',
   }
+  const visibleCategories = Object.entries(categories).filter(([key]) =>
+    mode === 'demo' || ['all', 'users', 'profiles', 'organization', 'projects', 'tasks'].includes(key))
   return <div className="page-stack">
     <PageHeading title={mode === 'pilot' ? 'Auditoria' : 'Auditoria local'} description={mode === 'pilot' ?
-      'Veja as alterações de projetos e tarefas registradas pelo servidor e quem as realizou.' :
+      'Consulte quem alterou contas, perfis, unidades, projetos e tarefas.' :
       'Veja as últimas alterações da demonstração armazenadas neste navegador.'} />
-    <div className="tabs" aria-label="Filtrar atividade">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
+    <div className="tabs" aria-label="Filtrar atividade">{visibleCategories.map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
     <section className="panel"><ActivityList timeZone={state.settings.timeZone} events={state.activity.filter(event => filter === 'all' || event.category === filter)} /></section>
   </div>
 }

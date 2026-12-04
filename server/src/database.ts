@@ -31,13 +31,17 @@ export class Database implements OnModuleDestroy {
 }
 
 export async function migrate(pool: Pool) {
-  const file = resolve(__dirname, '../../../migrations/001-pilot.sql')
   await transaction(pool, async client => {
     await client.query('SELECT pg_advisory_xact_lock(24507001)')
     await client.query('CREATE SCHEMA IF NOT EXISTS hammer_pilot')
     await client.query('CREATE TABLE IF NOT EXISTS hammer_pilot.migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')
-    if ((await client.query('SELECT 1 FROM hammer_pilot.migrations WHERE version = 1')).rowCount) return
-    await client.query(await readFile(file, 'utf8'))
-    await client.query('INSERT INTO hammer_pilot.migrations (version) VALUES (1)')
+    const migrations = ['001-pilot.sql', '002-access.sql']
+    for (const [index, name] of migrations.entries()) {
+      const version = index + 1
+      if ((await client.query('SELECT 1 FROM hammer_pilot.migrations WHERE version = $1', [version])).rowCount) continue
+      const file = resolve(__dirname, '../../../migrations', name)
+      await client.query(await readFile(file, 'utf8'))
+      await client.query('INSERT INTO hammer_pilot.migrations (version) VALUES ($1)', [version])
+    }
   })
 }

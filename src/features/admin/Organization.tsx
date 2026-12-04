@@ -13,7 +13,7 @@ import { Badge, Button, ErrorText, Field, FormFooter, IconButton, Modal, Notice,
 import { DirectoryTable } from './Table'
 
 function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => void; onSaved: (message: string) => void }) {
-  const { user, state } = useApp()
+  const { user, state, mode } = useApp()
   const { register, control, handleSubmit, setValue, formState: { errors } } = useForm<OrgInput>({
     resolver: zodResolver(orgInputSchema),
     defaultValues: unit ?? { name: '', code: '', type: 'company', parentId: '' },
@@ -36,7 +36,7 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
         <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} /></Field>
         <Field label="Código" error={errors.code?.message}><input {...register('code')} /></Field>
         <Field label="Tipo"><select {...register('type')} disabled={Boolean(unit)} onChange={event => { setValue('type', event.target.value as OrgType); setValue('parentId', '') }}>
-          {orgTypeList.map(key => <option value={key} key={key}>{orgTypes[key]}</option>)}
+          {orgTypeList.filter(key => mode !== 'pilot' || key !== 'project').map(key => <option value={key} key={key}>{orgTypes[key]}</option>)}
         </select></Field>
         {type !== 'company' && <Field label="Unidade superior"><select {...register('parentId')} required>
           <option value="">Selecione</option>{options.map(item => <option value={item.id} key={item.id}>{item.name} · {orgTypes[item.type]}</option>)}
@@ -48,7 +48,7 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
 }
 
 export function Organization() {
-  const { state, user, can, links } = useApp()
+  const { state, user, can, links, mode } = useApp()
   const [unit, setUnit] = useState<OrgUnit | 'new'>()
   const [change, setChange] = useState<OrgUnit>()
   const [notice, setNotice] = useState('')
@@ -72,6 +72,7 @@ export function Organization() {
   }
 
   function actions(item: OrgUnit) {
+    if (mode === 'pilot' && item.type === 'project') return null
     return <div className="row-actions">
       {can('organization', 'update') && <IconButton label={`Editar ${item.name}`} onClick={() => { setUnit(item); setNotice('') }}><Pencil size={16} /></IconButton>}
       {can('organization', 'deactivate') && <IconButton label={`${item.active ? 'Desativar' : 'Reativar'} ${item.name}`} onClick={() => { mutation.reset(); setChange(item); setNotice('') }}>{item.active ? <Power size={16} /> : <Check size={16} />}</IconButton>}

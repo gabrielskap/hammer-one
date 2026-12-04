@@ -4,7 +4,7 @@ import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { orgTypes, parentTypes, projectInputSchema, taskInputSchema } from '../../domain/model'
 import type { OrgUnit, ProjectInput, ProjectTask, TaskInput } from '../../domain/model'
-import { projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
+import { draftProjectTarget, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { ErrorText, Field, FormFooter, Modal } from '../../ui/components'
 
 type EditorCallbacks = {
@@ -13,10 +13,16 @@ type EditorCallbacks = {
 }
 
 export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & { project?: OrgUnit }) {
-  const { state, user } = useApp()
+  const { state, user, can, mode } = useApp()
   const plan = state.projectPlans.find(item => item.projectId === project?.id)
-  const parents = state.org.filter(unit => unit.active && parentTypes.project.includes(unit.type))
   const owners = state.users.filter(person => person.active || person.id === plan?.ownerId)
+  const possibleOwners = ['', ...owners.map(person => person.id)]
+  const canSaveIn = (parentId: string, ownerId: string) => {
+    const target = draftProjectTarget(project?.id ?? '', parentId, state.org, ownerId)
+    return can('projetos', 'read', target) && can('projetos', project ? 'update' : 'create', target)
+  }
+  const parents = state.org.filter(unit => unit.active && parentTypes.project.includes(unit.type) &&
+    (mode === 'demo' || possibleOwners.some(owner => canSaveIn(unit.id, owner))))
   const { register, handleSubmit, formState: { errors } } = useForm<ProjectInput>({
     resolver: zodResolver(projectInputSchema),
     defaultValues: {

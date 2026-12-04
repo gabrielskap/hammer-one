@@ -44,6 +44,12 @@ async function outsidePilot(): Promise<never> {
 
 const project = (id: string) => `projects/${encodeURIComponent(id)}`
 const task = (projectId: string, taskId: string) => `${project(projectId)}/tasks/${encodeURIComponent(taskId)}`
+type Collection = 'users' | 'profiles' | 'units'
+const directoryPath = (collection: Collection, id?: string) =>
+  id ? `directory/${collection}/${encodeURIComponent(id)}` : `directory/${collection}`
+const saveDirectory = (collection: Collection, input: unknown, id?: string) => write(directoryPath(collection, id), id ? 'PUT' : 'POST', input)
+const setDirectoryActive = (collection: Collection, id: string, active: boolean) =>
+  write(`${directoryPath(collection, id)}/active`, 'PATCH', { active })
 
 export const pilotClient = {
   workspace,
@@ -59,12 +65,12 @@ export const pilotWorkspaceApi: HammerApi = {
     taskId ? task(projectId, taskId) : `${project(projectId)}/tasks`, taskId ? 'PUT' : 'POST', input,
   ),
   moveProjectTask: (_actor, projectId, taskId, status) => write(`${task(projectId, taskId)}/status`, 'PATCH', { status }),
-  saveUser: outsidePilot,
-  setUserActive: outsidePilot,
-  saveProfile: outsidePilot,
-  setProfileActive: outsidePilot,
-  saveUnit: outsidePilot,
-  setUnitActive: outsidePilot,
+  saveUser: (_actor, input, id) => saveDirectory('users', input, id),
+  setUserActive: (_actor, id, active) => setDirectoryActive('users', id, active),
+  saveProfile: (_actor, input, id) => saveDirectory('profiles', input, id),
+  setProfileActive: (_actor, id, active) => setDirectoryActive('profiles', id, active),
+  saveUnit: (_actor, input, id) => saveDirectory('units', input, id),
+  setUnitActive: (_actor, id, active) => setDirectoryActive('units', id, active),
   saveSettings: outsidePilot,
   createRequest: outsidePilot,
   reviewApproval: outsidePilot,

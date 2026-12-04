@@ -1,0 +1,79 @@
+import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common'
+import type { Pool, PoolClient } from 'pg'
+import { activeDate, evaluateAccess, subjectAttributes, type Attributes } from '../../src/domain/access'
+import type { Action } from '../../src/domain/catalog'
+import type { Activity, OrgUnit, Profile, User } from '../../src/domain/model'
+import { pilotAdminId } from '../../src/domain/pilot'
+import { transaction } from './database'
+import type { Actor } from './security'
+
+export const pilotTimeZone = 'America/Sao_Paulo'
+
+export async function readDirectory(db: PoolClient) {
+  const { rows: org } = await db.query<OrgUnit>(`
+    SELECT id, name, code, type, COALESCE(parent_id, '') AS "parentId", active
+    FROM hammer_pilot.units ORDER BY name, id
+  `)
+  const { rows: profiles } = await db.query<Profile>('SELECT id, name, description, active, grants FROM hammer_pilot.profiles ORDER BY name, id')
+  const { rows: users } = await db.query<User>(`
+    SELECT u.id, u.name, u.email, u.unit_id AS "organizationId", u.active,
+      ARRAY(SELECT up.profile_id FROM hammer_pilot.user_profiles up WHERE up.user_id = u.id ORDER BY up.profile_id) AS "profileIds"
+    FROM hammer_pilot.users u ORDER BY u.name, u.id
+  `)
+  return { org, profiles, users }
+}
+
+export function authorize(directory: Awaited<ReturnType<typeof readDirectory>>, actor: Actor) {
+  const user = directory.users.find(item => item.id === actor.id)
+  const profiles = directory.profiles.filter(item => item.active && user?.profileIds.includes(item.id))
+  if (!user?.active || !directory.org.some(unit => unit.id === user.organizationId && unit.active) || !profiles.length) {
+    throw new UnauthorizedException('Sua sessão expirou.')
+  }
+  const subject = subjectAttributes(user, directory.org)
+  const date = activeDate(pilotTimeZone)
+  return {
+    ...directory, user, assignedProfiles: profiles, admin: profiles.some(profile => profile.id === pilotAdminId),
+    can: (resource: string, action: Action, target: Attributes = {}) => evaluateAccess(profiles, { resource, action, target }, subject, date).allowed,
+    hasAction: (resource: string, action: Action) => profiles.some(profile => profile.grants.some(grant =>
+      grant.resource === resource && grant.actions.includes(action) && (!grant.expiresOn || grant.expiresOn >= date))),
+  }
+}
+
+export type DirectoryAccess = ReturnType<typeof authorize>
+
+export function requireAccess(allowed: boolean) {
+  if (!allowed) throw new ForbiddenException('A sua conta não pode executar esta operação.')
+}
+
+export async function lockAccess(db: PoolClient) {
+  await db.query('SELECT pg_advisory_xact_lock(24507002)')
+}
+
+export async function requireSession(db: PoolClient, actor: Actor) {
+  const session = await db.query(`
+    SELECT 1 FROM hammer_pilot.sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()
+  `, [actor.sessionHash, actor.id])
+  if (!session.rowCount) throw new UnauthorizedException('Sua sessão expirou.')
+}
+
+export async function writeWithAccess<T>(pool: Pool, actor: Actor, work: (db: PoolClient, access: DirectoryAccess) => Promise<T>) {
+  try {
+    return await transaction(pool, async db => {
+      await lockAccess(db)
+      await requireSession(db, actor)
+      return work(db, authorize(await readDirectory(db), actor))
+    })
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+      throw new ConflictException('Já existe um registro com o mesmo e-mail, nome de perfil ou código.')
+    }
+    throw error
+  }
+}
+
+export async function audit(db: PoolClient, actor: Actor, category: Activity['category'], title: string, detail: string, projectId?: string, taskId?: string) {
+  await db.query(`
+    INSERT INTO hammer_pilot.audit_events (actor_id, project_id, task_id, category, title, detail)
+    VALUES ($1, $2, $3, $4, $5, $6)
+  `, [actor.id, projectId ?? null, taskId ?? null, category, title, detail])
+}

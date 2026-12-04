@@ -3,8 +3,9 @@ import { hash, verify } from '@node-rs/argon2'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Request, Response } from 'express'
 import { Database, transaction } from './database'
+import { lockAccess } from './directory'
 
-export type Actor = { id: string; role: 'admin' | 'viewer'; unitId: string }
+export type Actor = { id: string; sessionHash: string }
 export type PilotRequest = Request & { actor: Actor }
 const cookieName = 'hammer_pilot'
 const sessionTime = 8 * 60 * 60 * 1000
@@ -15,6 +16,13 @@ const cookieOptions = () => ({
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
 const passwordOptions = { memoryCost: 19456, timeCost: 2, parallelism: 1 }
 export const hashPassword = (password: string) => hash(password, passwordOptions)
+const usableAccount = `
+  u.active AND EXISTS (SELECT 1 FROM hammer_pilot.units n WHERE n.id = u.unit_id AND n.active)
+  AND EXISTS (
+    SELECT 1 FROM hammer_pilot.user_profiles up JOIN hammer_pilot.profiles p ON p.id = up.profile_id
+    WHERE up.user_id = u.id AND p.active
+  )
+`
 
 function tokenFrom(request: Request) {
   for (const item of (request.headers.cookie ?? '').split(';')) {
@@ -41,7 +49,7 @@ export class AuthService {
     this.attempts.set(client, bucket)
 
     const result = await this.database.pool.query<{ id: string; hash: string }>(
-      'SELECT id, password_hash AS hash FROM hammer_pilot.users WHERE lower(email) = $1 AND active', [email],
+      `SELECT id, password_hash AS hash FROM hammer_pilot.users u WHERE lower(email) = $1 AND ${usableAccount}`, [email],
     )
     const account = result.rows[0]
     const authenticated = await verify(account?.hash ?? await this.dummyHash, password)
@@ -50,6 +58,11 @@ export class AuthService {
     const token = randomBytes(32).toString('base64url')
     const previous = tokenFrom(request)
     await transaction(this.database.pool, async db => {
+      await lockAccess(db)
+      const current = await db.query(`
+        SELECT 1 FROM hammer_pilot.users u WHERE id = $1 AND password_hash = $2 AND lower(email) = $3 AND ${usableAccount}
+      `, [account.id, account.hash, email])
+      if (!current.rowCount) throw new UnauthorizedException('E-mail ou senha inválidos.')
       await db.query('DELETE FROM hammer_pilot.sessions WHERE expires_at <= now()')
       if (previous) await db.query('DELETE FROM hammer_pilot.sessions WHERE token_hash = $1', [digest(previous)])
       await db.query('INSERT INTO hammer_pilot.sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
@@ -62,9 +75,9 @@ export class AuthService {
     const token = tokenFrom(request)
     if (!token) throw new UnauthorizedException('Entre para acessar o piloto.')
     const result = await this.database.pool.query<Actor>(`
-      SELECT u.id, u.role, u.unit_id AS "unitId"
+      SELECT u.id, s.token_hash AS "sessionHash"
       FROM hammer_pilot.sessions s JOIN hammer_pilot.users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND ${usableAccount}
     `, [digest(token)])
     if (!result.rows[0]) throw new UnauthorizedException('Sua sessão expirou.')
     return result.rows[0]

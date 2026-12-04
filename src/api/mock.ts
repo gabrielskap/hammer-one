@@ -226,7 +226,7 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
           for (const condition of grant.scope) {
             if (condition.mode !== 'value') continue
             if (condition.dimension === 'owner') find(state.users, condition.value)
-            else if (find(state.org, condition.value).type !== condition.dimension) throw new Error('O valor escolhido não corresponde ao atributo.')
+            else if (find(state.org, condition.value).type !== condition.dimension && condition.dimension !== 'unit') throw new Error('O valor escolhido não corresponde ao atributo.')
           }
         }
         if (id) Object.assign(find(state.profiles, id), values)

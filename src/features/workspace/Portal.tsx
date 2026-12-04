@@ -11,9 +11,10 @@ import { Badge, Empty, IconButton, LinkButton, PageHeading } from '../../ui/comp
 import { dateLabel } from '../records/Records'
 
 function useVisibleTasks() {
-  const { state, can } = useApp()
+  const { state, can, links, mode } = useApp()
   const projects = new Map(state.org.filter(unit => unit.type === 'project' && unit.active).map(project => [project.id, project]))
-  const tasks = state.settings.enabledAreas.includes('projetos') && can('projetos', 'read')
+  const canSeeProjects = mode === 'pilot' ? links.some(link => link.id === 'projetos') : can('projetos', 'read')
+  const tasks = state.settings.enabledAreas.includes('projetos') && canSeeProjects
     ? state.projectTasks.filter(task => projects.has(task.projectId) && can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId)))
     : []
   return { projects, tasks }

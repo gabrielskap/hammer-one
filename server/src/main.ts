@@ -3,13 +3,16 @@ import { BadRequestException, Body, Controller, Get, Header, HttpCode, Module, P
 import { NestFactory } from '@nestjs/core'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
-import { projectInputSchema, taskInputSchema, taskStatusSchema } from '../../src/domain/model'
+import { orgInputSchema, pilotAccountInputSchema, profileInputSchema, projectInputSchema, taskInputSchema, taskStatusSchema } from '../../src/domain/model'
+import { AdminService } from './admin'
 import { Database } from './database'
 import { ProjectsService } from './projects'
 import { AuthService, SessionGuard, type PilotRequest } from './security'
 
 const credentials = z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()), password: z.string().min(1).max(128) })
 const identifier = z.string().regex(/^[a-z0-9-]{1,64}$/i)
+const directory = z.enum(['users', 'profiles', 'units'])
+const activation = z.object({ active: z.boolean() })
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input)
@@ -23,7 +26,7 @@ function requireJson(request: Request) {
 
 @Controller('pilot')
 class PilotController {
-  constructor(private readonly auth: AuthService, private readonly projects: ProjectsService) {}
+  constructor(private readonly auth: AuthService, private readonly projects: ProjectsService, private readonly admin: AdminService) {}
 
   @Post('auth/login')
   @HttpCode(204)
@@ -46,6 +49,43 @@ class PilotController {
   @UseGuards(SessionGuard)
   @Header('Cache-Control', 'no-store')
   workspace(@Req() request: PilotRequest) { return this.projects.workspace(request.actor) }
+
+  private saveDirectory(request: PilotRequest, collection: string, body: unknown, id?: string) {
+    requireJson(request)
+    switch (parse(directory, collection)) {
+      case 'users': return this.admin.saveUser(request.actor, parse(pilotAccountInputSchema, body), id)
+      case 'profiles': return this.admin.saveProfile(request.actor, parse(profileInputSchema, body), id)
+      case 'units': return this.admin.saveUnit(request.actor, parse(orgInputSchema, body), id)
+    }
+  }
+
+  @Post('directory/:collection')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  createDirectory(@Req() request: PilotRequest, @Param('collection') collection: string, @Body() body: unknown) {
+    return this.saveDirectory(request, collection, body)
+  }
+
+  @Put('directory/:collection/:id')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  updateDirectory(@Req() request: PilotRequest, @Param('collection') collection: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.saveDirectory(request, collection, body, parse(identifier, id))
+  }
+
+  @Patch('directory/:collection/:id/active')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  activateDirectory(@Req() request: PilotRequest, @Param('collection') collection: string, @Param('id') id: string, @Body() body: unknown) {
+    requireJson(request)
+    const itemId = parse(identifier, id)
+    const { active } = parse(activation, body)
+    switch (parse(directory, collection)) {
+      case 'users': return this.admin.setUserActive(request.actor, itemId, active)
+      case 'profiles': return this.admin.setProfileActive(request.actor, itemId, active)
+      case 'units': return this.admin.setUnitActive(request.actor, itemId, active)
+    }
+  }
 
   @Post('projects')
   @UseGuards(SessionGuard)
@@ -89,7 +129,7 @@ class PilotController {
   }
 }
 
-@Module({ controllers: [PilotController], providers: [Database, AuthService, SessionGuard, ProjectsService] })
+@Module({ controllers: [PilotController], providers: [Database, AuthService, SessionGuard, ProjectsService, AdminService] })
 class PilotModule {}
 
 async function bootstrap() {

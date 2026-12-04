@@ -13,7 +13,7 @@ export const orgTypes = {
 } as const
 
 export type OrgType = keyof typeof orgTypes
-export const scopeLabels = { ...orgTypes, owner: 'Responsável pelo registro' }
+export const scopeLabels = { ...orgTypes, unit: 'Unidade e subordinadas', owner: 'Responsável pelo registro' }
 export type Dimension = keyof typeof scopeLabels
 export const orgTypeList = Object.keys(orgTypes) as OrgType[]
 export const dimensions = Object.keys(scopeLabels) as Dimension[]
@@ -42,6 +42,12 @@ export const userInputSchema = assignment.extend({
     .refine(email => email.endsWith('.example') || email.endsWith('@example.com'), 'Use um e-mail fictício, como nome@hammer.example.'),
 }).extend({
   profileIds: z.array(id).min(1, 'Selecione pelo menos um perfil.'),
+})
+
+export const accountPasswordSchema = z.string().min(12, 'Use pelo menos 12 caracteres.').max(128, 'Use até 128 caracteres.')
+export const pilotAccountInputSchema = userInputSchema.extend({
+  organizationId: z.string().min(1, 'Selecione a unidade vinculada.'),
+  password: accountPasswordSchema.or(z.literal('')).optional(),
 })
 
 export const conditionSchema = z.discriminatedUnion('mode', [
@@ -186,6 +192,7 @@ export const legacyStateSchema = projectStateSchema.omit({ projectPlans: true, p
 })
 
 export type UserInput = z.infer<typeof userInputSchema>
+export type AccountInput = z.infer<typeof pilotAccountInputSchema>
 export type ProfileInput = z.infer<typeof profileInputSchema>
 export type OrgInput = z.infer<typeof orgInputSchema>
 export type Settings = z.infer<typeof settingsSchema>
