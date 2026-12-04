@@ -67,7 +67,7 @@ export function Dashboard() {
     { show: can('approvals', 'read'), label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações da demonstração', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
   ].filter(item => item.show)
   const operational = links.filter(link => link.path.startsWith('/modulos/'))
-  const highlights = ['financeiro', 'rh-dp', 'projetos', 'importacoes'].map(id => operational.find(item => item.id === id)).filter(item => item !== undefined)
+  const highlights = ['solicitacoes', 'importacoes', 'relatorios', 'projetos'].map(id => operational.find(item => item.id === id)).filter(item => item !== undefined)
 
   return <div className="dashboard page-stack">
     <header className="dashboard-heading">
@@ -107,7 +107,7 @@ export function Dashboard() {
         <ActivityList events={state.activity.slice(0, 4)} timeZone={state.settings.timeZone} />
       </section>}
       {highlights.length > 0 && <section className="panel shortcuts-panel">
-        <div className="panel-heading"><div><h2>Módulos em planejamento</h2><p>Conheça o escopo de cada área</p></div><Layers3 className="muted" size={19} /></div>
+        <div className="panel-heading"><div><h2>Módulos em destaque</h2></div><Layers3 className="muted" size={19} /></div>
         <div className="shortcut-list">{highlights.map(item => { const Icon = icons[item.icon]; return <Link to={item.path} key={item.id}>
           <span className="tile-icon tile-mint"><Icon size={17} /></span><span><strong>{item.name}</strong></span><ArrowRight size={16} />
         </Link> })}</div>

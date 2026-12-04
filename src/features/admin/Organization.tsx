@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Network, Pencil, Plus, Power } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
+import { useSearchParams } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
@@ -50,7 +51,8 @@ export function Organization() {
   const [unit, setUnit] = useState<OrgUnit | 'new'>()
   const [change, setChange] = useState<OrgUnit>()
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'tree' | 'list'>('tree')
+  const [params, setParams] = useSearchParams()
+  const listView = params.has('registro') || params.get('exibicao') === 'lista'
   const mutation = useDemoMutation((target: OrgUnit) => api.setUnitActive(user.id, target.id, !target.active))
   const parentName = (item: OrgUnit) => state.org.find(parent => parent.id === item.parentId)?.name ?? '—'
 
@@ -83,8 +85,8 @@ export function Organization() {
     <PageHeading title="Estrutura organizacional" description="Visualize a hierarquia e gerencie unidades, projetos, cargos e centros de custo."
       action={can('organization', 'create') && <Button onClick={() => { setUnit('new'); setNotice('') }}><Plus size={17} /> Nova unidade</Button>} />
     {notice && <Notice>{notice}</Notice>}
-    <div className="tabs" aria-label="Visualização da estrutura"><button aria-pressed={view === 'tree'} onClick={() => setView('tree')}>Hierarquia</button><button aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button></div>
-    {view === 'tree' ? <section className="panel tree" aria-label="Hierarquia organizacional">{tree('')}</section> : <DirectoryTable
+    <div className="tabs" aria-label="Visualização da estrutura"><button aria-pressed={!listView} onClick={() => setParams({})}>Hierarquia</button><button aria-pressed={listView} onClick={() => setParams({ exibicao: 'lista' })}>Lista</button></div>
+    {!listView ? <section className="panel tree" aria-label="Hierarquia organizacional">{tree('')}</section> : <DirectoryTable
       items={state.org} label="unidades" searchable={item => `${item.name} ${item.code} ${orgTypes[item.type]} ${parentName(item)}`}
       columns={['Unidade', 'Tipo', 'Unidade superior', 'Status', 'Ações']} row={item => <>
         <td><strong>{item.name}</strong><small>{item.code}</small></td><td>{orgTypes[item.type]}</td><td>{parentName(item)}</td>

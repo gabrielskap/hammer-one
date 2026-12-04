@@ -274,8 +274,13 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex: 0
 .search-results a { display: flex; align-items: center; gap: 9px; padding: 8px; border-radius: 7px; }
 .search-results a:hover { background: var(--soft); }
 .search-results a > svg:last-child { margin-left: auto; color: var(--muted); }
+.search-results a > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.search-results small { color: var(--muted); font-size: 11px; }
 .notification-list li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
-.notification-list li > span:not(.badge) { color: var(--muted); }
+.notification-list a { display: grid; flex: 1; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
+.notification-list a:hover strong { text-decoration: underline; }
+.notification-list small { color: var(--muted); font-size: 12px; }
+.request-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mobile-nav { display: flex; flex-direction: column; background: var(--rail); color: var(--rail-text); }
 .mobile-nav .side-link { min-height: 40px; }
 .rules-heading, .rule-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

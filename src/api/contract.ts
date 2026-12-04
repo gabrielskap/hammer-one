@@ -1,4 +1,4 @@
-import type { Approval, DemoState, OrgInput, ProfileInput, Settings, UserInput } from '../domain/model'
+import type { DemoState, OrgInput, ProfileInput, RequestDecision, RequestInput, Settings, UserInput } from '../domain/model'
 
 export interface HammerApi {
   getState(): Promise<DemoState>
@@ -13,6 +13,7 @@ export interface HammerApi {
   saveUnit(actor: string, input: OrgInput, id?: string): Promise<void>
   setUnitActive(actor: string, id: string, active: boolean): Promise<void>
   saveSettings(actor: string, input: Settings): Promise<void>
-  reviewApproval(actor: string, id: string, status: Exclude<Approval['status'], 'pending'>): Promise<void>
+  createRequest(actor: string, input: RequestInput): Promise<void>
+  reviewApproval(actor: string, id: string, status: RequestDecision): Promise<void>
   resetDemo(): Promise<void>
 }

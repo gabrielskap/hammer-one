@@ -1,20 +1,66 @@
-import { orgAncestors, orgAttributes, userAccess } from '../domain/access'
+import { activeDate, orgAncestors, orgAttributes, userAccess } from '../domain/access'
 import type { AccessRequest, Attributes } from '../domain/access'
-import { orgInputSchema, parentTypes, profileInputSchema, settingsSchema, stateSchema, userInputSchema } from '../domain/model'
-import type { Activity, DemoState } from '../domain/model'
+import { legacyStateSchema, orgInputSchema, parentTypes, profileInputSchema, requestDecisionSchema, requestInputSchema, settingsSchema, stateSchema, userInputSchema } from '../domain/model'
+import type { Activity, DemoState, Grant } from '../domain/model'
+import { importHistoryStorageKey } from './import-history'
 import type { HammerApi } from './contract'
 import { financeSeries, projectSample, seed } from './fixtures'
 
 export const storageKey = 'hammer-one:workspace:v1'
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+const newDemoActions = [
+  ['importacoes', 'create'],
+  ['relatorios', 'export'],
+  ['solicitacoes', 'create'],
+] as const
+
+function isGlobal(grant: Grant) {
+  return !grant.scope.length && !grant.expiresOn
+}
+
+function upgradeLegacyDemo(state: Omit<DemoState, 'version'>): DemoState {
+  const admin = state.profiles.find(profile => profile.id === 'administrator')
+  if (admin) {
+    const hasAdminGrant = (resource: string, action: AccessRequest['action']) => admin.grants.some(grant =>
+      grant.resource === resource && isGlobal(grant) && grant.actions.includes(action),
+    )
+    if (hasAdminGrant('settings', 'read') && hasAdminGrant('settings', 'update') && hasAdminGrant('users', 'create')) {
+      for (const [resource, action] of newDemoActions) {
+        const grants = admin.grants.filter(grant => grant.resource === resource)
+        const grant = grants[0]
+        if (grants.length === 1 && isGlobal(grant) && grant.actions.length === 1 && grant.actions[0] === 'read') {
+          grant.actions.push(action)
+        }
+      }
+    }
+  }
+
+  const viewer = state.profiles.find(profile => profile.id === 'viewer')
+  const previousViewerResources = ['dashboard', 'projetos', 'approvals']
+  const originalViewer = viewer && viewer.name === 'Consulta operacional' &&
+    viewer.description === 'Visão geral, projetos e central de aprovações em modo de consulta.' &&
+    viewer.grants.length === previousViewerResources.length &&
+    previousViewerResources.every(resource => viewer.grants.some(grant =>
+      grant.resource === resource && isGlobal(grant) && grant.actions.length === 1 && grant.actions[0] === 'read',
+    ))
+  if (originalViewer) {
+    viewer.grants.push({ resource: 'solicitacoes', actions: ['read', 'create'], scope: [], expiresOn: '' })
+    viewer.description = 'Visão geral, projetos, consulta de aprovações e envio de solicitações próprias.'
+  }
+
+  return { ...state, version: 2 }
+}
 
 export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, latency = 140): HammerApi {
   function load(): DemoState {
     const raw = storage.getItem(storageKey)
     if (raw) {
       try {
-        const parsed = stateSchema.safeParse(JSON.parse(raw))
+        const json: unknown = JSON.parse(raw)
+        const parsed = stateSchema.safeParse(json)
         if (parsed.success) return parsed.data
+        const legacy = legacyStateSchema.safeParse(json)
+        if (legacy.success) return upgradeLegacyDemo(legacy.data)
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error
       }
@@ -157,24 +203,46 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         record(state, 'settings', 'Configurações atualizadas', values.workspaceName)
       })
     },
+    async createRequest(actor, input) {
+      const values = requestInputSchema.parse(input)
+      await write(state => {
+        if (!state.settings.enabledAreas.includes('solicitacoes')) {
+          throw new Error('O módulo de solicitações está desativado.')
+        }
+        requireAccess(state, actor, 'solicitacoes', 'read')
+        requireAccess(state, actor, 'solicitacoes', 'create')
+        const owner = find(state.users, actor)
+        const team = state.org.find(unit => unit.id === owner.organizationId)?.name ?? 'Sem unidade'
+        state.approvals.unshift({
+          ...values, id: crypto.randomUUID(), ownerId: owner.id, team,
+          date: activeDate(state.settings.timeZone), status: 'pending',
+        })
+        record(state, 'requests', 'Solicitação enviada', values.title)
+      })
+    },
     async reviewApproval(actor, id, status) {
+      const decision = requestDecisionSchema.parse(status)
       await write(state => {
         const request = find(state.approvals, id)
         const owner = find(state.users, request.ownerId)
         requireAccess(state, actor, 'approvals', 'read')
         requireAccess(state, actor, 'approvals', 'approve', { ...orgAttributes(owner.organizationId, state.org), owner: owner.id })
         if (request.status !== 'pending') throw new Error('Esta solicitação já foi analisada.')
-        request.status = status
-        record(state, 'approvals', status === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title)
+        request.status = decision
+        request.reviewedAt = new Date().toISOString()
+        record(state, 'approvals', decision === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title)
       })
     },
     async resetDemo() {
-      await navigatorLock(() => storage.removeItem(storageKey))
+      await navigatorLock(() => navigatorLock(() => {
+        storage.removeItem(importHistoryStorageKey)
+        storage.removeItem(storageKey)
+      }, importHistoryStorageKey))
     },
   }
 }
 
-async function navigatorLock(callback: () => void): Promise<void> {
-  if (globalThis.navigator?.locks) await navigator.locks.request(storageKey, async () => callback())
-  else callback()
+async function navigatorLock(callback: () => void | Promise<void>, key = storageKey): Promise<void> {
+  if (globalThis.navigator?.locks) await navigator.locks.request(key, async () => callback())
+  else await callback()
 }

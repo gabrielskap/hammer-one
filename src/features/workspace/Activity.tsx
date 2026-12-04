@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { orgAttributes } from '../../domain/access'
-import type { Activity, Approval } from '../../domain/model'
-import { Badge, Button, Empty, ErrorText, Modal, Notice, PageHeading } from '../../ui/components'
+import type { Activity, Approval, RequestDecision } from '../../domain/model'
+import { Button, Empty, ErrorText, Modal, Notice, PageHeading } from '../../ui/components'
 import { icons } from '../../ui/icons'
+import { RequestListTools, RequestStatusBadge, useRequestList } from './RequestList'
 
-const eventIcons = { users: icons.people, profiles: icons.shield, organization: icons.org, settings: icons.settings, approvals: icons.approvals }
+const eventIcons = { users: icons.people, profiles: icons.shield, organization: icons.org, settings: icons.settings, approvals: icons.approvals, requests: icons.inbox }
 
 export function ActivityList({ events, timeZone }: { events: Activity[]; timeZone: string }) {
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone })
@@ -23,7 +24,7 @@ export function ActivityList({ events, timeZone }: { events: Activity[]; timeZon
 export function Audit() {
   const { state } = useApp()
   const [filter, setFilter] = useState('all')
-  const categories = { all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações', approvals: 'Aprovações' }
+  const categories = { all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações', requests: 'Solicitações', approvals: 'Aprovações' }
   return <div className="page-stack">
     <PageHeading title="Auditoria local" description="Veja as últimas alterações da demonstração armazenadas neste navegador." />
     <div className="tabs" aria-label="Filtrar atividade">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
@@ -31,19 +32,15 @@ export function Audit() {
   </div>
 }
 
-const statuses = { pending: 'Pendente', approved: 'Aprovada', returned: 'Devolvida' }
-
 export function Approvals() {
   const { state, user, can } = useApp()
-  const [filter, setFilter] = useState<string>('all')
+  const list = useRequestList(state.approvals)
   const [selected, setSelected] = useState<Approval>()
   const [notice, setNotice] = useState('')
-  const mutation = useDemoMutation(async (status: 'approved' | 'returned') => {
+  const mutation = useDemoMutation(async (status: RequestDecision) => {
     if (selected) await api.reviewApproval(user.id, selected.id, status)
   })
-  const list = state.approvals.filter(item => filter === 'all' || item.status === filter)
-
-  async function review(status: 'approved' | 'returned') {
+  async function review(status: RequestDecision) {
     try {
       await mutation.mutateAsync(status)
       setNotice(status === 'approved' ? 'Solicitação aprovada na demonstração.' : 'Solicitação devolvida na demonstração.')
@@ -54,21 +51,24 @@ export function Approvals() {
   return <div className="page-stack">
     <PageHeading title="Aprovações" description="Exercite a análise de solicitações fictícias e a restrição de autoaprovação." />
     {notice && <Notice>{notice}</Notice>}
-    <div className="tabs" aria-label="Filtrar solicitações">{Object.entries({ all: 'Todas', ...statuses }).map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
+    <RequestListTools {...list} />
     <section className="panel table-panel">
-      {list.length ? <div className="table-scroll"><table><thead><tr><th>Solicitação</th><th>Responsável</th><th>Status</th><th>Ações</th></tr></thead>
-        <tbody>{list.map(item => {
+      {list.rows.length ? <div className="table-scroll" role="region" aria-label="Tabela de aprovações" tabIndex={0}><table>
+        <thead><tr><th scope="col">Solicitação</th><th scope="col">Responsável</th><th scope="col">Status</th><th scope="col">Ações</th></tr></thead>
+        <tbody>{list.rows.map(item => {
           const owner = state.users.find(person => person.id === item.ownerId)
           const target = { ...orgAttributes(owner?.organizationId ?? '', state.org), owner: item.ownerId }
           return <tr key={item.id}><td><strong>{item.title}</strong><small>{item.team}</small></td><td>{owner?.name ?? 'Conta indisponível'}</td>
-            <td><Badge tone={item.status === 'pending' ? 'blue' : item.status === 'approved' ? 'green' : 'neutral'}>{statuses[item.status]}</Badge></td>
+            <td><RequestStatusBadge status={item.status} /></td>
             <td>{item.status !== 'pending' ? '—' : can('approvals', 'approve', target) ?
               <Button variant="outline" onClick={() => { mutation.reset(); setNotice(''); setSelected(item) }}>Analisar</Button> :
               <span className="muted">{item.ownerId === user.id ? 'Autoaprovação bloqueada' : 'Somente consulta'}</span>}</td></tr>
-        })}</tbody></table></div> : <Empty title="Sem solicitações" description="Selecione outro status para consultar a demonstração." />}
+        })}</tbody></table></div> : <Empty title={list.selectedId ? 'Solicitação indisponível' : 'Sem solicitações'}
+          description={list.selectedId ? 'Confira as solicitações disponíveis na lista de aprovações.' : 'Selecione outro status para consultar a demonstração.'} />}
     </section>
     {selected && <Modal title="Analisar solicitação demo" description={selected.title} onClose={() => { if (!mutation.isPending) setSelected(undefined) }}>
       <div className="form-body">
+        {selected.description && <p className="request-description">{selected.description}</p>}
         <ErrorText error={mutation.error} />
         <div className="form-footer"><Button variant="outline" disabled={mutation.isPending} onClick={() => void review('returned')}>Devolver</Button><Button disabled={mutation.isPending} onClick={() => void review('approved')}>Aprovar</Button></div>
       </div>

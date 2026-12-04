@@ -2,7 +2,7 @@ import { ArrowUpRight, CheckCircle2, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../../app/context'
-import { areas } from '../../domain/catalog'
+import { areas, isDemoArea } from '../../domain/catalog'
 import type { Area } from '../../domain/catalog'
 import { Badge, Empty, LinkButton, normalize, PageHeading } from '../../ui/components'
 import { icons } from '../../ui/icons'
@@ -14,6 +14,7 @@ export function ModuleCatalog() {
   const available = areas.filter(area => links.some(item => item.id === area.id))
   const groups = ['Todos', ...new Set(available.map(area => area.group))]
   const visible = available.filter(area => (group === 'Todos' || area.group === group) && normalize(`${area.name} ${area.description}`).includes(normalize(search)))
+    .sort((left, right) => Number(isDemoArea(right.id)) - Number(isDemoArea(left.id)))
   return <div className="page-stack">
     <PageHeading title="Módulos" description="Explore as áreas disponíveis e consulte o que está em planejamento." />
     <div className="filter-line">
@@ -24,7 +25,8 @@ export function ModuleCatalog() {
       const Icon = icons[area.icon]
       return <Link className="panel module-card" key={area.id} to={`/modulos/${area.id}`}>
         <div><span className="tile-icon tile-mint"><Icon size={21} /></span><ArrowUpRight size={18} /></div>
-        <h2>{area.name}</h2><p>{area.description}</p><Badge>Planejado</Badge>
+        <h2>{area.name}</h2><p>{area.description}</p>
+        {isDemoArea(area.id) ? <Badge tone="green">Em demonstração</Badge> : <Badge>Planejado</Badge>}
       </Link>
     })}</div> : <div className="panel"><Empty title="Nenhum módulo encontrado" description="Revise o filtro ou confira os acessos disponíveis para sua conta." /></div>}
   </div>
@@ -43,8 +45,7 @@ export function PlannedModule({ area }: { area: Area }) {
       <h2>O que precisa ser definido</h2>
       <ul>{area.next.map(item => <li key={item}><CheckCircle2 size={17} />{item}</li>)}</ul>
       <p className="muted">
-        {area.id === 'importacoes' ? 'As fontes ainda são desconhecidas. O Hammer One foi planejado para receber dados, mantendo os sistemas atuais em operação.' :
-          area.id === 'rh-dp' ? 'O processamento de folha e as obrigações oficiais ficam para etapas futuras de desenvolvimento e homologação.' :
+        {area.id === 'rh-dp' ? 'O processamento de folha e as obrigações oficiais ficam para etapas futuras de desenvolvimento e homologação.' :
             'Esta área apresenta o escopo inicial. As operações serão implementadas após o levantamento dos processos.'}
       </p>
     </section>

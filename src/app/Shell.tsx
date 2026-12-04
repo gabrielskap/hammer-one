@@ -2,19 +2,20 @@ import { Suspense, useEffect, useState } from 'react'
 import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { icons } from '../ui/icons'
-import { Badge, Empty, IconButton, initials, Loading, Modal, normalize } from '../ui/components'
+import { Badge, Empty, IconButton, initials, Loading, Modal } from '../ui/components'
 import { useApp } from './context'
 import { adminLinks, type NavItem } from './navigation'
 import { Brand } from './Login'
+import { findWorkspaceMatches, recordPath } from './search'
 import { setSession } from './session'
 
 function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { links, state, user } = useApp()
   const [expanded, setExpanded] = useState(false)
-  const main = links.filter(link => ['/', '/modulos', '/aprovacoes'].includes(link.path))
+  const main = links.filter(link => ['/', '/modulos', '/modulos/solicitacoes', '/aprovacoes'].includes(link.path))
   const admin = links.filter(link => adminLinks.some(item => item.id === link.id))
-  const operations = links.filter(link => link.path.startsWith('/modulos/'))
-  const featured = ['financeiro', 'rh-dp', 'projetos', 'contratos', 'importacoes']
+  const operations = links.filter(link => link.path.startsWith('/modulos/') && !main.includes(link))
+  const featured = ['financeiro', 'rh-dp', 'projetos', 'importacoes', 'relatorios']
   const selected = expanded ? operations : operations.filter(item => featured.includes(item.id))
   const org = state.org.find(unit => unit.id === user.organizationId)
   function renderLink(item: NavItem) {
@@ -44,7 +45,8 @@ function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNav
 type Panel = 'search' | 'alerts' | 'menu' | 'about' | null
 
 export function Shell({ dark, onTheme }: { dark: boolean; onTheme: () => void }) {
-  const { state, user, links, can } = useApp()
+  const workspace = useApp()
+  const { state, user, links, can } = workspace
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('hammer-one:collapsed') === 'yes')
   const [panel, setPanel] = useState<Panel>(null)
   const [search, setSearch] = useState('')
@@ -52,10 +54,19 @@ export function Shell({ dark, onTheme }: { dark: boolean; onTheme: () => void })
   const navigate = useNavigate()
   const alertKey = `hammer-one:alerts:${user.id}`
   const [lastSeen, setLastSeen] = useState(() => localStorage.getItem(alertKey) ?? '')
-  const events = can('audit', 'read') ? state.activity.slice(0, 5) : []
+  const requestLink = links.find(link => link.id === 'solicitacoes')
+  const requestUpdates = requestLink ? state.approvals.flatMap(item => {
+    if (item.ownerId !== user.id || !item.reviewedAt || item.status === 'pending') return []
+    return [{
+      id: item.id, title: item.status === 'approved' ? 'Sua solicitação foi aprovada' : 'Sua solicitação foi devolvida',
+      detail: item.title, at: item.reviewedAt, path: recordPath(requestLink.path, item.id),
+    }]
+  }) : []
+  const activity = can('audit', 'read') ? state.activity.slice(0, 8).map(event => ({ ...event, path: '/auditoria' })) : []
+  const events = [...requestUpdates, ...activity].sort((left, right) => right.at.localeCompare(left.at)).slice(0, 8)
   const unread = events.some(event => event.at > lastSeen)
   const current = links.find(link => link.path === location.pathname)
-  const results = links.filter(item => normalize(item.name).includes(normalize(search))).slice(0, 12)
+  const results = panel === 'search' ? findWorkspaceMatches(workspace, search) : []
   const close = () => setPanel(null)
 
   useEffect(() => {
@@ -72,7 +83,7 @@ export function Shell({ dark, onTheme }: { dark: boolean; onTheme: () => void })
 
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [location.pathname])
+  }, [location.pathname, location.search])
 
   function toggleSidebar() {
     localStorage.setItem('hammer-one:collapsed', collapsed ? 'no' : 'yes')
@@ -114,21 +125,27 @@ export function Shell({ dark, onTheme }: { dark: boolean; onTheme: () => void })
       <main id="main-content" className="main" tabIndex={-1}><Suspense fallback={<Loading />}><Outlet /></Suspense></main>
       <footer className="workspace-footer"><span>Hammer One</span><span>V0.1 · Ambiente de demonstração</span></footer>
     </div>
-    {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre módulos e páginas disponíveis para a conta atual." onClose={close}>
+    {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre páginas, módulos e registros disponíveis para sua conta." onClose={close}>
       <div className="form-body">
         <form onSubmit={event => { event.preventDefault(); if (results[0]) { navigate(results[0].path); close() } }}>
-          <input autoFocus type="search" aria-label="Nome da página ou módulo" value={search} onChange={event => setSearch(event.target.value)} placeholder="Digite para buscar…" />
+          <input autoFocus type="search" aria-label="Página, módulo ou registro" value={search} onChange={event => setSearch(event.target.value)} placeholder="Busque por nome, e-mail ou código…" />
         </form>
+        {search.trim() && <span role="status" className="sr-only">{results.length} {results.length === 1 ? 'resultado' : 'resultados'}</span>}
         <div className="search-results">
-          {results.map(item => { const Icon = icons[item.icon]; return <Link to={item.path} onClick={close} key={item.path}><Icon size={17} />{item.name}<ArrowUpRight size={15} /></Link> })}
+          {results.map(item => { const Icon = icons[item.icon]; return <Link to={item.path} onClick={close} key={item.path}>
+            <Icon size={17} /><span>{item.name}{item.detail && <small>{item.detail}</small>}</span><ArrowUpRight size={15} />
+          </Link> })}
           {!results.length && <p className="muted">Nenhum resultado encontrado.</p>}
         </div>
       </div>
     </Modal>}
-    {panel === 'alerts' && <Modal title="Notificações" description="Atividade recente disponível para a conta atual." onClose={close}>
+    {panel === 'alerts' && <Modal title="Notificações" description="Decisões sobre suas solicitações e outras atualizações disponíveis para sua conta." onClose={close}>
       <div className="form-body">
         {unread && <button className="quiet-link" onClick={markRead}>Marcar todas como lidas</button>}
-        {events.length ? <ul className="notification-list">{events.map(event => <li key={event.id}><strong>{event.title}</strong><span>{event.detail}</span>{event.at > lastSeen && <Badge tone="green">Nova</Badge>}</li>)}</ul>
+        {events.length ? <ul className="notification-list">{events.map(event => <li key={event.id}>
+          <Link to={event.path} onClick={close}><strong>{event.title}</strong><small>{event.detail}</small></Link>
+          {event.at > lastSeen && <Badge tone="green">Nova</Badge>}
+        </li>)}</ul>
           : <Empty title="Nenhuma notificação" description="As atualizações disponíveis aparecerão aqui." />}
       </div>
     </Modal>}

@@ -1,0 +1,61 @@
+import { orgTypes } from '../domain/model'
+import { normalize } from '../ui/components'
+import type { WorkspaceContext } from './context'
+import type { NavItem } from './navigation'
+
+type SearchEntry = Pick<NavItem, 'path' | 'name' | 'icon'> & {
+  detail?: string
+  terms?: string
+}
+
+export function recordPath(path: string, id: string) {
+  const params = new URLSearchParams({ registro: id })
+  if (path === '/organizacao') params.set('exibicao', 'lista')
+  return `${path}?${params}`
+}
+
+function availableRecords({ state, user, links }: WorkspaceContext): SearchEntry[] {
+  const visible = new Set(links.map(link => link.id))
+  const entries: SearchEntry[] = []
+
+  if (visible.has('users')) {
+    entries.push(...state.users.map(item => ({
+      path: recordPath('/usuarios', item.id), name: item.name, detail: `Usuário · ${item.email}`, icon: 'people' as const,
+    })))
+  }
+  if (visible.has('profiles')) {
+    entries.push(...state.profiles.map(item => ({
+      path: recordPath('/perfis', item.id), name: item.name, detail: 'Perfil de acesso', terms: item.description, icon: 'shield' as const,
+    })))
+  }
+  if (visible.has('organization')) {
+    entries.push(...state.org.map(item => ({
+      path: recordPath('/organizacao', item.id), name: item.name, detail: `${orgTypes[item.type]} · ${item.code}`, icon: 'org' as const,
+    })))
+  }
+
+  for (const item of state.approvals) {
+    if (visible.has('solicitacoes') && item.ownerId === user.id) {
+      entries.push({ path: recordPath('/modulos/solicitacoes', item.id), name: item.title, detail: 'Minha solicitação', terms: item.team, icon: 'inbox' })
+    } else if (visible.has('approvals')) {
+      entries.push({ path: recordPath('/aprovacoes', item.id), name: item.title, detail: 'Solicitação para análise', terms: item.team, icon: 'approvals' })
+    }
+  }
+
+  return entries
+}
+
+export function findWorkspaceMatches(workspace: WorkspaceContext, input: string): SearchEntry[] {
+  const query = normalize(input)
+  if (!query) return workspace.links.slice(0, 8)
+
+  const words = query.split(/\s+/)
+  const entries: SearchEntry[] = [...workspace.links, ...availableRecords(workspace)]
+  return entries.flatMap(entry => {
+    const name = normalize(entry.name)
+    const text = normalize([entry.name, entry.detail, entry.terms].filter(Boolean).join(' '))
+    if (!words.every(word => text.includes(word))) return []
+    const rank = name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3
+    return [{ entry, rank }]
+  }).sort((left, right) => left.rank - right.rank).slice(0, 16).map(match => match.entry)
+}

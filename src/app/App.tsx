@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { stateKey, useWorkspace } from '../api/client'
 import { storageKey } from '../api/mock'
 import { userAccess } from '../domain/access'
-import { areas } from '../domain/catalog'
+import { areas, isDemoArea, type DemoAreaId } from '../domain/catalog'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { Users } from '../features/admin/Users'
 import { Approvals, Audit } from '../features/workspace/Activity'
@@ -20,6 +20,11 @@ import { useTheme } from './theme'
 const Profiles = lazy(() => import('../features/admin/Profiles').then(module => ({ default: module.Profiles })))
 const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
+const demoPages = {
+  importacoes: lazy(() => import('../features/imports/Imports').then(module => ({ default: module.Imports }))),
+  solicitacoes: lazy(() => import('../features/workspace/Requests').then(module => ({ default: module.Requests }))),
+  relatorios: lazy(() => import('../features/reports/Reports').then(module => ({ default: module.Reports }))),
+} satisfies Record<DemoAreaId, unknown>
 
 function AccessDenied() {
   return <Empty title="Página indisponível" description="A página está desativada ou fora do acesso da conta atual." action={<LinkButton to="/modulos" back>Ver módulos disponíveis</LinkButton>} />
@@ -30,7 +35,12 @@ function AreaRoute() {
   const { links } = useApp()
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
-  return links.some(item => item.id === id) ? <PlannedModule area={area} /> : <AccessDenied />
+  if (!links.some(item => item.id === id)) return <AccessDenied />
+  if (isDemoArea(area.id)) {
+    const Page = demoPages[area.id]
+    return <Page />
+  }
+  return <PlannedModule area={area} />
 }
 
 function NotFound() {

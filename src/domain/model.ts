@@ -86,18 +86,32 @@ const userSchema = userInputSchema.extend({ id, active: z.boolean() })
 const profileSchema = profileInputSchema.extend({ id, active: z.boolean() })
 const orgSchema = orgInputSchema.extend({ id, active: z.boolean() })
 
-export const approvalSchema = z.object({
-  id, title: z.string(), ownerId: id, team: z.string(), date: z.iso.date(),
-  status: z.enum(['pending', 'approved', 'returned']),
+export const requestStatuses = {
+  pending: 'Pendente',
+  approved: 'Aprovada',
+  returned: 'Devolvida',
+} as const
+
+export const requestInputSchema = z.object({
+  title: z.string().trim().min(4, 'Informe um título com pelo menos 4 caracteres.').max(100, 'Use até 100 caracteres.'),
+  description: z.string().trim().min(10, 'Descreva a solicitação em pelo menos 10 caracteres.').max(600, 'Use até 600 caracteres.'),
+})
+
+export const requestDecisionSchema = z.enum(['approved', 'returned'])
+
+const approvalSchema = z.object({
+  id, title: z.string(), description: z.string().optional(), ownerId: id, team: z.string(), date: z.iso.date(),
+  status: z.enum(Object.keys(requestStatuses) as (keyof typeof requestStatuses)[]),
+  reviewedAt: z.iso.datetime().optional(),
 })
 
 export const eventSchema = z.object({
   id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
-  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals']),
+  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests']),
 })
 
 export const stateSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   users: z.array(userSchema),
   profiles: z.array(profileSchema),
   org: z.array(orgSchema),
@@ -105,6 +119,8 @@ export const stateSchema = z.object({
   approvals: z.array(approvalSchema),
   activity: z.array(eventSchema),
 })
+
+export const legacyStateSchema = stateSchema.extend({ version: z.literal(1) })
 
 export type UserInput = z.infer<typeof userInputSchema>
 export type ProfileInput = z.infer<typeof profileInputSchema>
@@ -116,5 +132,7 @@ export type User = z.infer<typeof userSchema>
 export type Profile = z.infer<typeof profileSchema>
 export type OrgUnit = z.infer<typeof orgSchema>
 export type Approval = z.infer<typeof approvalSchema>
+export type RequestInput = z.infer<typeof requestInputSchema>
+export type RequestDecision = z.infer<typeof requestDecisionSchema>
 export type Activity = z.infer<typeof eventSchema>
 export type DemoState = z.infer<typeof stateSchema>

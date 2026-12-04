@@ -3,11 +3,11 @@ import type { DemoState } from '../domain/model'
 
 export const demoAccounts = [
   { id: 'lucas', name: 'Lucas Almeida', label: 'Administrador demo', initials: 'LA', detail: 'Explore cadastros, perfis e configurações.' },
-  { id: 'nina', name: 'Nina Costa', label: 'Consulta demo', initials: 'NC', detail: 'Veja a navegação com acesso limitado.' },
+  { id: 'nina', name: 'Nina Costa', label: 'Consulta demo', initials: 'NC', detail: 'Consulte o workspace e envie suas próprias solicitações demo.' },
 ] as const
 
 export const seed: DemoState = {
-  version: 1,
+  version: 2,
   org: [
     { id: 'hammer', name: 'Hammer Consult · Demo', code: 'HAM', type: 'company', parentId: '', active: true },
     { id: 'sao-paulo', name: 'São Paulo', code: 'SP', type: 'branch', parentId: 'hammer', active: true },
@@ -32,8 +32,11 @@ export const seed: DemoState = {
       grants: resources.map(resource => ({ resource: resource.id, actions: [...resource.actions], scope: [], expiresOn: '' })),
     },
     {
-      id: 'viewer', name: 'Consulta operacional', description: 'Visão geral, projetos e central de aprovações em modo de consulta.', active: true,
-      grants: ['dashboard', 'projetos', 'approvals'].map(resource => ({ resource, actions: ['read'], scope: [], expiresOn: '' })),
+      id: 'viewer', name: 'Consulta operacional', description: 'Visão geral, projetos, consulta de aprovações e envio de solicitações próprias.', active: true,
+      grants: [
+        ...['dashboard', 'projetos', 'approvals'].map(resource => ({ resource, actions: ['read' as const], scope: [], expiresOn: '' })),
+        { resource: 'solicitacoes', actions: ['read', 'create'], scope: [], expiresOn: '' },
+      ],
     },
     {
       id: 'finance', name: 'Analista financeiro', description: 'Consulta o módulo financeiro e exemplifica escopo por departamento.', active: true,
@@ -46,10 +49,10 @@ export const seed: DemoState = {
   ],
   settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo', enabledAreas: areas.map(area => area.id) },
   approvals: [
-    { id: 'req-101', title: 'Revisão do material de integração', ownerId: 'nina', team: 'Operações', date: '2026-11-28', status: 'pending' },
-    { id: 'req-102', title: 'Atualização do cadastro da equipe', ownerId: 'lucas', team: 'Administração', date: '2026-11-26', status: 'pending' },
-    { id: 'req-103', title: 'Conferência de documentos do projeto', ownerId: 'andre', team: 'Equipe Atlas', date: '2026-11-24', status: 'pending' },
-    { id: 'req-104', title: 'Revisão do cronograma demonstrativo', ownerId: 'marina', team: 'Financeiro', date: '2026-11-20', status: 'approved' },
+    { id: 'req-101', title: 'Revisão do material de integração', description: 'Revisar o roteiro fictício de boas-vindas da equipe de Operações.', ownerId: 'nina', team: 'Operações', date: '2026-11-28', status: 'pending' },
+    { id: 'req-102', title: 'Atualização do cadastro da equipe', description: 'Conferir a descrição de exemplo da equipe de Administração.', ownerId: 'lucas', team: 'Administração', date: '2026-11-26', status: 'pending' },
+    { id: 'req-103', title: 'Conferência de documentos do projeto', description: 'Conferir o checklist fictício de documentos do Projeto Horizonte.', ownerId: 'andre', team: 'Equipe Atlas', date: '2026-11-24', status: 'pending' },
+    { id: 'req-104', title: 'Revisão do cronograma demonstrativo', description: 'Validar o calendário de exemplo das reuniões da equipe de Financeiro.', ownerId: 'marina', team: 'Financeiro', date: '2026-11-20', status: 'approved' },
   ],
   activity: [
     { id: 'event-1', title: 'Usuário cadastrado', detail: 'Marina Ribeiro · Financeiro', at: '2026-11-28T14:15:00Z', category: 'users' },

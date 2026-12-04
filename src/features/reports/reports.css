@@ -1,0 +1,59 @@
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.report-stat {
+  padding: 14px 16px;
+}
+
+.report-stat dt, .report-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.report-stat dd {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-panel-heading {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.report-tools {
+  justify-content: flex-start;
+  border-top: 1px solid var(--line);
+}
+
+.report-count {
+  margin-inline-start: auto;
+}
+
+.report-panel .table-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.report-panel td {
+  overflow-wrap: anywhere;
+}
+
+.report-panel td:first-child {
+  font-weight: 670;
+}
+
+@media (max-width: 640px) {
+  .report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-summary:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-stat { padding: 12px 10px; }
+  .report-tools .filter-search { flex: 1 1 100%; }
+  .report-panel table { min-width: 400px; }
+  .report-panel table:has(th:nth-child(3):last-child) { min-width: 0; }
+  .report-panel :is(th, td) { padding-inline: 10px; }
+}

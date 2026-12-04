@@ -17,14 +17,20 @@ Abra o endereço local informado pelo Vite. Selecione **Administrador demo** par
 
 | Área | Funcionalidades da V0.1 |
 | --- | --- |
-| Workspace | Menu recolhível, navegação móvel, busca por página ou módulo (Ctrl/Cmd + K), tema claro e escuro, notificações locais e catálogo de módulos |
+| Workspace | Menu recolhível, navegação móvel, busca por páginas e registros permitidos (Ctrl/Cmd + K), tema claro e escuro, notificações locais e catálogo de módulos |
 | Dashboard | Indicadores fictícios, gráfico interativo por período, acessos rápidos e atividade recente conforme o acesso da conta |
 | Usuários | Criar, editar, desativar e reativar, com múltiplos perfis, unidade vinculada, busca, filtro e paginação |
 | Perfis | Criar, editar, duplicar, desativar, reativar e simular acesso por recurso, ação, atributos e data |
 | Organização | Empresa, filial, departamento, centro de custo, cargo, equipe e projeto, com hierarquia, lista e edição |
 | Configurações | Nome do workspace, fuso horário e disponibilidade dos módulos |
-| Aprovações e auditoria | Exemplo local de aprovação ou devolução, bloqueio de autoaprovação e histórico das alterações demo |
-| Operação | Telas iniciais de planejamento para financeiro, RH e DP, CRM, licitações, contratos, projetos, compras e fornecedores, logística, patrimônio, estoque, TI, jurídico, compliance, fiscal e contábil, além das centrais corporativas e dos módulos evolutivos |
+| Solicitações e aprovações | Envio e acompanhamento das próprias solicitações, aprovação ou devolução por outra conta autorizada, notificação local da decisão e histórico de alterações na auditoria |
+| Importações e integrações | Simulação com exemplos CSV e JSON, mapeamento, prévia, validação, duplicidades e histórico local |
+| Relatórios e metas | Consulta e exportação do recorte filtrado de usuários, estrutura organizacional e aprovações. A definição das metas fica em planejamento |
+| Operação | Telas iniciais de planejamento para financeiro, RH e DP, CRM, licitações, contratos, projetos, compras e fornecedores, logística, patrimônio, estoque, TI, jurídico, compliance, fiscal e contábil, além dos demais módulos corporativos e evolutivos |
+
+Para experimentar uma solicitação de ponta a ponta, envie-a como **Consulta demo**, troque para **Administrador demo** no mesmo navegador e analise-a em **Aprovações**. Ao voltar à conta solicitante, o sino oferece um atalho para a decisão.
+
+Em **Importações e Integrações**, os exemplos acompanham o aplicativo. **Registrar simulação** salva o resumo da prévia no histórico. O destino é um cadastro fictício usado somente na simulação.
 
 ### Semântica do simulador de acesso
 
@@ -38,7 +44,7 @@ As rotas e os cadastros gerais da demonstração exigem a permissão global corr
 - `src/features` organiza as páginas por funcionalidade. A interface consulta e altera dados por TanStack Query.
 - `src/ui` e `src/styles.css` contêm os componentes, tokens e padrões de layout. Tailwind CSS, Lucide e componentes locais com Radix Dialog seguem a composição do shadcn/ui.
 - `src/domain` contém o catálogo de recursos e módulos, contratos Zod, hierarquia e avaliação RBAC/ABAC. Os formulários de cadastro usam React Hook Form e validação Zod. O editor de regras mantém o rascunho local até a validação completa.
-- `src/api/contract.ts` define a interface consumida pela aplicação. `src/api/mock.ts` implementa essa interface em memória com persistência em `localStorage`, sem tráfego de API. Uma implementação HTTP futura pode substituir o adaptador selecionado em `src/api/client.ts`. A V0.1 dispensa MSW e um gerenciador de estado global adicional.
+- `src/api/contract.ts` define a interface consumida pela aplicação. `src/api/mock.ts` implementa essa interface com persistência no navegador e migra os cadastros da versão anterior. A simulação de importação mantém histórico local próprio, apagado junto com o restante dos dados em **Restaurar dados demo**. Uma implementação HTTP futura pode substituir o adaptador selecionado em `src/api/client.ts`.
 - `public` guarda os PNGs oficiais fornecidos, preservados no formato original. A fonte também é servida localmente.
 
 ## Verificações
@@ -63,7 +69,8 @@ Para revisar o build localmente, execute `npm run preview` depois de `npm run bu
 ## Limites e backlog
 
 - A V0.1 roda no navegador com dados de exemplo e sessão local. Autenticação, autorização de produção, auditoria protegida, integrações e PostgreSQL serão implementados em etapas futuras.
-- O Hammer One foi planejado para coexistir com os sistemas atuais. Identificar fontes, formatos e proprietários dos dados antes de implementar importação com mapeamento, prévia, deduplicação, trilha de origem e reprocessamento.
+- O Hammer One foi planejado para coexistir com os sistemas atuais. Identificar fontes, formatos e proprietários dos dados antes de adaptar a prévia demonstrativa a uma importação real com trilha de origem e reprocessamento.
+- Definir tipos de solicitação, responsáveis e alçadas; escolher indicadores e metas corporativas; validar quais dados podem ser exportados.
 - Levantar a operação da Hammer e os processos de contabilidade e Departamento Pessoal. Validar alçadas, segregação de funções, escopos organizacionais, cadastros e fontes de indicadores antes da homologação.
 - Projetar a API modular futura com NestJS, PostgreSQL e Prisma, além de autenticação, políticas de acesso no servidor, contratos de dados e auditoria persistente.
 - Desenvolver RH e DP como um módulo integrado. O motor próprio de folha ficará para uma fase posterior, com rubricas, parâmetros versionados, vigência, simulação e homologação. A V0.1 contém a tela de planejamento e dados demonstrativos, sem cálculos legais ou transmissões oficiais.
