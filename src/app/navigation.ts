@@ -18,6 +18,12 @@ export const adminLinks: NavItem[] = [
 ]
 export const allLinks = [home, modules, approvals, ...adminLinks, ...moduleLinks]
 
+export const projectsPath = '/modulos/projetos'
+
+export function projectPath(id: string) {
+  return `${projectsPath}?${new URLSearchParams({ projeto: id })}`
+}
+
 export function visibleLinks(state: DemoState, user: User) {
   const operational = moduleLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id))
   return [home, modules, approvals, ...adminLinks, ...operational].filter(item =>

@@ -206,6 +206,16 @@ svg { flex-shrink: 0; }
 .activity-list li > span:nth-child(2) { display: grid; flex: 1; }
 .activity-list time { font-size: 11px; color: var(--muted); text-align: right; }
 .activity-list .tile-icon { width: 32px; height: 32px; }
+.project-dashboard-list { padding: 0 20px 10px; }
+.project-dashboard-list a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(70px, 28%) 38px 16px; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 11px 2px; font-size: 12px; }
+.project-dashboard-list a:hover { background: var(--soft); color: var(--primary); }
+.project-dashboard-list a > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.project-dashboard-list small, .project-dashboard-list a > svg { color: var(--muted); }
+.progress-track { display: block; width: 100%; height: 8px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--blue); }
+.progress-track::-webkit-progress-bar { background: var(--blue); }
+.progress-track::-webkit-progress-value { background: var(--brand-green); }
+.progress-track::-moz-progress-bar { background: var(--brand-green); }
+.project-dashboard-list a > strong { text-align: right; font-variant-numeric: tabular-nums; }
 
 .filter-line, .table-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -367,6 +377,8 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex: 0
   .bars { gap: 2px; }
   .month { font-size: 9px; }
   .activity-list { padding: 0 12px 8px; }
+  .project-dashboard-list { padding: 0 12px 8px; }
+  .project-dashboard-list a { grid-template-columns: minmax(0, 1fr) 48px 34px 14px; gap: 7px; }
   .table-tools { padding: 10px; }
   .tree ul ul { padding-left: 6px; margin-left: 6px; }
   .login { grid-template-columns: minmax(0, 1fr); }

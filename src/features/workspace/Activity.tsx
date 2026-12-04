@@ -7,7 +7,10 @@ import { Button, Empty, ErrorText, Modal, Notice, PageHeading } from '../../ui/c
 import { icons } from '../../ui/icons'
 import { RequestListTools, RequestStatusBadge, useRequestList } from './RequestList'
 
-const eventIcons = { users: icons.people, profiles: icons.shield, organization: icons.org, settings: icons.settings, approvals: icons.approvals, requests: icons.inbox }
+const eventIcons = {
+  users: icons.people, profiles: icons.shield, organization: icons.org, settings: icons.settings,
+  approvals: icons.approvals, requests: icons.inbox, projects: icons.briefcase, tasks: icons.approvals,
+}
 
 export function ActivityList({ events, timeZone }: { events: Activity[]; timeZone: string }) {
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone })
@@ -24,7 +27,10 @@ export function ActivityList({ events, timeZone }: { events: Activity[]; timeZon
 export function Audit() {
   const { state } = useApp()
   const [filter, setFilter] = useState('all')
-  const categories = { all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações', requests: 'Solicitações', approvals: 'Aprovações' }
+  const categories = {
+    all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações',
+    requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos',
+  }
   return <div className="page-stack">
     <PageHeading title="Auditoria local" description="Veja as últimas alterações da demonstração armazenadas neste navegador." />
     <div className="tabs" aria-label="Filtrar atividade">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>

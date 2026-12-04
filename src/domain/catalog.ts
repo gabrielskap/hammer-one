@@ -5,7 +5,7 @@ export const areas = [
   { id: 'comercial', name: 'Comercial e CRM', icon: 'handshake', group: 'Operação', description: 'Relacionamento com clientes, oportunidades e propostas.', next: ['Validar funis, etapas, precificação e comissões.'] },
   { id: 'licitacoes', name: 'Licitações', icon: 'gavel', group: 'Operação', description: 'Acompanhamento de editais, propostas, certidões e prazos.', next: ['Confirmar a aplicabilidade e os processos de participação.'] },
   { id: 'contratos', name: 'Contratos', icon: 'file', group: 'Operação', description: 'Vigências, aditivos, reajustes, renovações e medições.', next: ['Levantar tipos de contrato, responsáveis e regras de medição.'] },
-  { id: 'projetos', name: 'Projetos e Operações', icon: 'briefcase', group: 'Operação', description: 'Equipes, entregas, custos e acompanhamento de projetos.', next: ['Mapear a execução dos serviços, apontamentos e critérios de faturamento.'] },
+  { id: 'projetos', name: 'Projetos e Operações', icon: 'briefcase', group: 'Operação', description: 'Cadastre projetos, distribua tarefas e acompanhe as entregas do piloto.', next: ['Mapear a execução dos serviços, os custos, as medições e os critérios de faturamento.'] },
   { id: 'compras', name: 'Compras e Fornecedores', icon: 'cart', group: 'Operação', description: 'Solicitações, cotações, pedidos e recebimentos.', next: ['Validar homologação de fornecedores e alçadas de compra.'] },
   { id: 'logistica', name: 'Logística', icon: 'truck', group: 'Operação', description: 'Viagens, veículos, deslocamentos e prestação de contas.', next: ['Identificar quais operações logísticas fazem parte da rotina.'] },
   { id: 'patrimonio', name: 'Patrimônio', icon: 'box', group: 'Operação', description: 'Inventário, responsáveis, movimentações e manutenção.', next: ['Definir o inventário inicial e a origem dos dados de ativos.'] },
@@ -43,6 +43,7 @@ export type Action = keyof typeof actions
 export type Resource = { id: string; name: string; group: string; actions: readonly Action[] }
 const adminActions = ['read', 'create', 'update', 'deactivate'] as const
 const demoAreaActions = {
+  projetos: ['read', 'create', 'update'],
   importacoes: ['read', 'create'],
   solicitacoes: ['read', 'create'],
   relatorios: ['read', 'export'],
@@ -65,6 +66,7 @@ export const resources: readonly Resource[] = [
   ...areas.map(area => ({ ...area, actions: isDemoArea(area.id) ? demoAreaActions[area.id] : ['read'] as const })),
   { id: 'financeiro.lancamentos', name: 'Financeiro · Lançamentos (planejado)', group: 'Operação', actions: ['read', 'create', 'update', 'approve', 'execute', 'export'] },
   { id: 'rh-dp.folha', name: 'RH e DP · Folha (planejado)', group: 'Operação', actions: ['read', 'approve', 'export'] },
+  { id: 'projetos.tarefas', name: 'Projetos · Tarefas', group: 'Operação', actions: ['read', 'create', 'update'] },
   { id: 'projetos.medicoes', name: 'Projetos · Medições (planejado)', group: 'Operação', actions: ['read', 'create', 'update', 'approve'] },
 ]
 

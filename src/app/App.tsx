@@ -21,6 +21,7 @@ const Profiles = lazy(() => import('../features/admin/Profiles').then(module => 
 const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
 const demoPages = {
+  projetos: lazy(() => import('../features/projects/Projects').then(module => ({ default: module.Projects }))),
   importacoes: lazy(() => import('../features/imports/Imports').then(module => ({ default: module.Imports }))),
   solicitacoes: lazy(() => import('../features/workspace/Requests').then(module => ({ default: module.Requests }))),
   relatorios: lazy(() => import('../features/reports/Reports').then(module => ({ default: module.Reports }))),

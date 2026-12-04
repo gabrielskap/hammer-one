@@ -1,5 +1,6 @@
 import { areas, resources } from '../domain/catalog'
 import type { DemoState } from '../domain/model'
+import { projectTaskResource } from '../domain/projects'
 
 export const demoAccounts = [
   { id: 'lucas', name: 'Lucas Almeida', label: 'Administrador demo', initials: 'LA', detail: 'Explore cadastros, perfis e configurações.' },
@@ -7,7 +8,7 @@ export const demoAccounts = [
 ] as const
 
 export const seed: DemoState = {
-  version: 2,
+  version: 3,
   org: [
     { id: 'hammer', name: 'Hammer Consult · Demo', code: 'HAM', type: 'company', parentId: '', active: true },
     { id: 'sao-paulo', name: 'São Paulo', code: 'SP', type: 'branch', parentId: 'hammer', active: true },
@@ -34,7 +35,7 @@ export const seed: DemoState = {
     {
       id: 'viewer', name: 'Consulta operacional', description: 'Visão geral, projetos, consulta de aprovações e envio de solicitações próprias.', active: true,
       grants: [
-        ...['dashboard', 'projetos', 'approvals'].map(resource => ({ resource, actions: ['read' as const], scope: [], expiresOn: '' })),
+        ...['dashboard', 'projetos', projectTaskResource, 'approvals'].map(resource => ({ resource, actions: ['read' as const], scope: [], expiresOn: '' })),
         { resource: 'solicitacoes', actions: ['read', 'create'], scope: [], expiresOn: '' },
       ],
     },
@@ -46,6 +47,15 @@ export const seed: DemoState = {
         { resource: 'financeiro.lancamentos', actions: ['read'], scope: [{ dimension: 'department', mode: 'subject' }], expiresOn: '' },
       ],
     },
+  ],
+  projectPlans: [{
+    projectId: 'project-01', ownerId: 'andre', startsOn: '2026-11-30', dueOn: '2026-12-18',
+    description: 'Piloto fictício para organizar entregas e revisar a lista de materiais da Equipe Atlas.',
+  }],
+  projectTasks: [
+    { id: 'task-01', projectId: 'project-01', title: 'Preparar lista de entregas', description: 'Registrar as entregas de exemplo do piloto.', assigneeId: 'andre', dueOn: '2026-12-02', status: 'done' },
+    { id: 'task-02', projectId: 'project-01', title: 'Revisar materiais de referência', description: 'Conferir o material fictício com a equipe.', assigneeId: 'nina', dueOn: '2026-12-09', status: 'inProgress' },
+    { id: 'task-03', projectId: 'project-01', title: 'Consolidar as entregas', description: '', assigneeId: 'andre', dueOn: '2026-12-17', status: 'todo' },
   ],
   settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo', enabledAreas: areas.map(area => area.id) },
   approvals: [
@@ -76,5 +86,3 @@ export const financeSeries = [
   { month: 'Nov', income: 105, costs: 61 },
   { month: 'Dez', income: 122, costs: 69 },
 ]
-
-export const projectSample = { active: 8, focus: 'Projeto Horizonte' }

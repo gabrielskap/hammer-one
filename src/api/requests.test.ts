@@ -21,13 +21,14 @@ function workspace(initial?: unknown) {
 function legacyWorkspace() {
   const state = structuredClone(seed)
   const admin = state.profiles.find(profile => profile.id === 'administrator')!
+  admin.grants = admin.grants.filter(grant => grant.resource !== 'projetos.tarefas')
   for (const grant of admin.grants) {
-    if (['solicitacoes', 'importacoes', 'relatorios'].includes(grant.resource)) grant.actions = ['read']
+    if (['solicitacoes', 'importacoes', 'relatorios', 'projetos'].includes(grant.resource)) grant.actions = ['read']
   }
   const viewer = state.profiles.find(profile => profile.id === 'viewer')!
-  viewer.grants = viewer.grants.filter(grant => grant.resource !== 'solicitacoes')
+  viewer.grants = viewer.grants.filter(grant => !['solicitacoes', 'projetos.tarefas'].includes(grant.resource))
   viewer.description = 'Visão geral, projetos e central de aprovações em modo de consulta.'
-  return { ...state, version: 1 }
+  return { ...state, version: 1, projectPlans: undefined, projectTasks: undefined }
 }
 
 describe('Solicitações na API de demonstração', () => {
@@ -95,7 +96,7 @@ describe('Migração local do workspace', () => {
     expect(migrated.approvals[0].description).toBeUndefined()
 
     await api.createRequest('nina', requestInput)
-    expect(JSON.parse(values.get(storageKey)!)).toMatchObject({ version: 2 })
+    expect(JSON.parse(values.get(storageKey)!)).toMatchObject({ version: 3 })
   })
 
   it('mantém privilégios antigos quando os perfis de demonstração foram reconfigurados', async () => {

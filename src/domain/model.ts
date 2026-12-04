@@ -76,6 +76,34 @@ export const orgInputSchema = z.object({
   parentId: z.string(),
 })
 
+const projectPlanFields = z.object({
+  ownerId: z.string(),
+  startsOn: periodEnd,
+  dueOn: periodEnd,
+  description: z.string().trim().max(600, 'Use até 600 caracteres.'),
+})
+
+const projectPlanSchema = projectPlanFields.extend({ projectId: id })
+
+export const projectInputSchema = orgInputSchema.pick({ name: true, code: true }).extend({
+  ...projectPlanFields.shape,
+  parentId: z.string().min(1, 'Selecione a unidade superior.'),
+}).refine(
+  input => !input.startsOn || !input.dueOn || input.dueOn >= input.startsOn,
+  { path: ['dueOn'], error: 'O prazo deve ser igual ou posterior à data de início.' },
+)
+
+export const taskStatusSchema = z.enum(['todo', 'inProgress', 'done'])
+export const taskInputSchema = z.object({
+  title: z.string().trim().min(2, 'Informe ao menos 2 caracteres.').max(100, 'Use até 100 caracteres.'),
+  description: z.string().trim().max(600, 'Use até 600 caracteres.'),
+  assigneeId: z.string(),
+  dueOn: periodEnd,
+  status: taskStatusSchema,
+})
+
+const projectTaskSchema = taskInputSchema.extend({ id, projectId: id })
+
 export const settingsSchema = z.object({
   workspaceName: name,
   timeZone: z.enum(['America/Sao_Paulo', 'America/Manaus', 'UTC']),
@@ -107,26 +135,35 @@ const approvalSchema = z.object({
 
 export const eventSchema = z.object({
   id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
-  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests']),
+  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks']),
 })
 
 export const stateSchema = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   users: z.array(userSchema),
   profiles: z.array(profileSchema),
   org: z.array(orgSchema),
   settings: settingsSchema,
   approvals: z.array(approvalSchema),
   activity: z.array(eventSchema),
+  projectPlans: z.array(projectPlanSchema),
+  projectTasks: z.array(projectTaskSchema),
 })
 
-export const legacyStateSchema = stateSchema.extend({ version: z.literal(1) })
+export const legacyStateSchema = stateSchema.omit({ projectPlans: true, projectTasks: true }).extend({
+  version: z.union([z.literal(1), z.literal(2)]),
+})
 
 export type UserInput = z.infer<typeof userInputSchema>
 export type ProfileInput = z.infer<typeof profileInputSchema>
 export type OrgInput = z.infer<typeof orgInputSchema>
 export type Settings = z.infer<typeof settingsSchema>
 export type Grant = z.infer<typeof grantSchema>
+export type ProjectInput = z.infer<typeof projectInputSchema>
+export type ProjectPlan = z.infer<typeof projectPlanSchema>
+export type ProjectTask = z.infer<typeof projectTaskSchema>
+export type TaskInput = z.infer<typeof taskInputSchema>
+export type TaskStatus = z.infer<typeof taskStatusSchema>
 export type ScopeCondition = z.infer<typeof conditionSchema>
 export type User = z.infer<typeof userSchema>
 export type Profile = z.infer<typeof profileSchema>

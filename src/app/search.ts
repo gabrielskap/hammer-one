@@ -1,6 +1,7 @@
 import { orgTypes } from '../domain/model'
 import { normalize } from '../ui/components'
 import type { WorkspaceContext } from './context'
+import { projectPath } from './navigation'
 import type { NavItem } from './navigation'
 
 type SearchEntry = Pick<NavItem, 'path' | 'name' | 'icon'> & {
@@ -29,8 +30,13 @@ function availableRecords({ state, user, links }: WorkspaceContext): SearchEntry
     })))
   }
   if (visible.has('organization')) {
-    entries.push(...state.org.map(item => ({
+    entries.push(...state.org.filter(item => item.type !== 'project' || !visible.has('projetos')).map(item => ({
       path: recordPath('/organizacao', item.id), name: item.name, detail: `${orgTypes[item.type]} · ${item.code}`, icon: 'org' as const,
+    })))
+  }
+  if (visible.has('projetos')) {
+    entries.push(...state.org.filter(item => item.type === 'project').map(item => ({
+      path: projectPath(item.id), name: item.name, detail: `Projeto · ${item.code}`, icon: 'briefcase' as const,
     })))
   }
 

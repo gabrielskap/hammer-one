@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, Layers3, Plus, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, Layers3, ListChecks, Plus, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { HammerApi } from '../../api/contract'
 import { useApp } from '../../app/context'
+import { projectPath, projectsPath } from '../../app/navigation'
+import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { Badge, Button, ErrorText, LinkButton, Loading } from '../../ui/components'
 import { icons } from '../../ui/icons'
 import { ActivityList } from '../workspace/Activity'
@@ -47,9 +49,23 @@ export function Dashboard() {
   const { user, state, links, can } = useApp()
   const financeVisible = links.some(link => link.id === 'financeiro')
   const projectsVisible = links.some(link => link.id === 'projetos')
-  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard })
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: financeVisible })
   const approvalCount = state.approvals.filter(item => item.status === 'pending').length
   const activeUsers = state.users.filter(item => item.active).length
+  const activeProjects = projectsVisible ? state.org.filter(unit => unit.type === 'project' && unit.active) : []
+  const activeProjectIds = new Set(activeProjects.map(project => project.id))
+  const readableTasks = state.projectTasks.filter(task => activeProjectIds.has(task.projectId) &&
+    can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId)))
+  const canReadAllTasks = can(projectTaskResource, 'read')
+  const tasksVisible = projectsVisible && (canReadAllTasks || readableTasks.length > 0)
+  const progress = projectProgress(readableTasks)
+  const readableProjectIds = new Set(readableTasks.map(task => task.projectId))
+  const projectProgressRows = activeProjects
+    .filter(project => canReadAllTasks || readableProjectIds.has(project.id))
+    .slice(-4).reverse().map(project => ({
+      project,
+      progress: projectProgress(readableTasks.filter(task => task.projectId === project.id)),
+    }))
   const shortcuts = [
     { label: 'Gerenciar usuários', detail: 'Cadastros e acessos', path: '/usuarios', id: 'users', Icon: UsersRound, color: 'mint' },
     { label: 'Perfis e permissões', detail: 'Regras e escopos', path: '/perfis', id: 'profiles', Icon: ShieldCheck, color: 'blue' },
@@ -62,7 +78,8 @@ export function Dashboard() {
   const percent = trend === undefined ? '' : new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(trend)
   const cards = [
     { show: financeVisible && last, label: 'Receitas demo', value: last ? money.format(last.income * 1000) : '', note: 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: '/modulos/financeiro' },
-    { show: projectsVisible && data, label: 'Projetos em andamento', value: data?.projects.active, note: data?.projects.focus, icon: BriefcaseBusiness, color: 'blue', path: '/modulos/projetos' },
+    { show: projectsVisible, label: 'Projetos ativos', value: activeProjects.length, note: 'Da estrutura organizacional', icon: BriefcaseBusiness, color: 'blue', path: projectsPath },
+    { show: tasksVisible, label: 'Tarefas de projetos concluídas', value: `${progress.done} de ${progress.total}`, note: 'Nos projetos ativos', icon: ListChecks, color: 'mint', path: projectsPath },
     { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados na demo`, icon: UsersRound, color: 'mint', path: '/usuarios' },
     { show: can('approvals', 'read'), label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações da demonstração', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
   ].filter(item => item.show)
@@ -101,6 +118,20 @@ export function Dashboard() {
         </Link>)}</div>
       </section>}
     </div>}
+    {projectProgressRows.length > 0 && <section className="panel">
+      <div className="panel-heading">
+        <div><h2>Progresso dos projetos</h2><p>Com base nas tarefas disponíveis para sua conta</p></div>
+        <LinkButton to={projectsPath}>Ver projetos</LinkButton>
+      </div>
+      <ul className="project-dashboard-list">{projectProgressRows.map(({ project, progress: row }) => <li key={project.id}>
+        <Link to={projectPath(project.id)}>
+          <span><strong>{project.name}</strong><small>{row.total ? `${row.done} de ${row.total} tarefas concluídas` : 'Sem tarefas cadastradas'}</small></span>
+          <progress className="progress-track" value={row.done} max={row.total || 1} aria-label={`Progresso de ${project.name}`} />
+          <strong>{row.percent}%</strong>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </li>)}</ul>
+    </section>}
     {(can('audit', 'read') || highlights.length > 0) && <div className={`dashboard-grid ${!can('audit', 'read') || !highlights.length ? 'dashboard-grid-single' : ''}`}>
       {can('audit', 'read') && <section className="panel">
         <div className="panel-heading"><div><h2>Atividade recente</h2><p>Alterações registradas no ambiente demo</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>

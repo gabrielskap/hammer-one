@@ -1,10 +1,14 @@
 import { activeDate, orgAncestors, orgAttributes, userAccess } from '../domain/access'
 import type { AccessRequest, Attributes } from '../domain/access'
-import { legacyStateSchema, orgInputSchema, parentTypes, profileInputSchema, requestDecisionSchema, requestInputSchema, settingsSchema, stateSchema, userInputSchema } from '../domain/model'
+import {
+  legacyStateSchema, orgInputSchema, parentTypes, profileInputSchema, projectInputSchema,
+  requestDecisionSchema, requestInputSchema, settingsSchema, stateSchema, taskInputSchema, taskStatusSchema, userInputSchema,
+} from '../domain/model'
 import type { Activity, DemoState, Grant } from '../domain/model'
+import { projectTarget, projectTaskResource } from '../domain/projects'
 import { importHistoryStorageKey } from './import-history'
 import type { HammerApi } from './contract'
-import { financeSeries, projectSample, seed } from './fixtures'
+import { financeSeries, seed } from './fixtures'
 
 export const storageKey = 'hammer-one:workspace:v1'
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
@@ -18,37 +22,57 @@ function isGlobal(grant: Grant) {
   return !grant.scope.length && !grant.expiresOn
 }
 
-function upgradeLegacyDemo(state: Omit<DemoState, 'version'>): DemoState {
+function globalReadOnly(grants: Grant[], resource: string) {
+  const matches = grants.filter(grant => grant.resource === resource)
+  const grant = matches[0]
+  return matches.length === 1 && isGlobal(grant) && grant.actions.length === 1 && grant.actions[0] === 'read' ? grant : undefined
+}
+
+function upgradeLegacyDemo(state: ReturnType<typeof legacyStateSchema.parse>): DemoState {
   const admin = state.profiles.find(profile => profile.id === 'administrator')
   if (admin) {
     const hasAdminGrant = (resource: string, action: AccessRequest['action']) => admin.grants.some(grant =>
       grant.resource === resource && isGlobal(grant) && grant.actions.includes(action),
     )
     if (hasAdminGrant('settings', 'read') && hasAdminGrant('settings', 'update') && hasAdminGrant('users', 'create')) {
-      for (const [resource, action] of newDemoActions) {
-        const grants = admin.grants.filter(grant => grant.resource === resource)
-        const grant = grants[0]
-        if (grants.length === 1 && isGlobal(grant) && grant.actions.length === 1 && grant.actions[0] === 'read') {
-          grant.actions.push(action)
+      if (state.version === 1) {
+        for (const [resource, action] of newDemoActions) {
+          globalReadOnly(admin.grants, resource)?.actions.push(action)
         }
+      }
+      const projectGrant = globalReadOnly(admin.grants, 'projetos')
+      if (projectGrant && !admin.grants.some(grant => grant.resource === projectTaskResource)) {
+        projectGrant.actions.push('create', 'update')
+        admin.grants.push({ resource: projectTaskResource, actions: ['read', 'create', 'update'], scope: [], expiresOn: '' })
       }
     }
   }
 
   const viewer = state.profiles.find(profile => profile.id === 'viewer')
   const previousViewerResources = ['dashboard', 'projetos', 'approvals']
+  const oldViewerDescription = 'Visão geral, projetos e central de aprovações em modo de consulta.'
+  const viewerDescription = 'Visão geral, projetos, consulta de aprovações e envio de solicitações próprias.'
   const originalViewer = viewer && viewer.name === 'Consulta operacional' &&
-    viewer.description === 'Visão geral, projetos e central de aprovações em modo de consulta.' &&
-    viewer.grants.length === previousViewerResources.length &&
-    previousViewerResources.every(resource => viewer.grants.some(grant =>
-      grant.resource === resource && isGlobal(grant) && grant.actions.length === 1 && grant.actions[0] === 'read',
-    ))
+    previousViewerResources.every(resource => globalReadOnly(viewer.grants, resource)) &&
+    (state.version === 1
+      ? viewer.description === oldViewerDescription && viewer.grants.length === previousViewerResources.length
+      : viewer.description === viewerDescription && viewer.grants.length === previousViewerResources.length + 1 &&
+        viewer.grants.some(grant => grant.resource === 'solicitacoes' && isGlobal(grant) && grant.actions.length === 2 &&
+          grant.actions.includes('read') && grant.actions.includes('create')))
   if (originalViewer) {
-    viewer.grants.push({ resource: 'solicitacoes', actions: ['read', 'create'], scope: [], expiresOn: '' })
-    viewer.description = 'Visão geral, projetos, consulta de aprovações e envio de solicitações próprias.'
+    if (state.version === 1) viewer.grants.push({ resource: 'solicitacoes', actions: ['read', 'create'], scope: [], expiresOn: '' })
+    viewer.grants.push({ resource: projectTaskResource, actions: ['read'], scope: [], expiresOn: '' })
+    viewer.description = viewerDescription
   }
 
-  return { ...state, version: 2 }
+  const demoProject = state.org.find(unit => unit.id === 'project-01')
+  const usesExample = demoProject?.type === 'project' && demoProject.active && demoProject.name === 'Projeto Horizonte' &&
+    demoProject.code === 'HZT' && demoProject.parentId === 'team-01' && ['nina', 'andre'].every(id => state.users.some(user => user.id === id))
+  return {
+    ...state, version: 3,
+    projectPlans: usesExample ? structuredClone(seed.projectPlans) : [],
+    projectTasks: usesExample ? structuredClone(seed.projectTasks) : [],
+  }
 }
 
 export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, latency = 140): HammerApi {
@@ -101,9 +125,27 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
     }
   }
 
+  function requireProjectAccess(state: DemoState, actor: string) {
+    if (!state.settings.enabledAreas.includes('projetos')) throw new Error('O módulo de projetos está desativado.')
+    requireAccess(state, actor, 'projetos', 'read')
+  }
+
+  function editableProject(state: DemoState, id: string) {
+    const project = state.org.find(item => item.id === id && item.type === 'project')
+    if (!project) throw new Error('Projeto não encontrado.')
+    if (!project.active) throw new Error('Projetos arquivados ficam disponíveis para consulta.')
+    return project
+  }
+
+  function requireActiveAssignee(state: DemoState, userId: string, previousId?: string) {
+    if (userId && userId !== previousId && !state.users.some(user => user.id === userId && user.active)) {
+      throw new Error('Selecione um responsável ativo.')
+    }
+  }
+
   return {
     async getState() { await delay(latency); return load() },
-    async getDashboard() { await delay(latency); return structuredClone({ finance: financeSeries, projects: projectSample }) },
+    async getDashboard() { await delay(latency); return structuredClone({ finance: financeSeries }) },
     async saveUser(actor, input, id) {
       const values = userInputSchema.parse(input)
       await write(state => {
@@ -231,6 +273,65 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         request.status = decision
         request.reviewedAt = new Date().toISOString()
         record(state, 'approvals', decision === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title)
+      })
+    },
+    async saveProject(actor, input, id) {
+      const { name, code, parentId, ownerId, startsOn, dueOn, description } = projectInputSchema.parse(input)
+      await write(state => {
+        requireProjectAccess(state, actor)
+        const current = id ? editableProject(state, id) : undefined
+        const projectId = current?.id ?? crypto.randomUUID()
+        const plan = state.projectPlans.find(item => item.projectId === projectId)
+        if (current) requireAccess(state, actor, 'projetos', 'update', projectTarget(state, projectId))
+        const parent = state.org.find(unit => unit.id === parentId)
+        if (!parent?.active || !parentTypes.project.includes(parent.type)) {
+          throw new Error('Selecione uma unidade superior ativa e compatível.')
+        }
+        const target = { ...orgAttributes(parentId, state.org), project: projectId, owner: ownerId || undefined }
+        requireAccess(state, actor, 'projetos', current ? 'update' : 'create', target)
+        requireActiveAssignee(state, ownerId, plan?.ownerId)
+        ensureUnique(state.org, code, unit => unit.code, projectId)
+        if (current) Object.assign(current, { name, code, parentId })
+        else state.org.push({ id: projectId, name, code, parentId, type: 'project', active: true })
+        const values = { projectId, ownerId, startsOn, dueOn, description }
+        if (plan) Object.assign(plan, values)
+        else state.projectPlans.push(values)
+        record(state, 'projects', current ? 'Projeto atualizado' : 'Projeto cadastrado', name)
+      })
+    },
+    async saveProjectTask(actor, projectId, input, taskId) {
+      const values = taskInputSchema.parse(input)
+      await write(state => {
+        requireProjectAccess(state, actor)
+        const project = editableProject(state, projectId)
+        const tasks = state.projectTasks.filter(task => task.projectId === projectId)
+        const task = taskId ? find(tasks, taskId) : undefined
+        if (task) {
+          const currentTarget = projectTarget(state, projectId, task.assigneeId)
+          requireAccess(state, actor, projectTaskResource, 'read', currentTarget)
+          requireAccess(state, actor, projectTaskResource, 'update', currentTarget)
+        }
+        const target = projectTarget(state, projectId, values.assigneeId)
+        requireAccess(state, actor, projectTaskResource, 'read', target)
+        requireAccess(state, actor, projectTaskResource, task ? 'update' : 'create', target)
+        requireActiveAssignee(state, values.assigneeId, task?.assigneeId)
+        if (task) Object.assign(task, values)
+        else state.projectTasks.push({ ...values, id: crypto.randomUUID(), projectId })
+        record(state, 'tasks', task ? 'Tarefa atualizada' : 'Tarefa cadastrada', `${values.title} · ${project.name}`)
+      })
+    },
+    async moveProjectTask(actor, projectId, taskId, status) {
+      const nextStatus = taskStatusSchema.parse(status)
+      await write(state => {
+        requireProjectAccess(state, actor)
+        const project = editableProject(state, projectId)
+        const task = find(state.projectTasks.filter(item => item.projectId === projectId), taskId)
+        const target = projectTarget(state, projectId, task.assigneeId)
+        requireAccess(state, actor, projectTaskResource, 'read', target)
+        requireAccess(state, actor, projectTaskResource, 'update', target)
+        if (task.status === nextStatus) return
+        task.status = nextStatus
+        record(state, 'tasks', nextStatus === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada', `${task.title} · ${project.name}`)
       })
     },
     async resetDemo() {

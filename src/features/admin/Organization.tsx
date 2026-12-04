@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Check, Network, Pencil, Plus, Power } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
+import { projectPath } from '../../app/navigation'
 import { orgAncestors } from '../../domain/access'
 import { orgInputSchema, orgTypes, orgTypeList, parentTypes } from '../../domain/model'
 import type { OrgInput, OrgUnit, OrgType } from '../../domain/model'
@@ -47,7 +48,7 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
 }
 
 export function Organization() {
-  const { state, user, can } = useApp()
+  const { state, user, can, links } = useApp()
   const [unit, setUnit] = useState<OrgUnit | 'new'>()
   const [change, setChange] = useState<OrgUnit>()
   const [notice, setNotice] = useState('')
@@ -55,6 +56,12 @@ export function Organization() {
   const listView = params.has('registro') || params.get('exibicao') === 'lista'
   const mutation = useDemoMutation((target: OrgUnit) => api.setUnitActive(user.id, target.id, !target.active))
   const parentName = (item: OrgUnit) => state.org.find(parent => parent.id === item.parentId)?.name ?? '—'
+  const projectLinks = links.some(link => link.id === 'projetos')
+
+  function unitName(item: OrgUnit) {
+    return <strong>{projectLinks && item.type === 'project'
+      ? <Link className="text-link" to={projectPath(item.id)}>{item.name}</Link> : item.name}</strong>
+  }
 
   async function toggle(target: OrgUnit) {
     try {
@@ -75,7 +82,7 @@ export function Organization() {
     const children = state.org.filter(item => item.parentId === parentId)
     if (!children.length) return null
     return <ul>{children.map(item => <li key={item.id}>
-      <div className="tree-row"><span className="tile-icon tile-mint"><Network size={16} /></span><span><strong>{item.name}</strong><small>{orgTypes[item.type]} · {item.code}</small></span>
+      <div className="tree-row"><span className="tile-icon tile-mint"><Network size={16} /></span><span>{unitName(item)}<small>{orgTypes[item.type]} · {item.code}</small></span>
         {!item.active && <Badge>Inativa</Badge>}{actions(item)}</div>
       {tree(item.id)}
     </li>)}</ul>
@@ -89,7 +96,7 @@ export function Organization() {
     {!listView ? <section className="panel tree" aria-label="Hierarquia organizacional">{tree('')}</section> : <DirectoryTable
       items={state.org} label="unidades" searchable={item => `${item.name} ${item.code} ${orgTypes[item.type]} ${parentName(item)}`}
       columns={['Unidade', 'Tipo', 'Unidade superior', 'Status', 'Ações']} row={item => <>
-        <td><strong>{item.name}</strong><small>{item.code}</small></td><td>{orgTypes[item.type]}</td><td>{parentName(item)}</td>
+        <td>{unitName(item)}<small>{item.code}</small></td><td>{orgTypes[item.type]}</td><td>{parentName(item)}</td>
         <td><Badge tone={item.active ? 'green' : 'neutral'}>{item.active ? 'Ativa' : 'Inativa'}</Badge></td><td>{actions(item)}</td>
       </>} />}
     {unit && <Editor unit={unit === 'new' ? undefined : unit} onClose={() => setUnit(undefined)} onSaved={message => { setUnit(undefined); setNotice(message) }} />}
