@@ -8,7 +8,7 @@ import { Badge, Empty, LinkButton, normalize, PageHeading } from '../../ui/compo
 import { icons } from '../../ui/icons'
 
 export function ModuleCatalog() {
-  const { links } = useApp()
+  const { links, mode } = useApp()
   const [group, setGroup] = useState('Todos')
   const [search, setSearch] = useState('')
   const available = areas.filter(area => links.some(item => item.id === area.id))
@@ -26,7 +26,7 @@ export function ModuleCatalog() {
       return <Link className="panel module-card" key={area.id} to={`/modulos/${area.id}`}>
         <div><span className="tile-icon tile-mint"><Icon size={21} /></span><ArrowUpRight size={18} /></div>
         <h2>{area.name}</h2><p>{area.description}</p>
-        {isDemoArea(area.id) ? <Badge tone="green">Em demonstração</Badge> : <Badge>Planejado</Badge>}
+        {isDemoArea(area.id) ? <Badge tone="green">{mode === 'pilot' ? 'Disponível' : 'Em demonstração'}</Badge> : <Badge>Planejado</Badge>}
       </Link>
     })}</div> : <div className="panel"><Empty title="Nenhum módulo encontrado" description="Revise o filtro ou confira os acessos disponíveis para sua conta." /></div>}
   </div>

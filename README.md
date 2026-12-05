@@ -1,6 +1,6 @@
 # Hammer One · V0.1
 
-Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O piloto roda com API NestJS e PostgreSQL para homologar projetos, tarefas, apontamentos de horas, usuários, perfis, estrutura organizacional e login corporativo configurável. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
+Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O ambiente conectado usa API NestJS e PostgreSQL para operar projetos, registros de trabalho, solicitações, importações e administração do workspace. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
 ## Executar localmente
 
@@ -59,6 +59,32 @@ Para inicializar a homologação com apenas o administrador, configure `HAMMER_P
 
 A API vincula o lançamento à conta autenticada e mantém o responsável original nas correções. Cada lançamento aceita uma duração decimal de 0,01 a 24 horas. O total soma os apontamentos visíveis no recorte escolhido. A Hammer ainda precisa validar as regras de aprovação, o limite diário acumulado e as integrações com folha e faturamento.
 
+### Operações conectadas
+
+Após aplicar `005-operations.sql`, o ambiente conectado grava os registros operacionais, as solicitações e decisões, as leituras de notificações, as configurações e os lotes de importação. Se a API usa uma conta técnica dedicada, atualize as permissões sobre as tabelas novas antes de reiniciá-la.
+
+- As telas de Financeiro, Comercial, Contratos, Compras e RH/DP cadastram e acompanham registros conforme as permissões do perfil. Projetos têm horas, medições, custos e previsões de faturamento. Documentos de texto, comunicados e metas também são gravados. A API aplica o escopo e registra alterações na auditoria.
+- Uma solicitação do portal pode ser aprovada ou devolvida por outra conta autorizada. A decisão aparece no histórico e no sino do solicitante. Uma conta só vê os registros permitidos pelo seu perfil.
+- Importações aceitam CSV ou JSON. Selecione o destino, mapeie as colunas e gere a prévia antes de confirmar. A API verifica linhas válidas, códigos duplicados e permissões. O lote confirmado aparece no histórico e os registros entram no catálogo de serviços ou na estrutura organizacional.
+- O painel financeiro apresenta contas a receber e a pagar em aberto por mês de vencimento. Relatórios e exportações usam o recorte de dados acessível à conta. Folha de pagamento, emissão fiscal e integrações com bancos ou outros sistemas dependem da definição dos respectivos processos.
+
+### Configurar a API de produção
+
+Use `hammer_one_producao` e uma conta técnica com acesso restrito a esse banco. Aplique as migrações com a conta de manutenção. Configure `.env.production-server` no servidor de produção e mantenha o arquivo e a senha fora do repositório.
+
+| Variável no servidor | Valor |
+| --- | --- |
+| `HAMMER_DATABASE_URL` | URL de `hammer_one_producao` com `sslmode=verify-full` e certificado confiável, ou o endereço de uma rota privada configurada abaixo |
+| `HAMMER_DATABASE_PASSWORD_FILE` | Opcional. Caminho de um arquivo privado com a senha da conta técnica quando a URL não inclui senha |
+| `HAMMER_PRODUCTION_TUNNEL` | Use `1` quando a URL aponta para o loopback de um túnel confiável até o banco |
+| `HAMMER_PRODUCTION_VPN` | Use `1` quando a URL usa o IPv4 privado do PostgreSQL pela VPN |
+| `HAMMER_PILOT_COOKIE_SECURE` | `1` para acesso HTTPS |
+| `HAMMER_PILOT_PORT` | Porta local da API, como `4301` |
+
+Em um banco recém-migrado e sem usuários ou unidades, compile a API com `npm run api:build` e execute `npm run api:seed:production-admin` uma vez. Forneça `HAMMER_PRODUCTION_ADMIN_NAME`, `HAMMER_PRODUCTION_ADMIN_EMAIL` e `HAMMER_PRODUCTION_ADMIN_PASSWORD` por variáveis privadas do processo e descarte a variável da senha ao concluir. O comando cria a empresa, a unidade administrativa e a conta autorizada. Para login corporativo, siga a configuração da próxima seção.
+
+Inicie com `npm run api:start:production`. Compile o frontend com `VITE_HAMMER_PILOT=1` e encaminhe `/api/pilot` pela mesma origem HTTPS da interface. Preserve arquivos de configuração diferentes para homologação e produção.
+
 ### Configurar o login corporativo
 
 Registre um cliente web confidencial no provedor OpenID Connect da Hammer. Cadastre a URL de retorno exata `<origem-do-app>/api/pilot/auth/corporate/callback`. O cliente usa o fluxo de código com PKCE S256, resposta por query e token de identidade assinado. Sirva o frontend e a API no mesmo domínio.
@@ -83,11 +109,13 @@ A administração concede os perfis e escopos da Hammer One. A troca do vínculo
 
 - `POST /api/pilot/auth/login` recebe `{ email, password }` e abre uma sessão por cookie. `POST /api/pilot/auth/logout` revoga a sessão.
 - `GET /api/pilot/auth/options` informa as opções de entrada. `GET /api/pilot/auth/corporate/start` encaminha ao provedor e `GET /api/pilot/auth/corporate/callback` conclui o fluxo. O servidor usa uma tentativa de cinco minutos, vinculada ao navegador e de uso único, para validar o retorno.
-- `GET /api/pilot/workspace` devolve o identificador da conta autenticada, as opções de entrada e o recorte permitido de organização, projetos, tarefas e auditoria.
+- `GET /api/pilot/workspace` devolve a conta autenticada, as opções de entrada e o recorte permitido do workspace, incluindo operações, solicitações, projetos, organização e auditoria.
 - `POST /api/pilot/directory/:collection` cadastra usuários, perfis ou unidades (`users`, `profiles`, `units`). `PUT /api/pilot/directory/:collection/:id` edita o registro e `PATCH /api/pilot/directory/:collection/:id/active` recebe `{ active }`.
 - `POST /api/pilot/projects` e `PUT /api/pilot/projects/:projectId` criam e editam projetos.
 - `POST /api/pilot/projects/:projectId/tasks`, `PUT /api/pilot/projects/:projectId/tasks/:taskId` e `PATCH /api/pilot/projects/:projectId/tasks/:taskId/status` operam as tarefas. Os formulários e a API compartilham as validações de entrada.
 - `POST /api/pilot/projects/:projectId/hours` e `PUT /api/pilot/projects/:projectId/hours/:hoursId` registram e corrigem horas. O formulário envia título, tipo, data, duração e observações. A API verifica as permissões do projeto e do apontamento.
+- `POST /api/pilot/records` e `PUT /api/pilot/records/:id` cadastram e editam registros operacionais. `POST /api/pilot/requests` abre uma solicitação e `PATCH /api/pilot/requests/:id/decision` registra a decisão de outra conta autorizada.
+- `POST /api/pilot/imports` valida e confirma um lote. `PUT /api/pilot/settings` atualiza as configurações e `PUT /api/pilot/notifications/read` registra leituras da conta autenticada.
 
 O servidor identifica o autor pelo cookie e grava mudanças em transações no PostgreSQL. O piloto usa senhas protegidas com Argon2id e sessões revogáveis de oito horas. Alterações de conta, perfil, estrutura, projeto e tarefa entram na auditoria. Alterar a senha, o e-mail, a unidade ou os perfis atribuídos encerra as sessões da conta. Reativar uma conta exige um novo login.
 
@@ -95,7 +123,7 @@ O perfil **Administração do piloto** é protegido e precisa permanecer atribu�
 
 O backend está em `server/`, com NestJS, o driver `pg` e migração SQL versionada. Consulte os guias oficiais para preparar o ambiente. [NestJS](https://docs.nestjs.com/first-steps) · [PostgreSQL](https://www.postgresql.org/download/)
 
-## O que está disponível
+## O que está disponível na demonstração local
 
 | Área | Funcionalidades da V0.1 |
 | --- | --- |

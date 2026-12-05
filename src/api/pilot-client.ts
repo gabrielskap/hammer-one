@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { projectHoursBook } from '../domain/books'
+import { financeSeries } from '../domain/finance'
+import { importSummarySchema, type ImportBatchInput } from '../domain/imports'
 import { pilotStateSchema } from '../domain/model'
 import { pilotAuthenticationSchema } from '../domain/pilot'
 import { projectHoursData } from '../domain/project-hours'
@@ -48,6 +50,13 @@ async function write(path: string, method: string, values: unknown) {
   await request(path, method, values)
 }
 
+async function executeImport(input: ImportBatchInput) {
+  const response = await request('imports', 'POST', input)
+  const result = importSummarySchema.safeParse(await response.json().catch(() => undefined))
+  if (!result.success) throw new ApiIssue('response', 'A API retornou um resumo de importação inválido.')
+  return result.data
+}
+
 async function outsidePilot(): Promise<never> {
   throw new ApiIssue('forbidden', 'Este cadastro fica no ambiente de demonstração.')
 }
@@ -65,13 +74,15 @@ export const pilotClient = {
   workspace,
   authentication,
   corporateStart: '/api/pilot/auth/corporate/start',
+  executeImport,
+  markNotifications: (seenThrough: string) => write('notifications/read', 'PUT', { seenThrough }),
   login: (email: string, password: string) => write('auth/login', 'POST', { email, password }),
   logout: () => write('auth/logout', 'POST', {}),
 }
 
 export const pilotWorkspaceApi: HammerApi = {
   getState: async () => (await workspace()).state,
-  getDashboard: async () => ({ finance: [] }),
+  getDashboard: async () => ({ finance: financeSeries((await workspace()).state) }),
   saveProject: (_actor, input, id) => write(id ? project(id) : 'projects', id ? 'PUT' : 'POST', input),
   saveProjectTask: (_actor, projectId, input, taskId) => write(
     taskId ? task(projectId, taskId) : `${project(projectId)}/tasks`, taskId ? 'PUT' : 'POST', input,
@@ -83,11 +94,12 @@ export const pilotWorkspaceApi: HammerApi = {
   setProfileActive: (_actor, id, active) => setDirectoryActive('profiles', id, active),
   saveUnit: (_actor, input, id) => saveDirectory('units', input, id),
   setUnitActive: (_actor, id, active) => setDirectoryActive('units', id, active),
-  saveSettings: outsidePilot,
-  createRequest: outsidePilot,
-  reviewApproval: outsidePilot,
+  saveSettings: (_actor, input) => write('settings', 'PUT', input),
+  createRequest: (_actor, input) => write('requests', 'POST', input),
+  reviewApproval: (_actor, id, status) => write(`requests/${encodeURIComponent(id)}/decision`, 'PATCH', { status }),
   saveWorkRecord: (_actor, input, id) => {
-    if (input.book !== projectHoursBook || !input.projectId) return outsidePilot()
+    if (input.book !== projectHoursBook) return write(id ? `records/${encodeURIComponent(id)}` : 'records', id ? 'PUT' : 'POST', input)
+    if (!input.projectId) return outsidePilot()
     const path = `${project(input.projectId)}/hours`
     return write(id ? `${path}/${encodeURIComponent(id)}` : path, id ? 'PUT' : 'POST', projectHoursData(input))
   },

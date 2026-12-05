@@ -6,51 +6,62 @@ import { api } from '../../api/client'
 import type { HammerApi } from '../../api/contract'
 import { useApp } from '../../app/context'
 import { projectPath, projectsPath } from '../../app/navigation'
+import { financeSeries } from '../../domain/finance'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
+import { requestTarget } from '../../domain/requests'
 import { Badge, Button, ErrorText, LinkButton, Loading } from '../../ui/components'
 import { icons } from '../../ui/icons'
 import { ActivityList } from '../workspace/Activity'
 
 type DashboardData = Awaited<ReturnType<HammerApi['getDashboard']>>
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+const exactMoney = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-function FinanceChart({ series }: { series: DashboardData['finance'] }) {
+function FinanceChart({ series, pilot }: { series: DashboardData['finance']; pilot: boolean }) {
   const [period, setPeriod] = useState(6)
   const [selected, setSelected] = useState<string>()
   const rows = series.slice(-period)
   const detail = rows.find(row => row.month === selected) ?? rows.at(-1)
-  const axis = [150, 100, 50, 0]
+  const peak = pilot ? Math.ceil(Math.max(0.3, ...rows.flatMap(row => [row.income, row.costs])) * 10 / 3) * 3 / 10 : 150
+  const axis = [peak, peak * 2 / 3, peak / 3, 0]
+  const income = pilot ? 'A receber' : 'Receitas'
+  const costs = pilot ? 'A pagar' : 'Despesas'
+  const currency = pilot ? exactMoney : money
 
   return <section className="panel chart-panel">
     <div className="panel-heading">
-      <div><h2>Panorama financeiro</h2><p>Receitas e despesas fictícias · 2026</p></div>
+      <div><h2>Panorama financeiro</h2><p>{pilot ? 'Contas em aberto por mês de vencimento' : 'Receitas e despesas fictícias · 2026'}</p></div>
       <select className="compact-select" aria-label="Período do gráfico" value={period} onChange={event => { setPeriod(Number(event.target.value)); setSelected(undefined) }}>
         <option value={6}>6 meses</option><option value={12}>12 meses</option>
       </select>
     </div>
-    <div className="chart-legend"><span><i />Receitas</span><span><i />Despesas</span></div>
-    <div className="plot" aria-label="Receitas e despesas por mês">
-      <div className="axis" aria-hidden="true">{axis.map(value => <span key={value}>{value === 0 ? '0' : `${value} mil`}</span>)}</div>
+    <div className="chart-legend"><span><i />{income}</span><span><i />{costs}</span></div>
+    <div className="plot" aria-label={pilot ? 'Contas abertas por vencimento' : 'Receitas e despesas por mês'}>
+      <div className="axis" aria-hidden="true">{axis.map(value => <span key={value}>{value === 0 ? '0' :
+        pilot ? money.format(value * 1000) : `${value} mil`}</span>)}</div>
       <div className="chart-body">
         <div className="gridlines" aria-hidden="true">{axis.map(value => <i key={value} />)}</div>
         {rows.map(row => <button className="bar-group" type="button" key={row.month} aria-pressed={row.month === detail?.month}
-          aria-label={`${row.month}: receitas ${money.format(row.income * 1000)}, despesas ${money.format(row.costs * 1000)}`}
+          aria-label={`${row.month}: ${income.toLowerCase()} ${currency.format(row.income * 1000)}, ${costs.toLowerCase()} ${currency.format(row.costs * 1000)}`}
           onClick={() => setSelected(row.month)}>
-          <span className="bars" aria-hidden="true"><i style={{ height: `${row.income / 1.5}%` }} /><i style={{ height: `${row.costs / 1.5}%` }} /></span>
+          <span className="bars" aria-hidden="true"><i style={{ height: `${row.income / peak * 100}%` }} /><i style={{ height: `${row.costs / peak * 100}%` }} /></span>
           <span className="month">{row.month}</span>
         </button>)}
       </div>
     </div>
-    {detail && <div className="chart-detail" aria-live="polite"><strong>{detail.month}</strong><span>Receitas {money.format(detail.income * 1000)}</span><span>Despesas {money.format(detail.costs * 1000)}</span></div>}
+    {detail && <div className="chart-detail" aria-live="polite"><strong>{detail.month}</strong><span>{income} {currency.format(detail.income * 1000)}</span><span>{costs} {currency.format(detail.costs * 1000)}</span></div>}
   </section>
 }
 
 export function Dashboard() {
   const { user, state, links, can, mode } = useApp()
+  const pilot = mode === 'pilot'
   const financeVisible = links.some(link => link.id === 'financeiro')
+  const approvalsVisible = links.some(link => link.id === 'approvals')
   const projectsVisible = links.some(link => link.id === 'projetos')
-  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: financeVisible, networkMode: 'always' })
-  const approvalCount = state.approvals.filter(item => item.status === 'pending').length
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: !pilot && financeVisible, networkMode: 'always' })
+  const finance = pilot && financeVisible ? financeSeries(state) : data?.finance
+  const approvalCount = state.approvals.filter(item => item.status === 'pending' && (!pilot || can('approvals', 'read', requestTarget(state, item)))).length
   const activeUsers = state.users.filter(item => item.active).length
   const activeProjects = projectsVisible ? state.org.filter(unit => unit.type === 'project' && unit.active) : []
   const activeProjectIds = new Set(activeProjects.map(project => project.id))
@@ -70,18 +81,19 @@ export function Dashboard() {
     { label: 'Gerenciar usuários', detail: 'Cadastros e acessos', path: '/usuarios', id: 'users', Icon: UsersRound, color: 'mint' },
     { label: 'Perfis e permissões', detail: 'Regras e escopos', path: '/perfis', id: 'profiles', Icon: ShieldCheck, color: 'blue' },
     { label: 'Estrutura organizacional', detail: 'Unidades, equipes e cargos', path: '/organizacao', id: 'organization', Icon: Building2, color: 'mint' },
-    { label: 'Central de aprovações', detail: 'Análise de solicitações demo', path: '/aprovacoes', id: 'approvals', Icon: ClipboardCheck, color: 'blue' },
-  ].filter(item => can(item.id, 'read'))
-  const last = data?.finance.at(-1)
-  const prior = data?.finance.at(-2)
-  const trend = last && prior ? (last.income / prior.income - 1) : undefined
+    { label: 'Central de aprovações', detail: 'Análise de solicitações', path: '/aprovacoes', id: 'approvals', Icon: ClipboardCheck, color: 'blue' },
+  ].filter(item => links.some(link => link.id === item.id))
+  const last = finance?.at(-1)
+  const prior = finance?.at(-2)
+  const trend = last && prior?.income ? (last.income / prior.income - 1) : undefined
   const percent = trend === undefined ? '' : new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(trend)
   const cards = [
-    { show: financeVisible && last, label: 'Receitas demo', value: last ? money.format(last.income * 1000) : '', note: 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: '/modulos/financeiro' },
+    { show: financeVisible && last, label: pilot ? 'Contas a receber' : 'Receitas demo', value: last ? (pilot ? exactMoney : money).format(last.income * 1000) : '',
+      note: pilot ? `Em aberto · ${last?.month ?? ''}` : 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: '/modulos/financeiro' },
     { show: projectsVisible, label: 'Projetos ativos', value: activeProjects.length, note: 'Da estrutura organizacional', icon: BriefcaseBusiness, color: 'blue', path: projectsPath },
     { show: tasksVisible, label: 'Tarefas de projetos concluídas', value: `${progress.done} de ${progress.total}`, note: 'Nos projetos ativos', icon: ListChecks, color: 'mint', path: projectsPath },
-    { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados na demo`, icon: UsersRound, color: 'mint', path: '/usuarios' },
-    { show: can('approvals', 'read'), label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações da demonstração', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
+    { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados`, icon: UsersRound, color: 'mint', path: '/usuarios' },
+    { show: approvalsVisible, label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações para análise', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
   ].filter(item => item.show)
   const operational = links.filter(link => link.path.startsWith('/modulos/'))
   const highlights = ['solicitacoes', 'importacoes', 'relatorios', 'projetos'].map(id => operational.find(item => item.id === id)).filter(item => item !== undefined)
@@ -109,8 +121,8 @@ export function Dashboard() {
       </Link>)}
     </section>}
     {(financeVisible || shortcuts.length > 0) && <div className={`dashboard-grid ${!financeVisible || !shortcuts.length ? 'dashboard-grid-single' : ''}`}>
-      {financeVisible && data && <FinanceChart series={data.finance} />}
-      {financeVisible && isPending && <section className="panel"><Loading /></section>}
+      {financeVisible && finance && <FinanceChart series={finance} pilot={pilot} />}
+      {financeVisible && !pilot && isPending && <section className="panel"><Loading /></section>}
       {shortcuts.length > 0 && <section className="panel shortcuts-panel">
         <div className="panel-heading"><div><h2>Acessos rápidos</h2><p>Páginas disponíveis para sua conta</p></div></div>
         <div className="shortcut-list">{shortcuts.map(({ label, detail, path, Icon, color }) => <Link to={path} key={path}>

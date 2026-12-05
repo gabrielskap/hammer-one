@@ -1,4 +1,5 @@
 import { orgTypes } from '../domain/model'
+import { requestTarget } from '../domain/requests'
 import { normalize } from '../ui/components'
 import type { WorkspaceContext } from './context'
 import { projectPath } from './navigation'
@@ -15,7 +16,7 @@ export function recordPath(path: string, id: string) {
   return `${path}?${params}`
 }
 
-function availableRecords({ state, user, links }: WorkspaceContext): SearchEntry[] {
+function availableRecords({ state, user, links, can, mode }: WorkspaceContext): SearchEntry[] {
   const visible = new Set(links.map(link => link.id))
   const entries: SearchEntry[] = []
 
@@ -43,7 +44,7 @@ function availableRecords({ state, user, links }: WorkspaceContext): SearchEntry
   for (const item of state.approvals) {
     if (visible.has('solicitacoes') && item.ownerId === user.id) {
       entries.push({ path: recordPath('/modulos/solicitacoes', item.id), name: item.title, detail: 'Minha solicitação', terms: item.team, icon: 'inbox' })
-    } else if (visible.has('approvals')) {
+    } else if (visible.has('approvals') && (mode === 'demo' || can('approvals', 'read', requestTarget(state, item)))) {
       entries.push({ path: recordPath('/aprovacoes', item.id), name: item.title, detail: 'Solicitação para análise', terms: item.team, icon: 'approvals' })
     }
   }

@@ -143,7 +143,7 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pil
         <Route path="perfis" element={context.can('profiles', 'read') ? <Profiles /> : <AccessDenied />} />
         <Route path="organizacao" element={context.can('organization', 'read') ? <Organization /> : <AccessDenied />} />
         <Route path="configuracoes" element={context.can('settings', 'read') ? <Settings /> : <AccessDenied />} />
-        <Route path="aprovacoes" element={context.can('approvals', 'read') ? <Approvals /> : <AccessDenied />} />
+        <Route path="aprovacoes" element={links.some(link => link.id === 'approvals') ? <Approvals /> : <AccessDenied />} />
         <Route path="auditoria" element={context.can('audit', 'read') ? <Audit /> : <AccessDenied />} />
         <Route path="*" element={<NotFound />} />
       </Route>

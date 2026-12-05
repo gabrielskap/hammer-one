@@ -12,7 +12,7 @@ import { RequestListTools, RequestStatusBadge, useRequestList } from './RequestL
 const civilDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
 
 function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
-  const { user } = useApp()
+  const { user, mode } = useApp()
   const { register, handleSubmit, formState: { errors } } = useForm<RequestInput>({
     resolver: zodResolver(requestInputSchema),
     defaultValues: { title: '', description: '' },
@@ -27,10 +27,11 @@ function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => v
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title="Nova solicitação" description="Use somente dados fictícios. A solicitação ficará disponível para análise no ambiente demo." onClose={close}>
+  return <Modal title="Nova solicitação" description={mode === 'pilot' ? 'Descreva o pedido para a equipe responsável pela análise.' :
+    'Use somente dados fictícios. A solicitação ficará disponível para análise no ambiente demo.'} onClose={close}>
     <form className="form-body" onSubmit={handleSubmit(send)} noValidate>
       <Field label="Título" error={errors.title?.message}>
-        <input autoFocus {...register('title')} aria-invalid={Boolean(errors.title)} maxLength={100} placeholder="Ex. Revisar guia demonstrativo" />
+        <input autoFocus {...register('title')} aria-invalid={Boolean(errors.title)} maxLength={100} />
       </Field>
       <Field label="Descrição" error={errors.description?.message}>
         <textarea {...register('description')} aria-invalid={Boolean(errors.description)} maxLength={600} rows={4} />
@@ -42,14 +43,15 @@ function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => v
 }
 
 export function Requests() {
-  const { state, user, can } = useApp()
+  const { state, user, can, mode } = useApp()
   const [creating, setCreating] = useState(false)
   const [sent, setSent] = useState(false)
   const requests = state.approvals.filter(item => item.ownerId === user.id)
   const list = useRequestList(requests)
 
   return <div className="page-stack">
-    <PageHeading title="Solicitações internas" description="Envie solicitações fictícias e acompanhe as decisões da demonstração."
+    <PageHeading title="Solicitações internas" description={mode === 'pilot' ? 'Envie solicitações e acompanhe as decisões.' :
+      'Envie solicitações fictícias e acompanhe as decisões da demonstração.'}
       action={can('solicitacoes', 'create') ? <Button onClick={() => { setSent(false); setCreating(true) }}><Plus size={17} /> Nova solicitação</Button> : <Badge>Modo consulta</Badge>} />
     {sent && <Notice>Solicitação enviada.</Notice>}
     <RequestListTools {...list} />

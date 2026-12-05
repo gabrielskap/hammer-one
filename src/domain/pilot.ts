@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { projectHoursBook } from './books'
+import { bookResource, projectBooks, projectHoursBook, workspaceBooks } from './books'
+import { recordActions } from './catalog'
 import type { Action } from './catalog'
 
 export const pilotAdminId = 'admin'
@@ -10,9 +11,19 @@ export const pilotProfileActions: Readonly<Record<string, readonly Action[] | un
   projetos: ['read', 'create', 'update'],
   'projetos.tarefas': ['read', 'create', 'update'],
   [projectHoursBook]: ['read', 'create', 'update'],
+  ...Object.fromEntries([...workspaceBooks, ...projectBooks.filter(book => book !== projectHoursBook), 'relatorios.metas' as const]
+    .map(book => [bookResource(book), recordActions])),
+  financeiro: ['read'],
+  solicitacoes: ['read', 'create'],
+  approvals: ['read', 'approve'],
+  relatorios: ['read', 'export'],
+  importacoes: ['read', 'create', 'execute'],
+  portal: ['read'],
 }
 
-export const pilotScopeAllowed = (resource: string) => resource === 'projetos' || resource === 'projetos.tarefas' || resource === projectHoursBook
+const scopedResources = new Set(['projetos', 'projetos.tarefas', 'approvals',
+  ...[...workspaceBooks, ...projectBooks, 'relatorios.metas' as const].map(bookResource)])
+export const pilotScopeAllowed = (resource: string) => scopedResources.has(resource)
 
 export const pilotAuthenticationSchema = z.object({ password: z.boolean(), issuer: z.url().nullable() })
 export type PilotAuthentication = z.infer<typeof pilotAuthenticationSchema>

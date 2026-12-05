@@ -47,7 +47,7 @@ const adminActions = ['read', 'create', 'update', 'deactivate'] as const
 export const recordActions = ['read', 'create', 'update'] as const
 const demoAreaActions = {
   projetos: ['read', 'create', 'update'],
-  importacoes: ['read', 'create'],
+  importacoes: ['read', 'create', 'execute'],
   solicitacoes: ['read', 'create'],
   relatorios: ['read', 'export'],
   portal: ['read'],

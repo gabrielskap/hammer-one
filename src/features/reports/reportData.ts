@@ -1,6 +1,7 @@
 import type { WorkspaceContext } from '../../app/context'
 import { orgTypes, requestStatuses } from '../../domain/model'
 import type { DemoState } from '../../domain/model'
+import { requestTarget } from '../../domain/requests'
 import { normalize } from '../../ui/components'
 
 type ReportId = 'usuarios' | 'unidades' | 'aprovacoes'
@@ -17,7 +18,7 @@ export type Report = {
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
 
-export function getReports(state: DemoState, can: WorkspaceContext['can']): Report[] {
+export function getReports(state: DemoState, can: WorkspaceContext['can'], mode: 'demo' | 'pilot' = 'demo'): Report[] {
   if (!can('relatorios', 'read')) return []
   const reports: Report[] = []
 
@@ -52,14 +53,15 @@ export function getReports(state: DemoState, can: WorkspaceContext['can']): Repo
     })
   }
 
-  if (can('approvals', 'read')) {
+  const approvals = state.approvals.filter(item => mode === 'demo' || can('approvals', 'read', requestTarget(state, item)))
+  if (can('approvals', 'read') || (mode === 'pilot' && approvals.length)) {
     reports.push({
       id: 'aprovacoes',
       name: 'Aprovações',
       description: 'Solicitações registradas na central de aprovações.',
       columns: ['Solicitação', 'Equipe', 'Data'],
       statuses: requestStatuses,
-      rows: state.approvals.map(item => ({
+      rows: approvals.map(item => ({
         id: item.id,
         status: item.status,
         values: [item.title, item.team, dateFormat.format(new Date(item.date))],

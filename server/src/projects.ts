@@ -3,16 +3,15 @@ import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAncestors } from '../../src/domain/access'
 import { projectHoursBook } from '../../src/domain/books'
-import { parentTypes, type Activity, type DemoState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type User, type WorkRecord } from '../../src/domain/model'
+import { parentTypes, type Activity, type DemoState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type WorkRecord } from '../../src/domain/model'
 import { hundredthsOfHour, type ProjectHoursInput } from '../../src/domain/project-hours'
 import { draftProjectTarget, projectTarget, projectTaskResource } from '../../src/domain/projects'
 import { Database, transaction } from './database'
-import { audit, authorize, pilotTimeZone, readDirectory, requireAccess, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
+import { assignable, audit, authorize, readDirectory, requireAccess, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
+import { readImports } from './imports'
+import { readOperations } from './operations'
+import { activeProject } from './project-access'
 import type { Actor } from './security'
-
-function assignable(access: DirectoryAccess, member: User) {
-  return access.admin || orgAncestors(member.organizationId, access.org).some(unit => unit.id === access.user.organizationId)
-}
 
 @Injectable()
 export class ProjectsService {
@@ -28,7 +27,8 @@ export class ProjectsService {
         FROM hammer_pilot.projects
       `)
       const targetState = { org: access.org, projectPlans: plans }
-      const projectPlans = plans.filter(plan => access.can('projetos', 'read', projectTarget(targetState, plan.projectId, plan.ownerId)))
+      const projectPlans = access.settings.enabledAreas.includes('projetos') ?
+        plans.filter(plan => access.can('projetos', 'read', projectTarget(targetState, plan.projectId, plan.ownerId))) : []
       const projectIds = new Set(projectPlans.map(plan => plan.projectId))
       const { rows: tasks } = await db.query<ProjectTask>(`
         SELECT id, project_id AS "projectId", title, description, COALESCE(assignee_id, '') AS "assigneeId",
@@ -45,12 +45,18 @@ export class ProjectsService {
       `, [[...projectIds]])).rows : []
       const workRecords: WorkRecord[] = hours.filter(row => access.can(projectHoursBook, 'read', projectTarget(targetState, row.projectId, row.ownerId)))
         .map(row => ({ ...row, book: projectHoursBook, reference: '', status: 'tracking', updatedAt: row.updatedAt.toISOString() }))
+      const { records, approvals, selectable, notificationsSeenAt } = await readOperations(db, access, projectPlans)
+      const imports = await readImports(db, access)
 
       const ownChain = orgAncestors(access.user.organizationId, access.org)
       const assignableUsers = access.users.filter(user => user.active && assignable(access, user))
       const possibleOwners = ['', ...assignableUsers.map(user => user.id)]
       const mayCreateOrEdit = access.hasAction('projetos', 'create') || access.hasAction('projetos', 'update')
       const unitIds = new Set(ownChain.map(unit => unit.id))
+      for (const unitId of [...records.map(record => record.scopeUnitId), ...approvals.map(request => request.organizationId),
+        ...selectable.map(owner => owner.organizationId)]) {
+        if (unitId) for (const node of orgAncestors(unitId, access.org)) unitIds.add(node.id)
+      }
       let canAssignProject = false
       for (const projectId of projectIds) for (const node of orgAncestors(projectId, access.org)) unitIds.add(node.id)
       if (!access.admin && mayCreateOrEdit) {
@@ -82,12 +88,14 @@ export class ProjectsService {
             (access.can(projectTaskResource, 'create', assignment) || access.can(projectTaskResource, 'update', assignment))
         })
       })
-      const accountIds = new Set([actor.id, ...projectPlans.map(plan => plan.ownerId), ...projectTasks.map(task => task.assigneeId), ...workRecords.map(row => row.ownerId),
-        ...(canAssign ? assignableUsers.map(user => user.id) : [])])
+      const accountIds = new Set([actor.id, ...projectPlans.map(plan => plan.ownerId), ...projectTasks.map(task => task.assigneeId),
+        ...[...workRecords, ...records, ...approvals].map(row => row.ownerId),
+        ...(canAssign ? assignableUsers.map(user => user.id) : []), ...selectable.map(owner => owner.id)])
+      const newOwners = new Set([...(canAssign ? assignableUsers : []), ...selectable].map(owner => owner.id))
       const users = access.admin ? access.users : access.users.filter(user => accountIds.has(user.id)).map(({ identity, ...user }) =>
         user.id === actor.id ? user : {
-          ...user, email: 'conta@piloto.hammer.example', organizationId: '', profileIds: ['reference'],
-          active: canAssign && user.active && assignable(access, user),
+          ...user, email: 'conta@piloto.hammer.example', organizationId: unitIds.has(user.organizationId) ? user.organizationId : '', profileIds: ['reference'],
+          active: newOwners.has(user.id),
         })
       const activity = access.can('audit', 'read') ? (await db.query<Omit<Activity, 'at'> & { at: Date }>(`
         SELECT e.id::text, e.title, e.detail || ' · ' || u.name AS detail, e.category, e.at
@@ -96,29 +104,12 @@ export class ProjectsService {
       return {
         userId: actor.id,
         state: {
-          version: 4, users, profiles: access.admin ? access.profiles : access.assignedProfiles, org, approvals: [],
-          settings: { workspaceName: 'Hammer One · Piloto', timeZone: pilotTimeZone, enabledAreas: ['projetos', 'tarefas'] },
-          activity, projectPlans, projectTasks, workRecords,
+          version: 4, users, profiles: access.admin ? access.profiles : access.assignedProfiles, org, approvals,
+          settings: access.settings,
+          activity, projectPlans, projectTasks, workRecords: [...workRecords, ...records], notificationsSeenAt, ...imports,
         },
       }
     }, true)
-  }
-
-  private async activeProject(db: PoolClient, access: DirectoryAccess, projectId: string) {
-    const current = await db.query<{ name: string; active: boolean; ownerId: string | null }>(`
-      SELECT u.name, u.active, p.owner_id AS "ownerId"
-      FROM hammer_pilot.units u JOIN hammer_pilot.projects p ON p.project_id = u.id
-      WHERE u.id = $1 AND u.type = 'project' FOR UPDATE OF u, p
-    `, [projectId])
-    const row = current.rows[0]
-    if (!row) {
-      requireAccess(access.admin)
-      throw new NotFoundException('Projeto não encontrado.')
-    }
-    const target = projectTarget({ org: access.org, projectPlans: [] }, projectId, row.ownerId ?? '')
-    requireAccess(access.can('projetos', 'read', target))
-    if (!row.active) throw new BadRequestException('Projetos arquivados ficam disponíveis para consulta.')
-    return { ...row, target }
   }
 
   private activeAssignee(access: DirectoryAccess, id: string, previous?: string | null) {
@@ -129,7 +120,8 @@ export class ProjectsService {
 
   async saveProject(actor: Actor, input: ProjectInput, id?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      const current = id ? await this.activeProject(db, access, id) : undefined
+      requireAccess(access.settings.enabledAreas.includes('projetos'))
+      const current = id ? await activeProject(db, access, id) : undefined
       if (current) requireAccess(access.can('projetos', 'update', current.target))
       else requireAccess(access.hasAction('projetos', 'create'))
       const parent = access.org.find(item => item.id === input.parentId && item.active)
@@ -166,7 +158,7 @@ export class ProjectsService {
 
   async saveTask(actor: Actor, projectId: string, input: TaskInput, id?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      const project = await this.activeProject(db, access, projectId)
+      const project = await activeProject(db, access, projectId)
       const target = project.target
       const current = id ? await this.currentTask(db, access, projectId, id) : undefined
       if (current) {
@@ -192,7 +184,7 @@ export class ProjectsService {
 
   async moveTask(actor: Actor, projectId: string, id: string, status: TaskStatus) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      const project = await this.activeProject(db, access, projectId)
+      const project = await activeProject(db, access, projectId)
       const task = await this.currentTask(db, access, projectId, id)
       const taskTarget = { ...project.target, owner: task.assigneeId ?? undefined }
       requireAccess(access.can(projectTaskResource, 'read', taskTarget) && access.can(projectTaskResource, 'update', taskTarget))
@@ -205,7 +197,7 @@ export class ProjectsService {
 
   async saveHours(actor: Actor, projectId: string, input: ProjectHoursInput, id?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      const project = await this.activeProject(db, access, projectId)
+      const project = await activeProject(db, access, projectId)
       const current = id ? (await db.query<{ ownerId: string }>(`
         SELECT owner_id AS "ownerId" FROM hammer_pilot.project_hours WHERE id = $1 AND project_id = $2 FOR UPDATE
       `, [id, projectId])).rows[0] : undefined
@@ -227,7 +219,7 @@ export class ProjectsService {
         INSERT INTO hammer_pilot.project_hours (title,kind,worked_on,duration_hundredths,detail,id,project_id,owner_id)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
       `, [...fields, ownerId])
-      await audit(db, actor, 'records', id ? 'Apontamento atualizado' : 'Horas registradas',
+      await audit(db, actor, 'hours', id ? 'Apontamento atualizado' : 'Horas registradas',
         `${input.title} · ${project.name}`, { projectId, hoursId })
     })
   }

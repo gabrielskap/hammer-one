@@ -1,6 +1,8 @@
 import { Suspense, useEffect, useState } from 'react'
 import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useDemoMutation } from '../api/client'
+import { pilotClient } from '../api/pilot-client'
 import { icons } from '../ui/icons'
 import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
 import { useApp } from './context'
@@ -58,7 +60,9 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   const location = useLocation()
   const navigate = useNavigate()
   const alertKey = `hammer-one:alerts:${user.id}`
-  const [lastSeen, setLastSeen] = useState(() => localStorage.getItem(alertKey) ?? '')
+  const [localSeen, setLocalSeen] = useState(() => localStorage.getItem(alertKey) ?? '')
+  const markSeen = useDemoMutation(pilotClient.markNotifications)
+  const lastSeen = session.pilot ? state.notificationsSeenAt ?? '' : localSeen
   const requestLink = links.find(link => link.id === 'solicitacoes')
   const requestUpdates = requestLink ? state.approvals.flatMap(item => {
     if (item.ownerId !== user.id || !item.reviewedAt || item.status === 'pending') return []
@@ -96,9 +100,14 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   }
 
   function markRead() {
+    if (session.pilot) {
+      const latest = events[0]?.at
+      if (latest) markSeen.mutate(latest)
+      return
+    }
     const now = new Date().toISOString()
     localStorage.setItem(alertKey, now)
-    setLastSeen(now)
+    setLocalSeen(now)
   }
 
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
@@ -134,7 +143,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
         </div>}
         <Suspense fallback={<Loading label={session.pilot ? 'Carregando piloto…' : undefined} />}><Outlet /></Suspense>
       </main>
-      <footer className="workspace-footer"><span>Hammer One</span><span>{session.pilot ? 'Piloto com API · Projetos e Tarefas' : 'V0.1 · Ambiente de demonstração'}</span></footer>
+      <footer className="workspace-footer"><span>Hammer One</span><span>{session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'}</span></footer>
     </div>
     {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre páginas, módulos e registros disponíveis para sua conta." onClose={close}>
       <div className="form-body">
@@ -152,7 +161,8 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
     </Modal>}
     {panel === 'alerts' && <Modal title="Notificações" description="Decisões sobre suas solicitações e outras atualizações disponíveis para sua conta." onClose={close}>
       <div className="form-body">
-        {unread && <button className="quiet-link" onClick={markRead}>Marcar todas como lidas</button>}
+        {unread && <button className="quiet-link" onClick={markRead} disabled={markSeen.isPending}>Marcar todas como lidas</button>}
+        <ErrorText error={markSeen.error} />
         {events.length ? <ul className="notification-list">{events.map(event => <li key={event.id}>
           <Link to={event.path} onClick={close}><strong>{event.title}</strong><small>{event.detail}</small></Link>
           {event.at > lastSeen && <Badge tone="green">Nova</Badge>}
@@ -163,7 +173,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
     {panel === 'menu' && <Modal title="Menu" description="Navegação do workspace." onClose={close}>
       <div className="mobile-nav"><Sidebar onNavigate={close} {...session} /></div>
     </Modal>}
-    {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? 'Piloto com API · Projetos e Tarefas' : 'V0.1 · Ambiente de demonstração'} onClose={close}>
+    {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'} onClose={close}>
       <div className="form-body"><p>{session.pilot ? 'O servidor do piloto armazena os registros e valida as permissões da conta.' :
         'Os registros são fictícios. As alterações ficam no navegador e podem ser restauradas pela tela de entrada.'}</p></div>
     </Modal>}

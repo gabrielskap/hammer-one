@@ -33,16 +33,16 @@ function TaskList({ tasks, today }: { tasks: ProjectTask[]; today: string }) {
 }
 
 export function Portal() {
-  const { state, user, can, links } = useApp()
+  const { state, user, can, links, mode } = useApp()
   const { tasks } = useVisibleTasks()
   const today = activeDate(state.settings.timeZone)
   const myTasks = tasks.filter(task => task.assigneeId === user.id && task.status !== 'done')
-  const announcements = state.workRecords.filter(row => row.book === 'conhecimento' && row.status === 'tracking' && canReadWorkRecord(state, can, row))
-  const documents = state.workRecords.filter(row => row.book === 'documentos' && row.status === 'tracking' && canReadWorkRecord(state, can, row))
+  const announcements = state.workRecords.filter(row => row.book === 'conhecimento' && row.status === 'tracking' && canReadWorkRecord(state, can, row, mode))
+  const documents = state.workRecords.filter(row => row.book === 'documentos' && row.status === 'tracking' && canReadWorkRecord(state, can, row, mode))
   const ownRequests = links.some(link => link.id === 'solicitacoes') ? state.approvals.filter(item => item.ownerId === user.id) : []
   const hasLink = (id: string) => links.some(link => link.id === id)
   return <div className="page-stack">
-    <PageHeading title="Portal do colaborador" description={`Olá, ${user.name.split(' ')[0]}. Consulte suas atividades e os avisos da demonstração.`} />
+    <PageHeading title="Portal do colaborador" description={`Olá, ${user.name.split(' ')[0]}. Consulte suas atividades e os avisos publicados.`} />
     <div className="dashboard-grid">
       <section className="panel">
         <div className="panel-heading"><div><h2>Minhas tarefas</h2><p>{myTasks.length} em aberto</p></div>{hasLink('tarefas') && <LinkButton to="/modulos/tarefas">Ver calendário</LinkButton>}</div>
@@ -56,14 +56,14 @@ export function Portal() {
     </div>
     <div className="dashboard-grid">
       <section className="panel">
-        <div className="panel-heading"><div><h2>Comunicados</h2><p>Avisos publicados na demonstração</p></div></div>
+        <div className="panel-heading"><div><h2>Comunicados</h2><p>Avisos publicados para sua conta</p></div></div>
         {announcements.length ? <ul className="portal-items">{announcements.slice(0, 4).map(row => <li key={row.id}>
           <strong>{row.title}</strong><p>{row.detail}</p>
         </li>)}</ul> : <Empty title="Sem comunicados" description="Os avisos publicados aparecem aqui." />}
         {hasLink('conhecimento') && <div className="panel-bottom"><LinkButton to="/modulos/conhecimento">Ver central de comunicados</LinkButton></div>}
       </section>
       <section className="panel">
-        <div className="panel-heading"><div><h2>Documentos publicados</h2><p>Guias, modelos e políticas demonstrativos</p></div></div>
+        <div className="panel-heading"><div><h2>Documentos publicados</h2><p>Guias, modelos e políticas</p></div></div>
         {documents.length ? <ul className="portal-items">{documents.slice(0, 4).map(row => <li key={row.id}><strong>{row.title}</strong></li>)}</ul> :
           <Empty title="Sem documentos publicados" description="Os documentos disponíveis aparecem aqui." />}
         {hasLink('documentos') && <div className="panel-bottom"><LinkButton to="/modulos/documentos">Abrir documentos</LinkButton></div>}

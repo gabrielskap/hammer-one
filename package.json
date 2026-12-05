@@ -15,8 +15,10 @@
     "test:e2e": "npm run build && playwright test",
     "api:build": "tsc -p server/tsconfig.json",
     "api:start": "node --env-file-if-exists=.env.pilot server/dist/server/src/main.js",
+    "api:start:production": "node --env-file=.env.production-server server/dist/server/src/main.js --production",
     "api:migrate": "node --env-file-if-exists=.env.pilot server/dist/server/src/migrate.js",
     "api:seed": "node --env-file-if-exists=.env.pilot server/dist/server/src/seed.js",
+    "api:seed:production-admin": "node --env-file=.env.production-server server/dist/server/src/seed.js --production-admin",
     "test:pilot": "npm run api:build && node --env-file-if-exists=.env.pilot --test server/test/pilot.integration.test.mjs"
   },
   "dependencies": {

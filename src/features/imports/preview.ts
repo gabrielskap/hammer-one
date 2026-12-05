@@ -1,3 +1,5 @@
+import { validImportRow, type ImportLimits } from '../../domain/imports'
+
 export type ImportField = 'code' | 'name' | 'description'
 export type ImportMapping = Record<ImportField, string>
 type ImportSampleRow = Record<string, string>
@@ -90,7 +92,7 @@ function readCell(row: ImportSampleRow, column: string) {
   return Object.hasOwn(row, column) ? row[column].trim() : ''
 }
 
-export function previewImport(source: ImportSource, mapping: ImportMapping): ImportPreview {
+export function previewImport(source: ImportSource, mapping: ImportMapping, limits?: ImportLimits): ImportPreview {
   validateMapping(source, mapping)
   const summary: ImportSummary = { valid: 0, duplicate: 0, invalid: 0 }
   const destination = new Set(source.destinationCodes.map(normalizeCode))
@@ -108,9 +110,13 @@ export function previewImport(source: ImportSource, mapping: ImportMapping): Imp
       summary.invalid += 1
       return { ...row, status: 'invalid', note: `Campos obrigatórios vazios (${missing.join(', ')}).` }
     }
+    if (limits && !validImportRow(values, limits)) {
+      summary.invalid += 1
+      return { ...row, status: 'invalid', note: 'Campo fora do tamanho permitido neste destino.' }
+    }
     if (destination.has(code) || seen.has(code)) {
       summary.duplicate += 1
-      const note = destination.has(code) ? 'Código presente no destino fictício.' : 'Código repetido na origem.'
+      const note = destination.has(code) ? limits ? 'Código já cadastrado no destino.' : 'Código presente no destino fictício.' : 'Código repetido na origem.'
       return { ...row, status: 'duplicate', note }
     }
     seen.add(code)

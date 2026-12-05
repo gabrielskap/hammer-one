@@ -14,7 +14,7 @@ export function useWorkspace(enabled: boolean) {
   return useQuery({ queryKey: stateKey, queryFn: api.getState, enabled, networkMode: 'always' })
 }
 
-export function useDemoMutation<T>(execute: (values: T) => Promise<void>) {
+export function useDemoMutation<T, Result = void>(execute: (values: T) => Promise<Result>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: execute,

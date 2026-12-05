@@ -216,8 +216,117 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       assert(history.some(event => event.category === 'tasks' && event.title === 'Tarefa concluída' && event.detail.endsWith(first.name)))
       assert(history.some(event => event.category === 'profiles' && event.title === 'Perfil reativado' && event.detail.endsWith('Lucas Almeida')))
       assert(history.some(event => event.category === 'organization' && event.title === 'Unidade atualizada' && event.detail.endsWith('Lucas Almeida')))
-      assert(history.some(event => event.category === 'records' && event.title === 'Apontamento atualizado' && event.detail.endsWith(first.name)))
+      assert(history.some(event => event.category === 'hours' && event.title === 'Apontamento atualizado' && event.detail.endsWith(first.name)))
       assert(!JSON.stringify(history).includes(first.password))
+    })
+
+    await t.test('persiste operações, revisão de solicitações, configurações e lotes de importação', async () => {
+      const request = http(api.url)
+      const admin = await authenticate(request, 'admin')
+      const viewer = await authenticate(request, 'viewer')
+      const unique = randomUUID().slice(0, 8)
+      const read = async cookie => {
+        const response = await request('workspace', { cookie })
+        assert.equal(response.status, 200)
+        return (await response.json()).state
+      }
+      const send = async (path, body, method = 'POST', cookie = admin, expected = 204) => {
+        const response = await request(path, { method, body, cookie })
+        assert.equal(response.status, expected, `${method} ${path}: ${await response.clone().text()}`)
+        return expected === 200 ? response.json() : undefined
+      }
+      const scoped = [{ dimension: 'unit', mode: 'subject' }]
+      const rule = (resource, actions, scope = []) => ({ resource, actions, scope, expiresOn: '' })
+      const profile = `Operação corporativa ${unique}`
+      await send('directory/profiles', { name: profile, description: '', grants: [
+        rule('solicitacoes', ['read', 'create']), rule('portal', ['read']),
+        rule('approvals', ['read', 'approve'], scoped), rule('documentos', ['read'], scoped),
+        rule('conhecimento', ['read'], scoped), rule('importacoes', ['read', 'create']),
+        rule('financeiro', ['read']), rule('financeiro.lancamentos', ['read'], scoped),
+      ] })
+      const profileId = (await read(admin)).profiles.find(item => item.name === profile).id
+      const actorEmail = `corporativo-${unique}@piloto.hammer.example`
+      const account = { name: `Pessoa ${unique}`, email: actorEmail, password: randomUUID(), organizationId: 'pilot-ops', profileIds: [profileId] }
+      await send('directory/users', account)
+      const actorId = (await read(admin)).users.find(user => user.email === account.email).id
+      const person = await authenticate(request, account)
+      const sample = (book, kind, extra = {}) => ({
+        book, title: `${book} ${unique}`, kind, projectId: '', ownerId: actorId,
+        date: '2030-02-15', number: '', reference: '', status: 'tracking', detail: '', ...extra,
+      })
+      const finance = sample('financeiro', 'Conta a receber', { number: '120,50' })
+      const privateFinance = { ...finance, title: `Financeiro de outra unidade ${unique}`, ownerId: 'pilot-admin' }
+      const document = sample('documentos', 'Guia', { detail: 'Conteúdo de homologação', status: 'draft' })
+      const books = [
+        finance, privateFinance, document, sample('conhecimento', 'Comunicado', { detail: 'Aviso publicado' }),
+        sample('comercial', 'Oportunidade', { number: '1250' }), sample('contratos', 'Aditivo', { number: '900' }),
+        sample('compras', 'Cotação', { number: '44,90' }), sample('rh-dp', 'Benefício'),
+        sample('relatorios.metas', 'Conclusão de tarefas', { number: '80' }),
+        sample('projetos.medicoes', 'Entrega', { projectId: 'pilot-horizonte', number: '2', reference: 'UST' }),
+        sample('projetos.custos', 'Material', { projectId: 'pilot-horizonte', number: '15,90' }),
+        sample('projetos.faturamento', 'Previsão', { projectId: 'pilot-horizonte', number: '250' }),
+      ]
+      await send('records', finance, 'POST', person, 403)
+      for (const record of books) await send('records', record)
+      const workspace = await read(admin)
+      for (const record of books) assert(workspace.workRecords.some(item => item.title === record.title))
+      const storedFinance = workspace.workRecords.find(item => item.title === finance.title)
+      assert.equal(storedFinance.number, '120.50')
+      assert.equal(storedFinance.scopeUnitId, 'pilot-ops')
+      const scopedState = await read(person)
+      assert(scopedState.workRecords.some(item => item.id === storedFinance.id))
+      assert(!scopedState.workRecords.some(item => item.title === privateFinance.title || item.title === document.title))
+      assert(scopedState.workRecords.some(item => item.book === 'conhecimento'))
+      assert(!(await read(viewer)).workRecords.some(item => item.book === 'financeiro'))
+      const storedDocument = workspace.workRecords.find(item => item.title === document.title)
+      await send(`records/${storedDocument.id}`, { ...document, status: 'tracking' }, 'PUT')
+      assert((await read(person)).workRecords.some(item => item.id === storedDocument.id && item.status === 'tracking'))
+      await send(`records/${storedFinance.id}`, { ...finance, book: 'contratos', kind: 'Aditivo' }, 'PUT', admin, 404)
+
+      const submitted = { title: `Solicitação ${unique}`, description: 'Solicitação fictícia com detalhes para análise.' }
+      const restricted = { ...submitted, title: `Solicitação de outra unidade ${unique}` }
+      await send('requests', submitted, 'POST', person)
+      await send('requests', restricted)
+      const requests = (await read(admin)).approvals
+      const own = requests.find(item => item.title === submitted.title)
+      const other = requests.find(item => item.title === restricted.title)
+      assert(!(await read(person)).approvals.some(item => item.id === other.id))
+      await send(`requests/${own.id}/decision`, { status: 'approved' }, 'PATCH', person, 403)
+      await send(`requests/${other.id}/decision`, { status: 'approved' }, 'PATCH', person, 403)
+      await send(`requests/${own.id}/decision`, { status: 'approved' }, 'PATCH')
+      await send(`requests/${own.id}/decision`, { status: 'returned' }, 'PATCH', admin, 409)
+      const reviewed = (await read(person)).approvals.find(item => item.id === own.id)
+      assert.equal(reviewed.status, 'approved')
+      await send('notifications/read', { seenThrough: reviewed.reviewedAt }, 'PUT', person)
+      assert.equal((await read(await authenticate(request, account))).notificationsSeenAt, reviewed.reviewedAt)
+
+      const unitCode = `IM-${unique}`
+      const importedUnit = { destination: 'units', format: 'csv', unitType: 'department', parentId: 'pilot-company',
+        rows: [{ code: unitCode, name: `Unidade ${unique}`, description: 'Importação CSV' },
+          { code: unitCode.toLowerCase(), name: 'Duplicada', description: '' }, { code: '', name: 'Inválida', description: '' }] }
+      await send('imports', importedUnit, 'POST', person, 403)
+      assert.deepEqual(await send('imports', importedUnit, 'POST', admin, 200), { valid: 1, duplicate: 1, invalid: 1 })
+      assert.deepEqual(await send('imports', importedUnit, 'POST', admin, 200), { valid: 0, duplicate: 2, invalid: 1 })
+      const serviceCode = `SERVICE-${unique}`
+      const service = { destination: 'services', format: 'json', rows: [{ code: serviceCode, name: 'Serviço importado', description: 'Catálogo' }] }
+      assert.deepEqual(await send('imports', service, 'POST', admin, 200), { valid: 1, duplicate: 0, invalid: 0 })
+      const persisted = await read(admin)
+      assert.equal(persisted.org.filter(unit => unit.code === unitCode).length, 1)
+      assert(persisted.serviceCatalog.some(item => item.code === serviceCode))
+      assert(persisted.importHistory.some(item => item.summary.valid === 1 && item.summary.duplicate === 1 && item.summary.invalid === 1))
+      const original = persisted.settings
+      try {
+        await send('settings', { ...original, workspaceName: `Hammer ${unique}`, enabledAreas: original.enabledAreas.filter(id => id !== 'financeiro') }, 'PUT')
+        const updated = await read(admin)
+        assert.equal(updated.settings.workspaceName, `Hammer ${unique}`)
+        assert(!updated.workRecords.some(item => item.book === 'financeiro'))
+        await send('records', finance, 'POST', admin, 403)
+        assert(updated.activity.some(event => event.category === 'settings'))
+        assert(updated.activity.some(event => event.category === 'imports'))
+        assert(updated.activity.some(event => event.category === 'approvals' && event.title === 'Solicitação aprovada'))
+      } finally {
+        await send('settings', original, 'PUT')
+      }
     })
 
     await t.test('opera projetos e administra acessos no navegador em desktop e mobile', async () => {
@@ -242,6 +351,28 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await page.goto(url)
         await signIn('admin')
         await visible(page.getByRole('heading', { name: 'Visão geral', exact: true }))
+        await page.goto(`${url}#/modulos/financeiro`)
+        const moneyForm = page.getByRole('dialog')
+        const financeTitle = `Conferência financeira ${randomUUID().slice(0, 6)}`
+        await page.getByRole('button', { name: 'Novo registro' }).click()
+        await moneyForm.getByLabel('Título').fill(financeTitle)
+        await moneyForm.getByLabel('Valor (R$)').fill('52,15')
+        await moneyForm.getByRole('button', { name: 'Cadastrar registro' }).click()
+        await visible(page.getByRole('heading', { name: financeTitle }))
+        await page.goto(`${url}#/modulos/importacoes`)
+        await page.getByLabel('Destino').selectOption('services')
+        const catalogName = `Serviço navegador ${randomUUID().slice(0, 6)}`
+        await page.getByLabel('Abrir CSV ou JSON').setInputFiles({
+          name: 'catalogo.csv', mimeType: 'text/csv', buffer: Buffer.from(`codigo;nome;descricao\nCAT-${randomUUID()};${catalogName};Teste`),
+        })
+        await page.getByRole('combobox', { name: 'Código (obrigatório)', exact: true }).selectOption('codigo')
+        await page.getByRole('combobox', { name: 'Nome (obrigatório)', exact: true }).selectOption('nome')
+        await page.getByRole('combobox', { name: 'Descrição (opcional)', exact: true }).selectOption('descricao')
+        await page.getByRole('button', { name: 'Gerar prévia' }).click()
+        await page.getByRole('button', { name: 'Confirmar importação' }).click()
+        await visible(page.getByRole('status').filter({ hasText: 'Importação concluída.' }))
+        await visible(page.getByRole('region', { name: 'Catálogo de serviços' }).getByText(catalogName, { exact: true }))
+        await page.goto(`${url}#/`)
         const metric = page.getByRole('link', { name: /Tarefas de projetos concluídas/ })
         const [done, total] = (await metric.getByText(/^\d+ de \d+$/).innerText()).split(' de ').map(Number)
         await page.goto(`${url}#/modulos/projetos`)

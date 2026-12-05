@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { actions, areas, resourceById } from './catalog'
 import { bookDefinition, bookIds, recordStatuses } from './books'
+import { importHistorySchema } from './imports'
 
 export const orgTypes = {
   company: 'Empresa',
@@ -168,17 +169,17 @@ export const workRecordFields = workRecordInputSchema.superRefine((input, contex
   }
 })
 
-const workRecordSchema = workRecordFields.safeExtend({ id, updatedAt: z.iso.datetime() })
+const workRecordSchema = workRecordFields.safeExtend({ id, updatedAt: z.iso.datetime(), scopeUnitId: id.optional() })
 
 const approvalSchema = z.object({
   id, title: z.string(), description: z.string().optional(), ownerId: id, team: z.string(), date: z.iso.date(),
   status: z.enum(Object.keys(requestStatuses) as (keyof typeof requestStatuses)[]),
-  reviewedAt: z.iso.datetime().optional(),
+  reviewedAt: z.iso.datetime().optional(), organizationId: id.optional(),
 })
 
 export const eventSchema = z.object({
   id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
-  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks', 'records']),
+  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks', 'records', 'hours', 'imports']),
 })
 
 export const projectStateSchema = z.object({
@@ -194,7 +195,12 @@ export const projectStateSchema = z.object({
 })
 
 export const stateSchema = projectStateSchema.extend({ version: z.literal(4), workRecords: z.array(workRecordSchema) })
-export const pilotStateSchema = stateSchema.extend({ users: z.array(pilotUserSchema) })
+export const pilotStateSchema = stateSchema.extend({
+  users: z.array(pilotUserSchema),
+  importHistory: z.array(importHistorySchema).optional(),
+  serviceCatalog: z.array(z.object({ code: z.string(), name: z.string(), description: z.string() })).optional(),
+  notificationsSeenAt: z.iso.datetime().optional(),
+})
 
 export const legacyStateSchema = projectStateSchema.omit({ projectPlans: true, projectTasks: true }).extend({
   version: z.union([z.literal(1), z.literal(2)]),

@@ -1,14 +1,19 @@
 import 'reflect-metadata'
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Module, Param, Patch, Post, Put, Req, Res, UseGuards, UnsupportedMediaTypeException } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
+import type { NestExpressApplication } from '@nestjs/platform-express'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
-import { orgInputSchema, pilotAccountInputSchema, profileInputSchema, projectInputSchema, taskInputSchema, taskStatusSchema } from '../../src/domain/model'
+import { importBatchSchema } from '../../src/domain/imports'
+import { orgInputSchema, pilotAccountInputSchema, profileInputSchema, projectInputSchema, requestDecisionSchema, requestInputSchema,
+  settingsSchema, taskInputSchema, taskStatusSchema, workRecordFields } from '../../src/domain/model'
 import { projectHoursInputSchema } from '../../src/domain/project-hours'
 import { AdminService } from './admin'
 import { AuthConfig } from './auth-config'
-import { Database } from './database'
+import { Database, validateProductionRuntime } from './database'
+import { ImportsService } from './imports'
 import { CorporateLogin } from './oidc'
+import { OperationsService } from './operations'
 import { ProjectsService } from './projects'
 import { AuthService, SessionGuard, type PilotRequest } from './security'
 
@@ -30,7 +35,8 @@ function requireJson(request: Request) {
 @Controller('pilot')
 class PilotController {
   constructor(private readonly auth: AuthService, private readonly projects: ProjectsService, private readonly admin: AdminService,
-    private readonly authConfig: AuthConfig, private readonly corporate: CorporateLogin) {}
+    private readonly authConfig: AuthConfig, private readonly corporate: CorporateLogin,
+    private readonly operations: OperationsService, private readonly imports: ImportsService) {}
 
   @Get('auth/options')
   @Header('Cache-Control', 'no-store')
@@ -163,15 +169,77 @@ class PilotController {
     requireJson(request)
     return this.projects.saveHours(request.actor, parse(identifier, projectId), parse(projectHoursInputSchema, body), parse(identifier, hoursId))
   }
+
+  @Put('settings')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  saveSettings(@Req() request: PilotRequest, @Body() body: unknown) {
+    requireJson(request)
+    return this.operations.saveSettings(request.actor, parse(settingsSchema, body))
+  }
+
+  @Post('requests')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  createRequest(@Req() request: PilotRequest, @Body() body: unknown) {
+    requireJson(request)
+    return this.operations.createRequest(request.actor, parse(requestInputSchema, body))
+  }
+
+  @Patch('requests/:id/decision')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  reviewRequest(@Req() request: PilotRequest, @Param('id') id: string, @Body() body: unknown) {
+    requireJson(request)
+    const { status } = parse(z.object({ status: requestDecisionSchema }), body)
+    return this.operations.reviewRequest(request.actor, parse(identifier, id), status)
+  }
+
+  @Post('records')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  saveRecord(@Req() request: PilotRequest, @Body() body: unknown) {
+    requireJson(request)
+    return this.operations.saveRecord(request.actor, parse(workRecordFields, body))
+  }
+
+  @Put('records/:id')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  updateRecord(@Req() request: PilotRequest, @Param('id') id: string, @Body() body: unknown) {
+    requireJson(request)
+    return this.operations.saveRecord(request.actor, parse(workRecordFields, body), parse(identifier, id))
+  }
+
+  @Post('imports')
+  @UseGuards(SessionGuard)
+  @HttpCode(200)
+  executeImport(@Req() request: PilotRequest, @Body() body: unknown) {
+    requireJson(request)
+    return this.imports.execute(request.actor, parse(importBatchSchema, body))
+  }
+
+  @Put('notifications/read')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  markNotifications(@Req() request: PilotRequest, @Body() body: unknown) {
+    requireJson(request)
+    const { seenThrough } = parse(z.object({ seenThrough: z.iso.datetime().refine(date => !date.startsWith('0000')) }), body)
+    return this.operations.markNotifications(request.actor, seenThrough)
+  }
 }
 
-@Module({ controllers: [PilotController], providers: [Database, AuthConfig, AuthService, CorporateLogin, SessionGuard, ProjectsService, AdminService] })
+@Module({ controllers: [PilotController], providers: [
+  Database, AuthConfig, AuthService, CorporateLogin, SessionGuard, ProjectsService, AdminService, OperationsService, ImportsService,
+] })
 class PilotModule {}
 
 async function bootstrap() {
+  validateProductionRuntime()
   const port = Number(process.env.HAMMER_PILOT_PORT ?? '4300')
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('HAMMER_PILOT_PORT inválida.')
-  const app = await NestFactory.create(PilotModule, { logger: ['log', 'warn', 'error'] })
+  const app = await NestFactory.create<NestExpressApplication>(PilotModule, { logger: ['log', 'warn', 'error'] })
+  app.useBodyParser('json', { limit: '2mb' })
   app.setGlobalPrefix('api')
   app.enableShutdownHooks()
   try {

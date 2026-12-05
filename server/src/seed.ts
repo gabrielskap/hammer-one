@@ -1,7 +1,9 @@
 import 'reflect-metadata'
-import { databasePool, transaction } from './database'
+import { z } from 'zod'
+import { pilotAdminId } from '../../src/domain/pilot'
+import { databasePool, transaction, validateProductionRuntime } from './database'
 import { hashPassword } from './security'
-import { lockAccess } from './directory'
+import { audit, lockAccess } from './directory'
 
 export const adminEmail = 'admin@piloto.hammer.example'
 export const viewerEmail = 'consulta@piloto.hammer.example'
@@ -10,7 +12,49 @@ function validPassword(value: string | undefined): value is string {
   return Boolean(value && value.length >= 12 && value.length <= 128)
 }
 
+async function createProductionAdmin() {
+  validateProductionRuntime(true)
+  const name = z.string().trim().min(2).max(120).safeParse(process.env.HAMMER_PRODUCTION_ADMIN_NAME)
+  const email = z.email().safeParse(process.env.HAMMER_PRODUCTION_ADMIN_EMAIL?.trim().toLowerCase())
+  const password = process.env.HAMMER_PRODUCTION_ADMIN_PASSWORD
+  if (!name.success || !email.success || email.data.endsWith('.example') || !validPassword(password)) {
+    throw new Error('Informe o nome, o e-mail corporativo e uma senha inicial de 12 a 128 caracteres do administrador.')
+  }
+  if (process.env.HAMMER_PILOT_AUTH_MODE === 'oidc') throw new Error('Prepare o primeiro administrador com senha antes de ativar o modo exclusivamente corporativo.')
+  const passwordHash = await hashPassword(password)
+  const pool = databasePool()
+  try {
+    await transaction(pool, async db => {
+      await lockAccess(db)
+      const { rows: [state] } = await db.query<{ database: string; users: boolean; units: boolean }>(`
+        SELECT current_database() AS database, EXISTS (SELECT 1 FROM hammer_pilot.users) AS users,
+          EXISTS (SELECT 1 FROM hammer_pilot.units) AS units
+      `)
+      if (state.database !== 'hammer_one_producao' || state.users || state.units) {
+        throw new Error('O preparo inicial exige o banco de produção sem usuários ou estrutura organizacional.')
+      }
+      const adminId = 'hammer-initial-admin'
+      await db.query(`
+        INSERT INTO hammer_pilot.units (id, name, code, type, parent_id) VALUES
+          ('hammer-company', 'Hammer Consult', 'HAMMER', 'company', NULL),
+          ('hammer-admin-unit', 'Administração', 'ADM', 'department', 'hammer-company')
+      `)
+      await db.query(`
+        INSERT INTO hammer_pilot.users (id, name, email, password_hash, unit_id)
+        VALUES ($1, $2, $3, $4, 'hammer-admin-unit')
+      `, [adminId, name.data, email.data, passwordHash])
+      await db.query('INSERT INTO hammer_pilot.user_profiles (user_id, profile_id) VALUES ($1, $2)', [adminId, pilotAdminId])
+      await audit(db, { id: adminId }, 'users', 'Administração inicial cadastrada', name.data)
+    })
+  } finally { await pool.end() }
+  console.log('Primeiro administrador de produção cadastrado.')
+}
+
 async function main() {
+  if (process.argv.includes('--production-admin')) return createProductionAdmin()
+  if (URL.parse(process.env.HAMMER_DATABASE_URL ?? '')?.pathname === '/hammer_one_producao') {
+    throw new Error('Use o preparo exclusivo do administrador de produção.')
+  }
   const adminOnly = process.argv.includes('--admin-only')
   const adminPassword = process.env.HAMMER_PILOT_ADMIN_PASSWORD
   const viewerPassword = process.env.HAMMER_PILOT_VIEWER_PASSWORD
@@ -25,6 +69,9 @@ async function main() {
   const pool = databasePool()
   try {
     await transaction(pool, async db => {
+      if ((await db.query('SELECT current_database() AS database')).rows[0].database === 'hammer_one_producao') {
+        throw new Error('O preparo de homologação requer um banco fora de produção.')
+      }
       await lockAccess(db)
       const organization = [
         ['pilot-company', adminOnly ? 'Hammer Consult' : 'Hammer · Piloto', 'PILOTO', 'company', null],

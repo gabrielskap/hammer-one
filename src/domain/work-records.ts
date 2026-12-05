@@ -6,17 +6,18 @@ import { projectTarget } from './projects'
 
 type Can = (resource: string, action: 'read' | 'update', target?: Attributes) => boolean
 
-export function workRecordTarget(state: DemoState, input: Pick<WorkRecordInput, 'ownerId' | 'projectId'>): Attributes {
+export function workRecordTarget(state: Pick<DemoState, 'org' | 'users' | 'projectPlans'>, input: Pick<WorkRecordInput, 'ownerId' | 'projectId'> & { scopeUnitId?: string }): Attributes {
   if (input.projectId) return projectTarget(state, input.projectId, input.ownerId)
   const owner = state.users.find(user => user.id === input.ownerId)
-  return { ...orgAttributes(owner?.organizationId ?? '', state.org), owner: owner?.id }
+  return { ...orgAttributes(input.scopeUnitId ?? owner?.organizationId ?? '', state.org), owner: input.ownerId || undefined }
 }
 
-export function canReadWorkRecord(state: DemoState, can: Can, input: WorkRecordInput, mode: 'demo' | 'pilot' = 'demo') {
+export function canReadWorkRecord(state: Pick<DemoState, 'settings' | 'org' | 'users' | 'projectPlans'>,
+  can: Can, input: WorkRecordInput & { scopeUnitId?: string }, mode: 'demo' | 'pilot' = 'demo') {
   const target = workRecordTarget(state, input)
   const resource = bookResource(input.book)
   const area = bookArea(input.book)
-  const areaTarget = mode === 'pilot' && input.projectId ? projectTarget(state, input.projectId) : undefined
+  const areaTarget = mode === 'pilot' ? (input.projectId ? projectTarget(state, input.projectId) : target) : undefined
   return state.settings.enabledAreas.includes(area) && can(area, 'read', areaTarget) &&
     can(resource, 'read', target) && (!bookDefinition(input.book).publication || input.status === 'tracking' ||
       can(resource, 'update', target))
