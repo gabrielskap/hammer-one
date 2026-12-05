@@ -2,6 +2,8 @@
 
 Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O ambiente conectado usa API NestJS e PostgreSQL para operar projetos, registros de trabalho, solicitações, importações e administração do workspace. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
+Consulte a [documentação funcional e técnica do Hammer One](docs/Documentacao_Hammer_One.md) para conhecer o escopo, os requisitos confirmados e o estado de cada módulo.
+
 ## Executar localmente
 
 Requisitos: Node.js 22.12 ou superior e npm.
@@ -119,7 +121,7 @@ A administração concede os perfis e escopos da Hammer One. A troca do vínculo
 
 O servidor identifica o autor pelo cookie e grava mudanças em transações no PostgreSQL. O piloto usa senhas protegidas com Argon2id e sessões revogáveis de oito horas. Alterações de conta, perfil, estrutura, projeto e tarefa entram na auditoria. Alterar a senha, o e-mail, a unidade ou os perfis atribuídos encerra as sessões da conta. Reativar uma conta exige um novo login.
 
-O perfil **Administração do piloto** é protegido e precisa permanecer atribuído a pelo menos uma conta ativa. Perfis personalizados podem conceder acesso à visão geral, ao calendário, aos projetos e às tarefas. Para projetos e tarefas, o escopo pode usar a unidade e suas subordinadas, atributos específicos da hierarquia, o responsável e uma data de validade. Cada tarefa também requer acesso ao seu projeto. Alterações em projetos e tarefas precisam respeitar tanto o escopo atual quanto o resultante. Fora da administração, novas atribuições de responsável se limitam a contas ativas da própria unidade ou de suas subordinadas. A prévia avalia regras com atributos simulados.
+O perfil **Administração do piloto** é protegido e precisa permanecer atribuído a pelo menos uma conta ativa. Perfis personalizados podem conceder acesso à visão geral, ao calendário, a projetos e tarefas, a registros operacionais e aos serviços corporativos disponíveis no piloto. Nos recursos com escopo, a regra pode considerar a unidade e suas subordinadas, outros atributos da hierarquia ou o responsável. As regras podem ter data de validade. Cada tarefa também requer acesso ao seu projeto. Alterações em projetos, tarefas e registros operacionais precisam respeitar tanto o escopo atual quanto o resultante. Fora da administração, novas atribuições de responsável se limitam a contas ativas da própria unidade ou de suas subordinadas. A prévia avalia regras com atributos simulados.
 
 O backend está em `server/`, com NestJS, o driver `pg` e migração SQL versionada. Consulte os guias oficiais para preparar o ambiente. [NestJS](https://docs.nestjs.com/first-steps) · [PostgreSQL](https://www.postgresql.org/download/)
 
@@ -176,7 +178,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica as migrações, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica leitura e escrita entre unidades, correção e total de horas, persistência, revogação de sessão e login com um provedor local que emite tokens assinados.
+Para testar o fluxo com o servidor, configure também `HAMMER_PILOT_TEST_DATABASE_URL` em `.env.pilot` apontando para um banco descartável. A suíte aplica as migrações, prepara os exemplos e grava registros de teste. Execute `npm run test:pilot` com um navegador Playwright instalado ou `HAMMER_BROWSER_CHANNEL=msedge`. Ela verifica escopos entre unidades, horas, registros operacionais, solicitações, importações, configurações, revogação de sessão e login com um provedor local que emite tokens assinados.
 
 O Playwright valida o build nas larguras de 1440 px e 390 px. No Windows com Microsoft Edge instalado, é possível usar o navegador existente:
 
@@ -205,7 +207,7 @@ O adaptador HTTP é para homologação com dados fictícios. O serviço definiti
 - O modo local usa dados de exemplo e sessão demo. O piloto grava no PostgreSQL e começa com duas contas de homologação. Contas adicionais podem ser cadastradas pela administração. A operação corporativa ainda depende da validação de regras, fontes e identidade de produção.
 - O Hammer One foi planejado para coexistir com os sistemas atuais. Identificar fontes, formatos e proprietários dos dados antes de adaptar a prévia demonstrativa a uma importação real com trilha de origem e reprocessamento.
 - Definir tipos de solicitação, responsáveis e alçadas; escolher indicadores e metas corporativas; validar quais dados podem ser exportados.
-- Homologar os campos, as etapas de aprovação e os valores de cada área. O piloto de projetos cobre lançamentos gerenciais fictícios. A operação oficial de medições e faturamento depende do levantamento.
+- Homologar os campos, as etapas de aprovação e os valores de cada área. O piloto persiste lançamentos gerenciais para homologação. A operação oficial de medições e faturamento depende do levantamento.
 - Levantar a operação da Hammer e os processos de contabilidade e Departamento Pessoal. Validar alçadas, segregação de funções, escopos organizacionais, cadastros e fontes de indicadores antes da homologação.
 - Validar com a equipe a hierarquia organizacional, os perfis de cada área e os limites de atribuição. Registrar o cliente no provedor corporativo da Hammer, homologar os vínculos e definir o processo de desligamento e sincronização de contas.
 - Desenvolver RH e DP como um módulo integrado. O motor próprio de folha ficará para uma fase posterior, com rubricas, parâmetros versionados, vigência, simulação e homologação. A V0.1 contém a tela de planejamento e dados demonstrativos, sem cálculos legais ou transmissões oficiais.
