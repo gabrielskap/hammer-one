@@ -218,7 +218,7 @@ export function Projects() {
     <section className="panel"><Empty title="Projeto indisponível" description="Confira o endereço ou volte ao diretório." action={<LinkButton to={projectsPath} back>Todos os projetos</LinkButton>} /></section>
 }
 
-export function ProjectOperation({ book }: { book: BookId }) {
+export function ProjectOperation({ book, title = bookDefinition(book).title }: { book: BookId; title?: string }) {
   const { state, can } = useApp()
   const [params, setParams] = useSearchParams()
   const projects = state.org.filter(unit => unit.type === 'project' && can('projetos', 'read', projectTarget(state, unit.id)) &&
@@ -226,7 +226,7 @@ export function ProjectOperation({ book }: { book: BookId }) {
   const project = projects.find(unit => unit.id === params.get('projeto'))
 
   return <div className="page-stack">
-    <PageHeading title={bookDefinition(book).title} description="Selecione o projeto que deseja consultar." />
+    <PageHeading title={title} description="Selecione o projeto que deseja consultar." />
     {projects.length > 0 ? <section className="panel project-operation-picker">
       <Field label="Projeto"><select value={project?.id ?? ''} onChange={event => {
         const next = new URLSearchParams(params)

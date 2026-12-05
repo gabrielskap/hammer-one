@@ -9,58 +9,66 @@ import { useApp } from './context'
 import { projectsPath } from './navigation'
 import { Brand } from './Login'
 import { findWorkspaceMatches, recordPath } from './search'
-import { currentSector } from './sectors'
+import { currentGroup, settingsGroupId, type VisibleGroup } from './sectors'
 
 type SessionActions = { signOut: () => void; busySigningOut?: boolean; pilot?: boolean }
 
 function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigningOut, pilot }: SessionActions & {
   collapsed?: boolean; onExpand?: () => void; onNavigate?: () => void
 }) {
-  const { sectors, state, user } = useApp()
+  const { navigation, state, user } = useApp()
   const location = useLocation()
-  const active = currentSector(sectors, location.pathname, location.search)
-  const [selection, setSelection] = useState<{ locationKey: string; sectorId?: string }>()
-  const expanded = selection?.locationKey === location.key ? selection.sectorId : active?.sector.id
+  const active = currentGroup(navigation, location.pathname, location.search)
+  const [selection, setSelection] = useState<{ locationKey: string; groupId?: string }>()
+  const expanded = selection?.locationKey === location.key ? selection.groupId : active?.group.id
   const navId = useId()
   const navRef = useRef<HTMLElement>(null)
   const currentProject = location.pathname === projectsPath ? new URLSearchParams(location.search).get('projeto') : null
   const org = state.org.find(unit => unit.id === user.organizationId)
+  const sectors = navigation.filter(group => group.id !== settingsGroupId)
+  const settings = navigation.find(group => group.id === settingsGroupId)
 
   useEffect(() => {
     const selected = navRef.current?.querySelector('[aria-current="page"]')
     if (selected instanceof HTMLElement) selected.scrollIntoView({ block: 'nearest' })
   }, [location.key])
 
+  function renderGroup(group: VisibleGroup) {
+    const Icon = icons[group.icon]
+    const open = !collapsed && expanded === group.id
+    const panel = `${navId}-${group.id}`
+    const selected = active?.group.id === group.id
+    return <li key={group.id}>
+      <button type="button" className={`side-link side-sector-toggle${selected ? ' side-sector-current' : ''}`}
+        title={collapsed ? group.name : undefined} aria-label={group.name} aria-expanded={open} aria-controls={panel}
+        onClick={() => {
+          setSelection({ locationKey: location.key, groupId: open ? undefined : group.id })
+          if (collapsed) onExpand?.()
+        }}>
+        <Icon size={18} aria-hidden="true" /><span>{group.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
+      </button>
+      <div id={panel} className="side-operations" hidden={!open}>{group.subdivisions.map((subdivision, index) => <div key={subdivision.name ?? index}>
+        {subdivision.name && <div className="side-subdivision">{subdivision.name}</div>}
+        <ul>{subdivision.operations.map(item => {
+          const current = active?.operation?.path === item.path
+          const path = item.projectBook && currentProject ? `${item.path}&${new URLSearchParams({ projeto: currentProject })}` : item.path
+          return <li key={item.path}>
+            <Link to={path} onClick={onNavigate} className="side-operation" aria-current={current ? 'page' : undefined}>
+              <span>{item.name}</span>{item.planned && <small>Planejado</small>}
+            </Link>
+          </li>
+        })}</ul>
+      </div>)}</div>
+    </li>
+  }
+
   return <>
     <nav ref={navRef} className="side-nav" aria-label="Navegação principal">
       {sectors.length > 0 && <div className="nav-group">
         <h2>Setores</h2>
-        <ul className="side-sectors">{sectors.map(sector => {
-          const Icon = icons[sector.icon]
-          const open = !collapsed && expanded === sector.id
-          const section = `${navId}-${sector.id}`
-          const selected = active?.sector.id === sector.id
-          return <li key={sector.id}>
-            <button type="button" className={`side-link side-sector-toggle${selected ? ' side-sector-current' : ''}`}
-              title={collapsed ? sector.name : undefined} aria-label={sector.name} aria-expanded={open} aria-controls={section}
-              onClick={() => {
-                setSelection({ locationKey: location.key, sectorId: open ? undefined : sector.id })
-                if (collapsed) onExpand?.()
-              }}>
-              <Icon size={18} aria-hidden="true" /><span>{sector.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
-            </button>
-            <ul id={section} className="side-operations" hidden={!open}>{sector.operations.map(item => {
-              const current = active?.operation?.path === item.path
-              const path = item.projectBook && currentProject ? `${item.path}&${new URLSearchParams({ projeto: currentProject })}` : item.path
-              return <li key={item.path}>
-                <Link to={path} onClick={onNavigate} className="side-operation" aria-current={current ? 'page' : undefined}>
-                  <span>{item.name}</span>{item.planned && <small>Planejado</small>}
-                </Link>
-              </li>
-            })}</ul>
-          </li>
-        })}</ul>
+        <ul className="side-sectors" aria-label="Setores">{sectors.map(renderGroup)}</ul>
       </div>}
+      {settings && <ul className="side-sectors side-settings" aria-label="Configurações do sistema">{renderGroup(settings)}</ul>}
     </nav>
     <div className="side-account">
       <span className="avatar">{initials(user.name)}</span>
@@ -76,7 +84,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   dark: boolean; onTheme: () => void; workspaceError?: Error | null; retry?: () => void
 }) {
   const workspace = useApp()
-  const { state, user, links, sectors, can } = workspace
+  const { state, user, links, navigation, can } = workspace
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('hammer-one:collapsed') === 'yes')
   const [panel, setPanel] = useState<Panel>(null)
   const [search, setSearch] = useState('')
@@ -97,9 +105,9 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   const activity = can('audit', 'read') ? state.activity.slice(0, 8).map(event => ({ ...event, path: '/auditoria' })) : []
   const events = [...requestUpdates, ...activity].sort((left, right) => right.at.localeCompare(left.at)).slice(0, 8)
   const unread = events.some(event => event.at > lastSeen)
-  const active = currentSector(sectors, location.pathname, location.search)
+  const active = currentGroup(navigation, location.pathname, location.search)
   const current = active?.operation ?? links.find(link => link.path === location.pathname)
-  const sectorName = active?.sector.name !== current?.name ? active?.sector.name : undefined
+  const sectorName = active?.group.name !== current?.name ? active?.group.name : undefined
   const results = panel === 'search' ? findWorkspaceMatches(workspace, search) : []
   const close = () => setPanel(null)
 

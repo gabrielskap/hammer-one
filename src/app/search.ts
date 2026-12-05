@@ -54,16 +54,20 @@ function availableRecords({ state, user, links, can, mode }: WorkspaceContext): 
 
 export function findWorkspaceMatches(workspace: WorkspaceContext, input: string): SearchEntry[] {
   const query = normalize(input)
-  if (!query) return workspace.links.slice(0, 8)
-
-  const words = query.split(/\s+/)
-  const operations = workspace.sectors.flatMap(sector => sector.operations.map(item => ({ ...item, terms: sector.name })))
-  const pages = new Map<string, SearchEntry>(workspace.links.map(link => [link.path, link]))
+  const operations = workspace.navigation.flatMap(group => group.subdivisions.flatMap(subdivision => subdivision.operations.map(item => ({
+    ...item, terms: [group.name, subdivision.name].filter(Boolean).join(' '),
+  }))))
+  const ids = new Set(operations.filter(item => !item.scope).map(item => item.id))
+  const pages = new Map<string, SearchEntry>(workspace.links.filter(link => link.id === 'dashboard' || ids.has(link.id))
+    .map(link => [link.path, link]))
   for (const item of operations) {
     const existing = pages.get(item.path)
     if (existing) pages.set(item.path, { ...existing, terms: `${item.name} ${item.terms}` })
     else pages.set(item.path, { ...item, detail: item.terms })
   }
+  if (!query) return [...pages.values()].slice(0, 8)
+
+  const words = query.split(/\s+/)
   const entries = [...pages.values(), ...availableRecords(workspace)]
   return entries.flatMap(entry => {
     const name = normalize(entry.name)

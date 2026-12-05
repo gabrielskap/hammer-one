@@ -127,7 +127,7 @@ O backend está em `server/`, com NestJS, o driver `pg` e migração SQL version
 
 | Área | Funcionalidades da V0.1 |
 | --- | --- |
-| Workspace | Menu recolhível com setores e operações, navegação móvel, busca por operações e registros permitidos (Ctrl/Cmd + K), tema claro e escuro e notificações locais |
+| Workspace | Menu recolhível com oito setores e suas subdivisões, configurações separadas, navegação móvel, busca por operações e registros permitidos (Ctrl/Cmd + K), tema claro e escuro e notificações locais |
 | Dashboard | Gráfico financeiro fictício, indicadores calculados dos projetos e tarefas locais, acessos rápidos e atividade recente conforme o acesso da conta |
 | Usuários | Criar, editar, desativar e reativar, com múltiplos perfis, unidade vinculada, busca, filtro e paginação |
 | Perfis | Criar, editar, duplicar, desativar, reativar e simular acesso por recurso, ação, atributos e data |

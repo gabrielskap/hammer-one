@@ -11,7 +11,6 @@ import { workspaceBooks } from '../domain/books'
 import type { DemoState, User } from '../domain/model'
 import type { PilotAuthentication } from '../domain/pilot'
 import { Dashboard } from '../features/dashboard/Dashboard'
-import { Users } from '../features/admin/Users'
 import { Approvals, Audit } from '../features/workspace/Activity'
 import { PlannedSector } from '../features/workspace/PlannedSector'
 import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
@@ -19,11 +18,12 @@ import { Workspace, useApp, type WorkspaceContext } from './context'
 import { Login } from './Login'
 import { PilotLogin } from './PilotLogin'
 import { areaPath, visibleLinks } from './navigation'
-import { currentSector, visibleSectors } from './sectors'
+import { currentGroup, groupOperations, visibleGroups } from './sectors'
 import { expiredSession, setSession, useSession } from './session'
 import { Shell } from './Shell'
 import { useTheme } from './theme'
 
+const Users = lazy(() => import('../features/admin/Users').then(module => ({ default: module.Users })))
 const Profiles = lazy(() => import('../features/admin/Profiles').then(module => ({ default: module.Profiles })))
 const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
@@ -39,28 +39,36 @@ const areaPages: Partial<Record<AreaId, ComponentType>> = {
 }
 
 function AccessDenied() {
-  const { links, sectors } = useApp()
-  const destination = links.find(item => item.id === 'dashboard') ?? sectors[0]?.operations[0]
+  const { links, navigation } = useApp()
+  const destination = links.find(item => item.id === 'dashboard') ?? navigation.flatMap(groupOperations)[0]
   return <Empty title="Página indisponível" description="A página está desativada ou fora do acesso da conta atual."
     action={destination && <LinkButton to={destination.path} back>Voltar à navegação</LinkButton>} />
 }
 
 function AreaRoute() {
   const { id } = useParams()
-  const { links, sectors } = useApp()
+  const { links, navigation } = useApp()
   const { pathname, search } = useLocation()
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
   if (!links.some(item => item.id === id)) return <AccessDenied />
-  const operation = currentSector(sectors, pathname, search)?.operation
+  const operation = currentGroup(navigation, pathname, search)?.operation
   if (new URLSearchParams(search).has('operacao') && !operation) return <AccessDenied />
-  if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} />
+  if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} title={operation.name} />
   const book = workspaceBooks.find(key => key === area.id)
   if (book) return <RecordPage key={`${book}:${operation?.slug ?? ''}`} book={book} kind={operation?.kind}
     title={operation?.kind ? operation.name : undefined} />
   const Page = areaPages[area.id]
   if (Page) return <Page />
-  return <PlannedSector area={area} />
+  return <PlannedSector title={operation?.name ?? area.name} description={area.description} icon={area.icon} next={area.next} />
+}
+
+function PlannedRoute() {
+  const { navigation } = useApp()
+  const { pathname, search } = useLocation()
+  const operation = currentGroup(navigation, pathname, search)?.operation
+  if (!operation?.scope) return <AccessDenied />
+  return <PlannedSector title={operation.name} description={operation.scope} icon={operation.icon} />
 }
 
 function LegacyArea() {
@@ -144,10 +152,10 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pil
   const { theme, toggle } = useTheme()
   const links = visibleLinks(state, user, pilot ? 'pilot' : 'demo')
   const can: WorkspaceContext['can'] = (resource, action, target = {}) => userAccess(state, user, { resource, action, target })
-  const sectors = visibleSectors(links, state, can)
-  const firstOperation = sectors[0]?.operations[0]
+  const navigation = visibleGroups(links, state, can)
+  const firstOperation = navigation.flatMap(groupOperations)[0]
   const context: WorkspaceContext = {
-    mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links, can, sectors,
+    mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links, can, navigation,
   }
 
   return <Workspace.Provider value={context}>
@@ -157,6 +165,7 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pil
         <Route index element={can('dashboard', 'read') ? <Dashboard /> : firstOperation ? <Navigate to={firstOperation.path} replace /> :
           <Empty title="Nenhum setor disponível" description="A administração pode revisar as permissões da sua conta." />} />
         <Route path="setores/:id" element={<AreaRoute />} />
+        <Route path="planejamento/:sector/:topic" element={<PlannedRoute />} />
         <Route path="modulos" element={<Navigate to="/" replace />} />
         <Route path="modulos/:id" element={<LegacyArea />} />
         <Route path="usuarios" element={context.can('users', 'read') ? <Users /> : <AccessDenied />} />
