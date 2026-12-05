@@ -2,7 +2,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../../app/context'
-import { projectPath } from '../../app/navigation'
+import { areaPath, projectPath } from '../../app/navigation'
 import { activeDate } from '../../domain/access'
 import type { ProjectTask } from '../../domain/model'
 import { projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
@@ -45,12 +45,12 @@ export function Portal() {
     <PageHeading title="Portal do colaborador" description={`Olá, ${user.name.split(' ')[0]}. Consulte suas atividades e os avisos publicados.`} />
     <div className="dashboard-grid">
       <section className="panel">
-        <div className="panel-heading"><div><h2>Minhas tarefas</h2><p>{myTasks.length} em aberto</p></div>{hasLink('tarefas') && <LinkButton to="/modulos/tarefas">Ver calendário</LinkButton>}</div>
+        <div className="panel-heading"><div><h2>Minhas tarefas</h2><p>{myTasks.length} em aberto</p></div>{hasLink('tarefas') && <LinkButton to={areaPath('tarefas')}>Ver calendário</LinkButton>}</div>
         <TaskList tasks={myTasks} today={today} />
       </section>
       <section className="panel">
         <div className="panel-heading"><div><h2>Minhas solicitações</h2><p>{ownRequests.filter(item => item.status === 'pending').length} aguardando análise</p></div></div>
-        {hasLink('solicitacoes') ? <div className="panel-bottom"><LinkButton to="/modulos/solicitacoes">Acompanhar solicitações</LinkButton></div> :
+        {hasLink('solicitacoes') ? <div className="panel-bottom"><LinkButton to={areaPath('solicitacoes')}>Acompanhar solicitações</LinkButton></div> :
           <Empty title="Solicitações indisponíveis" description="A disponibilidade depende das permissões da conta." />}
       </section>
     </div>
@@ -60,13 +60,13 @@ export function Portal() {
         {announcements.length ? <ul className="portal-items">{announcements.slice(0, 4).map(row => <li key={row.id}>
           <strong>{row.title}</strong><p>{row.detail}</p>
         </li>)}</ul> : <Empty title="Sem comunicados" description="Os avisos publicados aparecem aqui." />}
-        {hasLink('conhecimento') && <div className="panel-bottom"><LinkButton to="/modulos/conhecimento">Ver central de comunicados</LinkButton></div>}
+        {hasLink('conhecimento') && <div className="panel-bottom"><LinkButton to={areaPath('conhecimento')}>Ver central de comunicados</LinkButton></div>}
       </section>
       <section className="panel">
         <div className="panel-heading"><div><h2>Documentos publicados</h2><p>Guias, modelos e políticas</p></div></div>
         {documents.length ? <ul className="portal-items">{documents.slice(0, 4).map(row => <li key={row.id}><strong>{row.title}</strong></li>)}</ul> :
           <Empty title="Sem documentos publicados" description="Os documentos disponíveis aparecem aqui." />}
-        {hasLink('documentos') && <div className="panel-bottom"><LinkButton to="/modulos/documentos">Abrir documentos</LinkButton></div>}
+        {hasLink('documentos') && <div className="panel-bottom"><LinkButton to={areaPath('documentos')}>Abrir documentos</LinkButton></div>}
       </section>
     </div>
   </div>

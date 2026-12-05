@@ -5,12 +5,14 @@ import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { projectPath, projectsPath } from '../../app/navigation'
 import { orgAttributes } from '../../domain/access'
+import { bookDefinition, type BookId } from '../../domain/books'
 import { parentTypes } from '../../domain/model'
 import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
 import { draftProjectTarget, projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
-import { Badge, Button, Empty, ErrorText, IconButton, LinkButton, normalize, Notice, PageHeading } from '../../ui/components'
+import { canReadProjectBook } from '../../domain/work-records'
+import { Badge, Button, Empty, ErrorText, Field, IconButton, LinkButton, normalize, Notice, PageHeading } from '../../ui/components'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
-import { ProjectRecords } from '../records/Records'
+import { ProjectRecords, Records } from '../records/Records'
 import './projects.css'
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
@@ -214,4 +216,28 @@ export function Projects() {
   const project = state.org.find(unit => unit.type === 'project' && unit.id === id)
   return project ? <ProjectDetail key={project.id} project={project} /> :
     <section className="panel"><Empty title="Projeto indisponível" description="Confira o endereço ou volte ao diretório." action={<LinkButton to={projectsPath} back>Todos os projetos</LinkButton>} /></section>
+}
+
+export function ProjectOperation({ book }: { book: BookId }) {
+  const { state, can } = useApp()
+  const [params, setParams] = useSearchParams()
+  const projects = state.org.filter(unit => unit.type === 'project' && can('projetos', 'read', projectTarget(state, unit.id)) &&
+    canReadProjectBook(state, can, unit.id, book))
+  const project = projects.find(unit => unit.id === params.get('projeto'))
+
+  return <div className="page-stack">
+    <PageHeading title={bookDefinition(book).title} description="Selecione o projeto que deseja consultar." />
+    {projects.length > 0 ? <section className="panel project-operation-picker">
+      <Field label="Projeto"><select value={project?.id ?? ''} onChange={event => {
+        const next = new URLSearchParams(params)
+        if (event.target.value) next.set('projeto', event.target.value)
+        else next.delete('projeto')
+        setParams(next)
+      }}>
+        <option value="">Selecione um projeto</option>
+        {projects.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+      </select></Field>
+    </section> : <section className="panel"><Empty title="Nenhum projeto disponível" description="A operação exige acesso a um projeto e aos registros desse tipo." /></section>}
+    {project && <Records key={`${book}:${project.id}`} book={book} project={project} title={project.name} embedded />}
+  </div>
 }

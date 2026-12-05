@@ -2,7 +2,7 @@ import { orgTypes } from '../domain/model'
 import { requestTarget } from '../domain/requests'
 import { normalize } from '../ui/components'
 import type { WorkspaceContext } from './context'
-import { projectPath } from './navigation'
+import { areaPath, projectPath } from './navigation'
 import type { NavItem } from './navigation'
 
 type SearchEntry = Pick<NavItem, 'path' | 'name' | 'icon'> & {
@@ -43,7 +43,7 @@ function availableRecords({ state, user, links, can, mode }: WorkspaceContext): 
 
   for (const item of state.approvals) {
     if (visible.has('solicitacoes') && item.ownerId === user.id) {
-      entries.push({ path: recordPath('/modulos/solicitacoes', item.id), name: item.title, detail: 'Minha solicitação', terms: item.team, icon: 'inbox' })
+      entries.push({ path: recordPath(areaPath('solicitacoes'), item.id), name: item.title, detail: 'Minha solicitação', terms: item.team, icon: 'inbox' })
     } else if (visible.has('approvals') && (mode === 'demo' || can('approvals', 'read', requestTarget(state, item)))) {
       entries.push({ path: recordPath('/aprovacoes', item.id), name: item.title, detail: 'Solicitação para análise', terms: item.team, icon: 'approvals' })
     }
@@ -57,7 +57,14 @@ export function findWorkspaceMatches(workspace: WorkspaceContext, input: string)
   if (!query) return workspace.links.slice(0, 8)
 
   const words = query.split(/\s+/)
-  const entries: SearchEntry[] = [...workspace.links, ...availableRecords(workspace)]
+  const operations = workspace.sectors.flatMap(sector => sector.operations.map(item => ({ ...item, terms: sector.name })))
+  const pages = new Map<string, SearchEntry>(workspace.links.map(link => [link.path, link]))
+  for (const item of operations) {
+    const existing = pages.get(item.path)
+    if (existing) pages.set(item.path, { ...existing, terms: `${item.name} ${item.terms}` })
+    else pages.set(item.path, { ...item, detail: item.terms })
+  }
+  const entries = [...pages.values(), ...availableRecords(workspace)]
   return entries.flatMap(entry => {
     const name = normalize(entry.name)
     const text = normalize([entry.name, entry.detail, entry.terms].filter(Boolean).join(' '))

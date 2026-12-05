@@ -66,7 +66,7 @@ test('solicitação percorre envio, análise e notificação do solicitante', as
   await enter(page, 'Consulta demo')
   await page.getByRole('button', { name: 'Notificações não lidas' }).click()
   await page.getByRole('link', { name: new RegExp(`Sua solicitação foi aprovada.*${title}`) }).click()
-  await expect(page).toHaveURL(/modulos\/solicitacoes\?registro=/)
+  await expect(page).toHaveURL(/setores\/solicitacoes\?registro=/)
   await expect(page.getByRole('row', { name: new RegExp(`${title}.*Aprovada`) })).toBeVisible()
 })
 

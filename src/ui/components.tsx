@@ -42,13 +42,13 @@ export function Notice({ children }: { children: ReactNode }) {
   return <p className="success-text" role="status"><Check size={16} />{children}</p>
 }
 
-export function Modal({ title, description, onClose, children, wide = false }: {
-  title: string; description: string; onClose: () => void; children: ReactNode; wide?: boolean
+export function Modal({ title, description, onClose, children, wide = false, drawer = false }: {
+  title: string; description: string; onClose: () => void; children: ReactNode; wide?: boolean; drawer?: boolean
 }) {
   return <Dialog.Root open onOpenChange={open => { if (!open) onClose() }}>
     <Dialog.Portal>
       <Dialog.Overlay className="modal-overlay" />
-      <Dialog.Content className={`modal ${wide ? 'modal-wide' : ''}`} onCloseAutoFocus={event => {
+      <Dialog.Content className={`modal${wide ? ' modal-wide' : ''}${drawer ? ' modal-drawer' : ''}`} onCloseAutoFocus={event => {
         if (document.activeElement !== document.body) return
         const focusTarget = document.querySelector<HTMLElement>('[data-modal-return], .page-heading button, main')
         focusTarget?.focus()

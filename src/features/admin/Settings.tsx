@@ -29,7 +29,7 @@ export function Settings() {
   }
 
   return <form className="page-stack" onSubmit={handleSubmit(submit)} onChange={() => setSaved(false)} noValidate>
-    <PageHeading title="Configurações" description="Personalize o workspace e gerencie a disponibilidade dos módulos."
+    <PageHeading title="Configurações" description="Personalize o workspace e gerencie a disponibilidade das operações."
       action={editable && <Button type="submit" disabled={mutation.isPending}><Save size={17} />{mutation.isPending ? 'Salvando…' : 'Salvar configurações'}</Button>} />
     {saved && <Notice>Configurações salvas neste navegador.</Notice>}
     <ErrorText error={mutation.error} />
@@ -43,7 +43,7 @@ export function Settings() {
       </fieldset>
     </section>
     <section className="panel form-panel">
-      <div className="panel-heading"><div><h2>Disponibilidade dos módulos</h2><p>Controle quais telas planejadas aparecem no catálogo. A conta ainda precisa de permissão de visualização.</p></div><Layers3 size={20} className="muted" /></div>
+      <div className="panel-heading"><div><h2>Disponibilidade das operações</h2><p>Escolha quais telas aparecem no menu de setores para as contas com permissão de visualização.</p></div><Layers3 size={20} className="muted" /></div>
       <div className="settings-groups">
         {groups.map(group => <fieldset key={group} disabled={!editable} className="checklist settings-checks"><legend>{group}</legend>
           {areas.filter(area => area.group === group).map(area => <label key={area.id}><input type="checkbox" value={area.id} {...register('enabledAreas')} /><span>{area.name}</span></label>)}

@@ -1,43 +1,66 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useDemoMutation } from '../api/client'
 import { pilotClient } from '../api/pilot-client'
 import { icons } from '../ui/icons'
 import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
 import { useApp } from './context'
-import { adminLinks, type NavItem } from './navigation'
+import { projectsPath } from './navigation'
 import { Brand } from './Login'
 import { findWorkspaceMatches, recordPath } from './search'
+import { currentSector } from './sectors'
 
 type SessionActions = { signOut: () => void; busySigningOut?: boolean; pilot?: boolean }
 
-function Sidebar({ collapsed = false, onNavigate, signOut, busySigningOut, pilot }: SessionActions & {
-  collapsed?: boolean; onNavigate?: () => void
+function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigningOut, pilot }: SessionActions & {
+  collapsed?: boolean; onExpand?: () => void; onNavigate?: () => void
 }) {
-  const { links, state, user } = useApp()
-  const [expanded, setExpanded] = useState(false)
-  const main = links.filter(link => ['/', '/modulos', '/modulos/solicitacoes', '/aprovacoes', '/modulos/portal', '/modulos/tarefas'].includes(link.path))
-  const admin = links.filter(link => adminLinks.some(item => item.id === link.id))
-  const operations = links.filter(link => link.path.startsWith('/modulos/') && !main.includes(link))
-  const featured = ['financeiro', 'rh-dp', 'projetos', 'importacoes', 'relatorios']
-  const selected = expanded ? operations : operations.filter(item => featured.includes(item.id))
+  const { sectors, state, user } = useApp()
+  const location = useLocation()
+  const active = currentSector(sectors, location.pathname, location.search)
+  const [selection, setSelection] = useState<{ locationKey: string; sectorId?: string }>()
+  const expanded = selection?.locationKey === location.key ? selection.sectorId : active?.sector.id
+  const navId = useId()
+  const navRef = useRef<HTMLElement>(null)
+  const currentProject = location.pathname === projectsPath ? new URLSearchParams(location.search).get('projeto') : null
   const org = state.org.find(unit => unit.id === user.organizationId)
-  function renderLink(item: NavItem) {
-    const Icon = icons[item.icon]
-    return <NavLink key={item.path} end to={item.path} onClick={onNavigate} title={collapsed ? item.name : undefined}
-      aria-label={item.name} className={({ isActive }) => `side-link ${isActive ? 'side-active' : ''}`}>
-      <Icon size={18} /><span>{item.name}</span>
-    </NavLink>
-  }
+
+  useEffect(() => {
+    const selected = navRef.current?.querySelector('[aria-current="page"]')
+    if (selected instanceof HTMLElement) selected.scrollIntoView({ block: 'nearest' })
+  }, [location.key])
+
   return <>
-    <nav className="side-nav" aria-label="Navegação principal">
-      <div className="nav-group"><h2>Workspace</h2>{main.map(renderLink)}</div>
-      {selected.length > 0 && <div className="nav-group"><h2>Operação</h2>{selected.map(renderLink)}
-        {!collapsed && operations.length > selected.length && <button className="side-more" type="button" onClick={() => setExpanded(true)}>Ver mais módulos <ChevronDown size={14} /></button>}
-        {!collapsed && expanded && <button className="side-more" type="button" onClick={() => setExpanded(false)}>Exibir atalhos <ChevronDown size={14} className="rotate-180" /></button>}
+    <nav ref={navRef} className="side-nav" aria-label="Navegação principal">
+      {sectors.length > 0 && <div className="nav-group">
+        <h2>Setores</h2>
+        <ul className="side-sectors">{sectors.map(sector => {
+          const Icon = icons[sector.icon]
+          const open = !collapsed && expanded === sector.id
+          const section = `${navId}-${sector.id}`
+          const selected = active?.sector.id === sector.id
+          return <li key={sector.id}>
+            <button type="button" className={`side-link side-sector-toggle${selected ? ' side-sector-current' : ''}`}
+              title={collapsed ? sector.name : undefined} aria-label={sector.name} aria-expanded={open} aria-controls={section}
+              onClick={() => {
+                setSelection({ locationKey: location.key, sectorId: open ? undefined : sector.id })
+                if (collapsed) onExpand?.()
+              }}>
+              <Icon size={18} aria-hidden="true" /><span>{sector.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
+            </button>
+            <ul id={section} className="side-operations" hidden={!open}>{sector.operations.map(item => {
+              const current = active?.operation?.path === item.path
+              const path = item.projectBook && currentProject ? `${item.path}&${new URLSearchParams({ projeto: currentProject })}` : item.path
+              return <li key={item.path}>
+                <Link to={path} onClick={onNavigate} className="side-operation" aria-current={current ? 'page' : undefined}>
+                  <span>{item.name}</span>{item.planned && <small>Planejado</small>}
+                </Link>
+              </li>
+            })}</ul>
+          </li>
+        })}</ul>
       </div>}
-      {admin.length > 0 && <div className="nav-group"><h2>Administração</h2>{admin.map(renderLink)}</div>}
     </nav>
     <div className="side-account">
       <span className="avatar">{initials(user.name)}</span>
@@ -53,7 +76,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   dark: boolean; onTheme: () => void; workspaceError?: Error | null; retry?: () => void
 }) {
   const workspace = useApp()
-  const { state, user, links, can } = workspace
+  const { state, user, links, sectors, can } = workspace
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('hammer-one:collapsed') === 'yes')
   const [panel, setPanel] = useState<Panel>(null)
   const [search, setSearch] = useState('')
@@ -74,7 +97,9 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   const activity = can('audit', 'read') ? state.activity.slice(0, 8).map(event => ({ ...event, path: '/auditoria' })) : []
   const events = [...requestUpdates, ...activity].sort((left, right) => right.at.localeCompare(left.at)).slice(0, 8)
   const unread = events.some(event => event.at > lastSeen)
-  const current = links.find(link => link.path === location.pathname)
+  const active = currentSector(sectors, location.pathname, location.search)
+  const current = active?.operation ?? links.find(link => link.path === location.pathname)
+  const sectorName = active?.sector.name !== current?.name ? active?.sector.name : undefined
   const results = panel === 'search' ? findWorkspaceMatches(workspace, search) : []
   const close = () => setPanel(null)
 
@@ -113,18 +138,19 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Pular para o conteúdo</a>
     <aside className="sidebar" aria-label="Menu lateral">
-      <div className="side-brand"><Brand /><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
+      <div className="side-brand"><Link to="/" aria-label="Ir para a página inicial"><Brand /></Link><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
         {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
       </IconButton></div>
-      <Sidebar collapsed={collapsed} {...session} />
+      <Sidebar collapsed={collapsed} onExpand={toggleSidebar} {...session} />
     </aside>
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumbs">
           <IconButton className="mobile-trigger" label="Abrir menu" onClick={() => setPanel('menu')}><Menu size={21} /></IconButton>
-          <div className="mobile-brand"><Brand adaptive /></div>
+          <Link className="mobile-brand" to="/" aria-label="Ir para a página inicial"><Brand adaptive /></Link>
           <span className="crumb-root">{state.settings.workspaceName}</span>
-          <ChevronRight size={14} className="crumb-chevron" />
+          <ChevronRight size={14} className="crumb-chevron" aria-hidden="true" />
+          {sectorName && <><span className="crumb-sector">{sectorName}</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
           <strong>{current?.name ?? 'Workspace'}</strong>
         </div>
         <div className="top-actions">
@@ -145,10 +171,10 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
       </main>
       <footer className="workspace-footer"><span>Hammer One</span><span>{session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'}</span></footer>
     </div>
-    {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre páginas, módulos e registros disponíveis para sua conta." onClose={close}>
+    {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre operações e registros disponíveis para sua conta." onClose={close}>
       <div className="form-body">
         <form onSubmit={event => { event.preventDefault(); if (results[0]) { navigate(results[0].path); close() } }}>
-          <input autoFocus type="search" aria-label="Página, módulo ou registro" value={search} onChange={event => setSearch(event.target.value)} placeholder="Busque por nome, e-mail ou código…" />
+          <input autoFocus type="search" aria-label="Setor, operação ou registro" value={search} onChange={event => setSearch(event.target.value)} placeholder="Busque por nome, e-mail ou código…" />
         </form>
         {search.trim() && <span role="status" className="sr-only">{results.length} {results.length === 1 ? 'resultado' : 'resultados'}</span>}
         <div className="search-results">
@@ -170,7 +196,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
           : <Empty title="Nenhuma notificação" description="As atualizações disponíveis aparecerão aqui." />}
       </div>
     </Modal>}
-    {panel === 'menu' && <Modal title="Menu" description="Navegação do workspace." onClose={close}>
+    {panel === 'menu' && <Modal title="Menu" description="Escolha um setor para ver suas operações." onClose={close} drawer>
       <div className="mobile-nav"><Sidebar onNavigate={close} {...session} /></div>
     </Modal>}
     {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'} onClose={close}>

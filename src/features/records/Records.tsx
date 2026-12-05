@@ -10,7 +10,7 @@ import { workRecordFields } from '../../domain/model'
 import type { OrgUnit, WorkRecord, WorkRecordInput } from '../../domain/model'
 import { hundredthsOfHour, projectHoursData, projectHoursInputSchema } from '../../domain/project-hours'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
-import { canReadWorkRecord, workRecordTarget } from '../../domain/work-records'
+import { canReadProjectBook, canReadWorkRecord, workRecordTarget } from '../../domain/work-records'
 import { Badge, Button, Empty, ErrorText, Field, FormFooter, IconButton, Modal, normalize, Notice, PageHeading } from '../../ui/components'
 import './records.css'
 
@@ -34,8 +34,8 @@ function displayNumber(record: WorkRecord) {
   return amount
 }
 
-function RecordEditor({ book, projectId, row, onClose, onSaved }: {
-  book: BookId; projectId: string; row?: WorkRecord; onClose: () => void; onSaved: () => void
+function RecordEditor({ book, projectId, kind, row, onClose, onSaved }: {
+  book: BookId; projectId: string; kind?: string; row?: WorkRecord; onClose: () => void; onSaved: () => void
 }) {
   const { state, user, can, mode } = useApp()
   const pilotHours = mode === 'pilot' && book === projectHoursBook
@@ -52,7 +52,7 @@ function RecordEditor({ book, projectId, row, onClose, onSaved }: {
   const { register, handleSubmit, formState: { errors } } = useForm<WorkRecordInput>({
     resolver: zodResolver(pilotHours ? hoursFormFields : workRecordFields),
     defaultValues: row ?? {
-      book, projectId, title: '', kind: definition.kinds[0], ownerId: initialOwner,
+      book, projectId, title: '', kind: kind ?? definition.kinds[0], ownerId: initialOwner,
       date: '', number: '', reference: '', status: pilotHours ? 'tracking' : 'draft', detail: '',
     },
   })
@@ -70,7 +70,7 @@ function RecordEditor({ book, projectId, row, onClose, onSaved }: {
       <Field label="Título" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
       <div className="form-grid">
         <Field label="Tipo de registro" error={errors.kind?.message}><select {...register('kind')}>
-          {definition.kinds.map(kind => <option key={kind}>{kind}</option>)}
+          {(kind && !row ? [kind] : definition.kinds).map(value => <option key={value}>{value}</option>)}
         </select></Field>
         {!pilotHours && <Field label="Situação"><select {...register('status')}>
           {recordStatuses.map(status => <option key={status} value={status}>{bookStatuses(book)[status]}</option>)}
@@ -106,7 +106,9 @@ function downloadDocument(row: WorkRecord) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function Records({ book, project, embedded = false }: { book: BookId; project?: OrgUnit; embedded?: boolean }) {
+export function Records({ book, project, kind, title, embedded = false }: {
+  book: BookId; project?: OrgUnit; kind?: string; title?: string; embedded?: boolean
+}) {
   const { state, can, user, mode } = useApp()
   const pilotHours = mode === 'pilot' && book === projectHoursBook
   const [search, setSearch] = useState('')
@@ -118,9 +120,11 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
   const [saved, setSaved] = useState(false)
   const projectId = project?.id ?? ''
   const definition = bookDefinition(book)
+  const heading = title ?? definition.title
   const resource = bookResource(book)
   const statuses = bookStatuses(book)
-  const rows = state.workRecords.filter(row => row.book === book && row.projectId === projectId && canReadWorkRecord(state, can, row, mode))
+  const rows = state.workRecords.filter(row => row.book === book && row.projectId === projectId && (!kind || row.kind === kind) &&
+    canReadWorkRecord(state, can, row, mode))
   const query = normalize(search)
   const results = rows.filter(row => (status === 'all' || row.status === status) &&
     (!startsOn || row.date >= startsOn) && (!endsOn || row.date <= endsOn) &&
@@ -140,18 +144,18 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
   const openEditor = (row: 'new' | WorkRecord) => { setEditing(row); setSaved(false) }
   const createButton = canCreate && <Button onClick={() => openEditor('new')}><Plus size={16} /> {pilotHours ? 'Lançar horas' : 'Novo registro'}</Button>
   const totalHours = pilotHours ? results.reduce((total, row) => total + hundredthsOfHour(row.number), 0) : 0
-  const description = mode === 'demo' ? definition.description :
+  const description = kind ? 'Consulte os registros por situação ou cadastre um novo.' : mode === 'demo' ? definition.description :
     pilotHours ? 'Consulte as horas registradas neste projeto.' :
     definition.publication ? 'Gerencie o conteúdo publicado e seus rascunhos.' :
     book === 'financeiro' ? 'Consulte lançamentos, vencimentos e valores em aberto.' :
     'Consulte e edite os registros disponíveis para sua conta.'
 
-  return <section className={`page-stack ${embedded ? 'record-embedded' : ''}`} aria-label={definition.title}>
-    {embedded ? <div className="record-heading"><div><h2>{definition.title}</h2><p className="muted">{description}</p></div>{createButton}</div> :
-      <PageHeading title={definition.title} description={description} action={createButton} />}
+  return <section className={`page-stack ${embedded ? 'record-embedded' : ''}`} aria-label={heading}>
+    {embedded ? <div className="record-heading"><div><h2>{heading}</h2><p className="muted">{description}</p></div>{createButton}</div> :
+      <PageHeading title={heading} description={description} action={createButton} />}
     {saved && <Notice>Registro salvo.</Notice>}
     <div className="filter-line">
-      <label className="filter-search"><Search size={17} /><input type="search" aria-label={`Buscar em ${definition.title}`}
+      <label className="filter-search"><Search size={17} /><input type="search" aria-label={`Buscar em ${heading}`}
         placeholder="Buscar registros…" value={search} onChange={event => setSearch(event.target.value)} /></label>
       {!pilotHours && <select className="compact-select" aria-label="Filtrar registros por situação" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="all">Todas as situações</option>{recordStatuses.map(value => <option value={value} key={value}>{statuses[value]}</option>)}
@@ -168,8 +172,8 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
       </div>
     </>}
     {book === 'financeiro' && <div className="record-totals">
-      {definition.kinds.map(kind => <div className="panel record-total" key={kind}><span>{kind} · registros filtrados</span>
-        <strong>{currency.format(results.filter(row => row.kind === kind && row.status !== 'closed')
+      {(kind ? [kind] : definition.kinds).map(value => <div className="panel record-total" key={value}><span>{value} · registros filtrados</span>
+        <strong>{currency.format(results.filter(row => row.kind === value && row.status !== 'closed')
           .reduce((cents, row) => cents + Math.round(Number(row.number) * 100), 0) / 100)}</strong><small>Valor em aberto</small>
       </div>)}
     </div>}
@@ -193,7 +197,7 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
       </article>)}
     </div> : <div className="panel"><Empty title={pilotHours ? 'Nenhum apontamento encontrado' : 'Nenhum registro encontrado'}
       description={pilotHours ? 'Os apontamentos visíveis no período aparecem aqui.' : 'Revise os filtros para consultar os registros disponíveis.'} /></div>}
-    {editing && <RecordEditor book={book} projectId={projectId} row={editing === 'new' ? undefined : editing}
+    {editing && <RecordEditor book={book} projectId={projectId} kind={kind} row={editing === 'new' ? undefined : editing}
       onClose={() => setEditing(undefined)} onSaved={() => {
         setEditing(undefined); setSearch(''); setStatus('all'); setStartsOn(''); setEndsOn(''); setSaved(true)
       }} />}
@@ -209,8 +213,7 @@ export function Records({ book, project, embedded = false }: { book: BookId; pro
 export function ProjectRecords({ project }: { project: OrgUnit }) {
   const { state, can } = useApp()
   const [selected, setSelected] = useState<BookId>()
-  const eligible = projectBooks.filter(book => can(book, 'read', projectTarget(state, project.id, '')) ||
-    state.users.some(user => can(book, 'read', projectTarget(state, project.id, user.id))))
+  const eligible = projectBooks.filter(book => canReadProjectBook(state, can, project.id, book))
   const current = eligible.find(book => book === selected) ?? eligible[0]
   if (!current) return null
 

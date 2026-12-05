@@ -12,18 +12,25 @@ async function open(page: Page, path: string) {
   await page.goto(`/#${path}`)
 }
 
+async function openNavigation(page: Page) {
+  const mobileMenu = page.getByRole('button', { name: 'Abrir menu' })
+  if (await mobileMenu.isVisible()) await mobileMenu.click()
+  return page.getByRole('navigation', { name: 'Navegação principal' })
+}
+
 test('marca oficial, layout responsivo, gráfico, busca e tema', async ({ page }, testInfo) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await enter(page)
-  const explore = page.getByRole('link', { name: 'Explorar módulos' })
+  const explore = page.getByRole('link', { name: 'Abrir lista de projetos' })
   await expect(explore).toHaveCSS('background-color', 'rgb(4, 205, 108)')
   await expect(explore).toHaveCSS('color', 'rgb(8, 60, 107)')
   await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   if (testInfo.project.name === 'mobile') {
     await expect(page.getByRole('img', { name: 'Hammer Consult' })).toHaveAttribute('src', /hammer-consult-color.png/)
-    await page.getByRole('button', { name: 'Abrir menu' }).click()
-    await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Usuários', exact: true })).toBeVisible()
+    const nav = await openNavigation(page)
+    await nav.getByRole('button', { name: 'Administração', exact: true }).click()
+    await expect(nav.getByRole('link', { name: 'Usuários', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Fechar' }).click()
   } else {
     await expect(page.getByRole('img', { name: 'Hammer Consult' })).toHaveAttribute('src', /hammer-consult-white.png/)
@@ -52,13 +59,49 @@ test('marca oficial, layout responsivo, gráfico, busca e tema', async ({ page }
 test('conta de consulta tem navegação restrita e não analisa solicitações', async ({ page }) => {
   await enter(page, 'Consulta demo')
   await expect(page.getByRole('heading', { name: 'Panorama financeiro' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Explorar módulos' }).click()
-  await expect(page.getByRole('link', { name: /Projetos e Operações/ }).last()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Financeiro', exact: true })).toHaveCount(0)
+  const nav = await openNavigation(page)
+  await expect(nav.getByRole('button', { name: 'Financeiro', exact: true })).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: 'Administração', exact: true })).toHaveCount(0)
+  await nav.getByRole('button', { name: 'Projetos', exact: true }).click()
+  await nav.getByRole('link', { name: 'Lista de projetos', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Projetos e Operações', exact: true })).toBeVisible()
   await open(page, '/usuarios')
   await expect(page.getByRole('heading', { name: 'Página indisponível' })).toBeVisible()
   await open(page, '/aprovacoes')
   await expect(page.getByRole('button', { name: 'Analisar', exact: true })).toHaveCount(0)
+})
+
+test('abre operações de setores, mantém o projeto selecionado e redireciona o catálogo antigo', async ({ page }) => {
+  await enter(page)
+  const nav = await openNavigation(page)
+  await expect(nav.getByRole('heading', { name: 'Setores' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Módulos', exact: true })).toHaveCount(0)
+  const finance = nav.getByRole('button', { name: 'Financeiro', exact: true })
+  await expect(finance).toHaveAttribute('aria-expanded', 'false')
+  await finance.click()
+  await expect(finance).toHaveAttribute('aria-expanded', 'true')
+  await nav.getByRole('link', { name: 'Contas a receber', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Contas a receber', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Parcela de serviço demonstrativo' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Licença demonstrativa de ferramentas' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Novo registro' }).click()
+  await expect(page.getByRole('dialog').getByLabel('Tipo de registro')).toHaveValue('Conta a receber')
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await openNavigation(page)
+  await expect(nav.getByRole('link', { name: 'Contas a receber', exact: true })).toHaveAttribute('aria-current', 'page')
+  const projects = nav.getByRole('button', { name: 'Projetos', exact: true })
+  await projects.click()
+  await expect(finance).toHaveAttribute('aria-expanded', 'false')
+  await nav.getByRole('link', { name: 'Apontamentos de horas', exact: true }).click()
+  const projectPicker = page.getByRole('combobox', { name: 'Projeto', exact: true })
+  await projectPicker.selectOption('project-01')
+  await expect(page.getByRole('heading', { name: 'Revisão dos materiais do piloto' })).toBeVisible()
+  await openNavigation(page)
+  await nav.getByRole('link', { name: 'Medições', exact: true }).click()
+  await expect(projectPicker).toHaveValue('project-01')
+  await expect(page.getByRole('heading', { name: 'Revisão da lista de entregas' })).toBeVisible()
+  await open(page, '/modulos')
+  await expect(page.getByRole('heading', { name: 'Visão geral', exact: true })).toBeVisible()
 })
 
 test('cadastros, escopo ABAC, duplicação e desativação persistem localmente', async ({ page }) => {

@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, Layers3, ListChecks, Plus, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, ListChecks, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { HammerApi } from '../../api/contract'
 import { useApp } from '../../app/context'
-import { projectPath, projectsPath } from '../../app/navigation'
+import { areaPath, projectPath, projectsPath } from '../../app/navigation'
 import { financeSeries } from '../../domain/finance'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { requestTarget } from '../../domain/requests'
 import { Badge, Button, ErrorText, LinkButton, Loading } from '../../ui/components'
-import { icons } from '../../ui/icons'
 import { ActivityList } from '../workspace/Activity'
 
 type DashboardData = Awaited<ReturnType<HammerApi['getDashboard']>>
@@ -89,14 +88,12 @@ export function Dashboard() {
   const percent = trend === undefined ? '' : new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(trend)
   const cards = [
     { show: financeVisible && last, label: pilot ? 'Contas a receber' : 'Receitas demo', value: last ? (pilot ? exactMoney : money).format(last.income * 1000) : '',
-      note: pilot ? `Em aberto · ${last?.month ?? ''}` : 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: '/modulos/financeiro' },
+      note: pilot ? `Em aberto · ${last?.month ?? ''}` : 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: areaPath('financeiro') },
     { show: projectsVisible, label: 'Projetos ativos', value: activeProjects.length, note: 'Da estrutura organizacional', icon: BriefcaseBusiness, color: 'blue', path: projectsPath },
     { show: tasksVisible, label: 'Tarefas de projetos concluídas', value: `${progress.done} de ${progress.total}`, note: 'Nos projetos ativos', icon: ListChecks, color: 'mint', path: projectsPath },
     { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados`, icon: UsersRound, color: 'mint', path: '/usuarios' },
     { show: approvalsVisible, label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações para análise', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
   ].filter(item => item.show)
-  const operational = links.filter(link => link.path.startsWith('/modulos/'))
-  const highlights = ['solicitacoes', 'importacoes', 'relatorios', 'projetos'].map(id => operational.find(item => item.id === id)).filter(item => item !== undefined)
 
   return <div className="dashboard page-stack">
     <header className="dashboard-heading">
@@ -107,8 +104,8 @@ export function Dashboard() {
       <div className="welcome-art" aria-hidden="true"><i /><i /><i /><i /><i /></div>
       <div className="welcome-content">
         <h2>Olá, {user.name.split(' ')[0]}.</h2>
-        <p>Bem-vindo ao {state.settings.workspaceName}. Explore os módulos e gerencie a estrutura corporativa em um único lugar.</p>
-        <Link to="/modulos" className="welcome-link">Explorar módulos <ArrowRight size={16} /></Link>
+        <p>Bem-vindo ao {state.settings.workspaceName}. Acesse as operações de cada setor pelo menu lateral.</p>
+        {projectsVisible && <Link to={projectsPath} className="welcome-link">Abrir lista de projetos <ArrowRight size={16} /></Link>}
       </div>
     </section>
     {error && <div className="panel p-4"><ErrorText error={error} /><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
@@ -144,18 +141,9 @@ export function Dashboard() {
         </Link>
       </li>)}</ul>
     </section>}
-    {(can('audit', 'read') || highlights.length > 0) && <div className={`dashboard-grid ${!can('audit', 'read') || !highlights.length ? 'dashboard-grid-single' : ''}`}>
-      {can('audit', 'read') && <section className="panel">
-        <div className="panel-heading"><div><h2>Atividade recente</h2><p>{mode === 'pilot' ? 'Alterações registradas no servidor' : 'Alterações registradas no ambiente demo'}</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
-        <ActivityList events={state.activity.slice(0, 4)} timeZone={state.settings.timeZone} />
-      </section>}
-      {highlights.length > 0 && <section className="panel shortcuts-panel">
-        <div className="panel-heading"><div><h2>Módulos em destaque</h2></div><Layers3 className="muted" size={19} /></div>
-        <div className="shortcut-list">{highlights.map(item => { const Icon = icons[item.icon]; return <Link to={item.path} key={item.id}>
-          <span className="tile-icon tile-mint"><Icon size={17} /></span><span><strong>{item.name}</strong></span><ArrowRight size={16} />
-        </Link> })}</div>
-        <div className="panel-bottom"><Link className="text-link" to="/modulos"><Plus size={15} /> Ver catálogo de módulos</Link></div>
-      </section>}
-    </div>}
+    {can('audit', 'read') && <section className="panel">
+      <div className="panel-heading"><div><h2>Atividade recente</h2><p>{mode === 'pilot' ? 'Alterações registradas no servidor' : 'Alterações registradas no ambiente demo'}</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
+      <ActivityList events={state.activity.slice(0, 4)} timeZone={state.settings.timeZone} />
+    </section>}
   </div>
 }

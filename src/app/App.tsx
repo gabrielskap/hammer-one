@@ -1,5 +1,5 @@
 import { lazy, useEffect, useRef, type ComponentType } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { pilotMode, stateKey, useWorkspace } from '../api/client'
 import { ApiIssue } from '../api/http-demo'
@@ -13,12 +13,13 @@ import type { PilotAuthentication } from '../domain/pilot'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { Users } from '../features/admin/Users'
 import { Approvals, Audit } from '../features/workspace/Activity'
-import { ModuleCatalog, PlannedModule } from '../features/workspace/Modules'
+import { PlannedSector } from '../features/workspace/PlannedSector'
 import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
 import { Workspace, useApp, type WorkspaceContext } from './context'
 import { Login } from './Login'
 import { PilotLogin } from './PilotLogin'
-import { visibleLinks } from './navigation'
+import { areaPath, visibleLinks } from './navigation'
+import { currentSector, visibleSectors } from './sectors'
 import { expiredSession, setSession, useSession } from './session'
 import { Shell } from './Shell'
 import { useTheme } from './theme'
@@ -27,7 +28,8 @@ const Profiles = lazy(() => import('../features/admin/Profiles').then(module => 
 const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
 const RecordPage = lazy(() => import('../features/records/Records').then(module => ({ default: module.Records })))
-const demoPages: Partial<Record<AreaId, ComponentType>> = {
+const ProjectOperation = lazy(() => import('../features/projects/Projects').then(module => ({ default: module.ProjectOperation })))
+const areaPages: Partial<Record<AreaId, ComponentType>> = {
   projetos: lazy(() => import('../features/projects/Projects').then(module => ({ default: module.Projects }))),
   importacoes: lazy(() => import('../features/imports/Imports').then(module => ({ default: module.Imports }))),
   solicitacoes: lazy(() => import('../features/workspace/Requests').then(module => ({ default: module.Requests }))),
@@ -37,20 +39,34 @@ const demoPages: Partial<Record<AreaId, ComponentType>> = {
 }
 
 function AccessDenied() {
-  return <Empty title="Página indisponível" description="A página está desativada ou fora do acesso da conta atual." action={<LinkButton to="/modulos" back>Ver módulos disponíveis</LinkButton>} />
+  const { links, sectors } = useApp()
+  const destination = links.find(item => item.id === 'dashboard') ?? sectors[0]?.operations[0]
+  return <Empty title="Página indisponível" description="A página está desativada ou fora do acesso da conta atual."
+    action={destination && <LinkButton to={destination.path} back>Voltar à navegação</LinkButton>} />
 }
 
 function AreaRoute() {
   const { id } = useParams()
-  const { links } = useApp()
+  const { links, sectors } = useApp()
+  const { pathname, search } = useLocation()
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
   if (!links.some(item => item.id === id)) return <AccessDenied />
+  const operation = currentSector(sectors, pathname, search)?.operation
+  if (new URLSearchParams(search).has('operacao') && !operation) return <AccessDenied />
+  if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} />
   const book = workspaceBooks.find(key => key === area.id)
-  if (book) return <RecordPage key={book} book={book} />
-  const Page = demoPages[area.id]
+  if (book) return <RecordPage key={`${book}:${operation?.slug ?? ''}`} book={book} kind={operation?.kind}
+    title={operation?.kind ? operation.name : undefined} />
+  const Page = areaPages[area.id]
   if (Page) return <Page />
-  return <PlannedModule area={area} />
+  return <PlannedSector area={area} />
+}
+
+function LegacyArea() {
+  const { id } = useParams()
+  const { search } = useLocation()
+  return id ? <Navigate to={{ pathname: areaPath(id), search }} replace /> : <Navigate to="/" replace />
 }
 
 function NotFound() {
@@ -127,18 +143,22 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pil
 }) {
   const { theme, toggle } = useTheme()
   const links = visibleLinks(state, user, pilot ? 'pilot' : 'demo')
+  const can: WorkspaceContext['can'] = (resource, action, target = {}) => userAccess(state, user, { resource, action, target })
+  const sectors = visibleSectors(links, state, can)
+  const firstOperation = sectors[0]?.operations[0]
   const context: WorkspaceContext = {
-    mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links,
-    can: (resource, action, target = {}) => userAccess(state, user, { resource, action, target }),
+    mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links, can, sectors,
   }
 
   return <Workspace.Provider value={context}>
     <Routes>
       <Route element={<Shell key={user.id} dark={theme === 'dark'} onTheme={toggle} workspaceError={error}
         retry={retry} signOut={signOut} busySigningOut={busySigningOut} pilot={pilot} />}>
-        <Route index element={context.can('dashboard', 'read') ? <Dashboard /> : <Navigate to="/modulos" replace />} />
-        <Route path="modulos" element={<ModuleCatalog />} />
-        <Route path="modulos/:id" element={<AreaRoute />} />
+        <Route index element={can('dashboard', 'read') ? <Dashboard /> : firstOperation ? <Navigate to={firstOperation.path} replace /> :
+          <Empty title="Nenhum setor disponível" description="A administração pode revisar as permissões da sua conta." />} />
+        <Route path="setores/:id" element={<AreaRoute />} />
+        <Route path="modulos" element={<Navigate to="/" replace />} />
+        <Route path="modulos/:id" element={<LegacyArea />} />
         <Route path="usuarios" element={context.can('users', 'read') ? <Users /> : <AccessDenied />} />
         <Route path="perfis" element={context.can('profiles', 'read') ? <Profiles /> : <AccessDenied />} />
         <Route path="organizacao" element={context.can('organization', 'read') ? <Organization /> : <AccessDenied />} />

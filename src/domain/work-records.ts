@@ -1,10 +1,14 @@
 import { orgAttributes } from './access'
 import type { Attributes } from './access'
-import { bookArea, bookDefinition, bookResource } from './books'
+import { bookArea, bookDefinition, bookResource, type BookId } from './books'
 import type { DemoState, WorkRecordInput } from './model'
 import { projectTarget } from './projects'
 
 type Can = (resource: string, action: 'read' | 'update', target?: Attributes) => boolean
+
+export function canReadProjectBook(state: Pick<DemoState, 'org' | 'users' | 'projectPlans'>, can: Can, projectId: string, book: BookId) {
+  return ['', ...state.users.map(user => user.id)].some(owner => can(book, 'read', projectTarget(state, projectId, owner)))
+}
 
 export function workRecordTarget(state: Pick<DemoState, 'org' | 'users' | 'projectPlans'>, input: Pick<WorkRecordInput, 'ownerId' | 'projectId'> & { scopeUnitId?: string }): Attributes {
   if (input.projectId) return projectTarget(state, input.projectId, input.ownerId)

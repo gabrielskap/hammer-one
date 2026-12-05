@@ -4,6 +4,7 @@ import type { PilotAuthentication } from '../domain/pilot'
 import type { Action } from '../domain/catalog'
 import type { Attributes } from '../domain/access'
 import type { NavItem } from './navigation'
+import type { VisibleSector } from './sectors'
 
 export type WorkspaceContext = {
   mode: 'demo' | 'pilot'
@@ -11,6 +12,7 @@ export type WorkspaceContext = {
   state: DemoState
   user: User
   links: NavItem[]
+  sectors: VisibleSector[]
   can: (resource: string, action: Action, target?: Attributes) => boolean
 }
 
