@@ -1,31 +1,33 @@
 import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useDemoMutation } from '../api/client'
 import { pilotClient } from '../api/pilot-client'
 import { icons } from '../ui/icons'
 import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
 import { useApp } from './context'
-import { projectsPath } from './navigation'
+import type { NavItem } from './navigation'
 import { Brand } from './Login'
 import { findWorkspaceMatches, recordPath } from './search'
-import { currentGroup, settingsGroupId, type VisibleGroup } from './sectors'
+import { currentGroup, settingsGroupId } from './sectors'
 
 type SessionActions = { signOut: () => void; busySigningOut?: boolean; pilot?: boolean }
+const workspaceShortcutIds = ['dashboard', 'approvals', 'solicitacoes', 'portal', 'tarefas']
 
 function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigningOut, pilot }: SessionActions & {
   collapsed?: boolean; onExpand?: () => void; onNavigate?: () => void
 }) {
-  const { navigation, state, user } = useApp()
+  const { links, navigation, state, user } = useApp()
   const location = useLocation()
   const active = currentGroup(navigation, location.pathname, location.search)
-  const [selection, setSelection] = useState<{ locationKey: string; groupId?: string }>()
-  const expanded = selection?.locationKey === location.key ? selection.groupId : active?.group.id
+  const [selection, setSelection] = useState<{ locationKey: string; open: boolean }>()
+  const settingsActive = active?.group.id === settingsGroupId
+  const settingsOpen = !collapsed && (selection?.locationKey === location.key ? selection.open : settingsActive)
   const navId = useId()
   const navRef = useRef<HTMLElement>(null)
-  const currentProject = location.pathname === projectsPath ? new URLSearchParams(location.search).get('projeto') : null
   const org = state.org.find(unit => unit.id === user.organizationId)
-  const sectors = navigation.filter(group => group.id !== settingsGroupId)
+  const workspace = links.filter(item => workspaceShortcutIds.includes(item.id))
+  const areas = links.filter(item => item.path.startsWith('/setores/') && !workspaceShortcutIds.includes(item.id))
   const settings = navigation.find(group => group.id === settingsGroupId)
 
   useEffect(() => {
@@ -33,42 +35,39 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
     if (selected instanceof HTMLElement) selected.scrollIntoView({ block: 'nearest' })
   }, [location.key])
 
-  function renderGroup(group: VisibleGroup) {
-    const Icon = icons[group.icon]
-    const open = !collapsed && expanded === group.id
-    const panel = `${navId}-${group.id}`
-    const selected = active?.group.id === group.id
-    return <li key={group.id}>
-      <button type="button" className={`side-link side-sector-toggle${selected ? ' side-sector-current' : ''}`}
-        title={collapsed ? group.name : undefined} aria-label={group.name} aria-expanded={open} aria-controls={panel}
-        onClick={() => {
-          setSelection({ locationKey: location.key, groupId: open ? undefined : group.id })
-          if (collapsed) onExpand?.()
-        }}>
-        <Icon size={18} aria-hidden="true" /><span>{group.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
-      </button>
-      <div id={panel} className="side-operations" hidden={!open}>{group.subdivisions.map((subdivision, index) => <div key={subdivision.name ?? index}>
-        {subdivision.name && <div className="side-subdivision">{subdivision.name}</div>}
-        <ul>{subdivision.operations.map(item => {
-          const current = active?.operation?.path === item.path
-          const path = item.projectBook && currentProject ? `${item.path}&${new URLSearchParams({ projeto: currentProject })}` : item.path
-          return <li key={item.path}>
-            <Link to={path} onClick={onNavigate} className="side-operation" aria-current={current ? 'page' : undefined}>
-              <span>{item.name}</span>{item.planned && <small>Planejado</small>}
-            </Link>
-          </li>
-        })}</ul>
-      </div>)}</div>
-    </li>
+  function renderShortcut(item: NavItem) {
+    const Icon = icons[item.icon]
+    return <li key={item.id}><NavLink to={item.path} end onClick={onNavigate} className="side-link" aria-label={item.name}
+      title={collapsed ? item.name : undefined}><Icon size={17} aria-hidden="true" /><span>{item.name}</span></NavLink></li>
   }
 
   return <>
     <nav ref={navRef} className="side-nav" aria-label="Navegação principal">
-      {sectors.length > 0 && <div className="nav-group">
-        <h2>Setores</h2>
-        <ul className="side-sectors" aria-label="Setores">{sectors.map(renderGroup)}</ul>
+      <div className="side-scroll">
+        {workspace.length > 0 && <div className="nav-group">
+          <h2>Workspace</h2><ul aria-label="Workspace">{workspace.map(renderShortcut)}</ul>
+        </div>}
+        {areas.length > 0 && <div className="nav-group">
+          <h2>Setores</h2><ul aria-label="Setores">{areas.map(renderShortcut)}</ul>
+        </div>}
+      </div>
+      {settings && <div className="side-settings">
+        <button type="button" className={`side-link side-settings-toggle${settingsActive ? ' side-settings-current' : ''}`}
+          title={collapsed ? settings.name : undefined} aria-label={settings.name} aria-expanded={settingsOpen} aria-controls={navId}
+          onClick={() => {
+            setSelection({ locationKey: location.key, open: !settingsOpen })
+            if (collapsed) onExpand?.()
+          }}>
+          <icons.settings size={17} aria-hidden="true" /><span>{settings.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
+        </button>
+        <div id={navId} className="side-operations" hidden={!settingsOpen}>{settings.subdivisions.map((subdivision, index) => <div key={subdivision.name ?? index}>
+          {subdivision.name && <div className="side-subdivision">{subdivision.name}</div>}
+          <ul>{subdivision.operations.map(item => <li key={item.path}>
+            <Link to={item.path} onClick={onNavigate} className="side-operation"
+              aria-current={active?.operation?.path === item.path ? 'page' : undefined}>{item.name}</Link>
+          </li>)}</ul>
+        </div>)}</div>
       </div>}
-      {settings && <ul className="side-sectors side-settings" aria-label="Configurações do sistema">{renderGroup(settings)}</ul>}
     </nav>
     <div className="side-account">
       <span className="avatar">{initials(user.name)}</span>
@@ -204,7 +203,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
           : <Empty title="Nenhuma notificação" description="As atualizações disponíveis aparecerão aqui." />}
       </div>
     </Modal>}
-    {panel === 'menu' && <Modal title="Menu" description="Escolha um setor para ver suas operações." onClose={close} drawer>
+    {panel === 'menu' && <Modal title="Menu" description="Selecione a página que deseja abrir." onClose={close} drawer>
       <div className="mobile-nav"><Sidebar onNavigate={close} {...session} /></div>
     </Modal>}
     {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'} onClose={close}>

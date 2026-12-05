@@ -98,7 +98,7 @@ export function groupOperations(group: VisibleGroup) {
 
 export function configurableAreas() {
   const seen = new Set<string>()
-  return groupOrder.flatMap(group => {
+  const groups = groupOrder.flatMap(group => {
     const groupAreas = group.subdivisions.flatMap(subdivision => subdivision.operations.flatMap(operation => {
       if (seen.has(operation.id)) return []
       const area = areas.find(item => item.id === operation.id)
@@ -108,6 +108,8 @@ export function configurableAreas() {
     }))
     return groupAreas.length ? [{ name: group.name, areas: groupAreas }] : []
   })
+  const additional = areas.filter(area => !seen.has(area.id))
+  return additional.length ? [...groups, { name: 'Outras áreas', areas: additional }] : groups
 }
 
 export function visibleGroups(links: NavItem[], state: DemoState, can: WorkspaceContext['can']): VisibleGroup[] {

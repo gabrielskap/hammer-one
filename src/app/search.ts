@@ -57,9 +57,7 @@ export function findWorkspaceMatches(workspace: WorkspaceContext, input: string)
   const operations = workspace.navigation.flatMap(group => group.subdivisions.flatMap(subdivision => subdivision.operations.map(item => ({
     ...item, terms: [group.name, subdivision.name].filter(Boolean).join(' '),
   }))))
-  const ids = new Set(operations.filter(item => !item.scope).map(item => item.id))
-  const pages = new Map<string, SearchEntry>(workspace.links.filter(link => link.id === 'dashboard' || ids.has(link.id))
-    .map(link => [link.path, link]))
+  const pages = new Map<string, SearchEntry>(workspace.links.map(link => [link.path, link]))
   for (const item of operations) {
     const existing = pages.get(item.path)
     if (existing) pages.set(item.path, { ...existing, terms: `${item.name} ${item.terms}` })
