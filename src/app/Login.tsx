@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Building2, LayoutDashboard, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Check, RotateCcw } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { demoAccounts } from '../api/fixtures'
 import { api, stateKey } from '../api/client'
 import { Button, ErrorText, Modal } from '../ui/components'
+import { AuthLayout } from './AuthLayout'
 import { setSession } from './session'
 
 export function Brand({ adaptive = false }: { adaptive?: boolean }) {
@@ -54,35 +55,48 @@ export function Login({ error: workspaceError, resume = false }: { error?: strin
     }
   }
 
-  return <main className="login">
-    <section className="login-brand-panel">
-      <Brand />
-      <div className="login-copy">
-        <span className="login-decoration"><Building2 size={28} /></span>
-        <h1>O espaço de trabalho da Hammer.</h1>
-        <p>Visão executiva, gestão de acessos e estrutura corporativa em um só ambiente.</p>
-        <div className="login-features"><span><LayoutDashboard size={17} /> Visão executiva</span><span><ShieldCheck size={17} /> Acessos parametrizáveis</span></div>
-      </div>
-      <small>Hammer One · V0.1</small>
-    </section>
-    <section className="login-main">
-      <div className="login-form">
-        <div className="login-form-brand"><Brand adaptive /></div>
-        <h2>Entre no Hammer One</h2>
-        <p>Escolha uma conta fictícia para explorar a demonstração. O acesso dispensa senha.</p>
-        <fieldset className="accounts" disabled={busy}><legend>Conta de demonstração</legend>
-          {demoAccounts.map(account => <label className="account" key={account.id}>
+  return <>
+    <AuthLayout
+      mode="demo"
+      headline="O espaço de trabalho da Hammer."
+      subtitle="Visão executiva, gestão de acessos e estrutura corporativa em um só ambiente."
+      footerTag="Hammer One · V0.1"
+      badgeText="Demonstração interativa · V0.1"
+      cardEyebrow="Acesso à demonstração"
+    >
+      <h2>Entre no Hammer One</h2>
+      <p className="auth-form-lead">Escolha uma conta fictícia para explorar a demonstração. O acesso dispensa senha.</p>
+      <fieldset className="accounts" disabled={busy}>
+        <legend>Conta de demonstração</legend>
+        {demoAccounts.map(account => (
+          <label className="account" key={account.id}>
             <input type="radio" name="account" value={account.id} checked={account.id === selected} onChange={() => setSelected(account.id)} />
-            <span className="avatar">{account.initials}</span><span><strong>{account.label}</strong><small>{account.detail}</small></span>
-          </label>)}
-        </fieldset>
-        <ErrorText error={error || workspaceError} />
-        <Button onClick={signIn} disabled={busy} className="w-full">{busy ? 'Aguarde…' : 'Entrar na demonstração'}<ArrowRight size={17} /></Button>
-        <button className="quiet-link" onClick={() => { setError(undefined); setReset(true) }} disabled={busy}>Restaurar dados demo</button>
+            <span className="avatar">{account.initials}</span>
+            <span className="account-meta">
+              <span className="account-title-row">
+                <strong>{account.label}</strong>
+                <span className="account-role-pill">{account.id === 'lucas' ? 'Admin' : 'Leitura'}</span>
+              </span>
+              <small>{account.detail}</small>
+            </span>
+            <span className="account-check" aria-hidden="true"><Check size={14} /></span>
+          </label>
+        ))}
+      </fieldset>
+      <ErrorText error={error || workspaceError} />
+      <Button onClick={signIn} disabled={busy} className="w-full login-submit">
+        {busy ? 'Aguarde…' : 'Entrar na demonstração'}
+        <ArrowRight size={17} aria-hidden="true" />
+      </Button>
+      <div className="auth-demo-actions">
+        <button type="button" className="quiet-link" onClick={() => { setError(undefined); setReset(true) }} disabled={busy}>
+          <RotateCcw size={14} aria-hidden="true" />
+          Restaurar dados demo
+        </button>
       </div>
-    </section>
+    </AuthLayout>
     {reset && <Modal title="Restaurar a demonstração?" description="Os cadastros, as configurações e o histórico locais voltarão ao estado inicial." onClose={() => { if (!busy) setReset(false) }}>
       <div className="form-body"><ErrorText error={error} /><Button variant="danger" onClick={restore} disabled={busy}>{busy ? 'Restaurando…' : 'Restaurar dados demo'}</Button></div>
     </Modal>}
-  </main>
+  </>
 }
