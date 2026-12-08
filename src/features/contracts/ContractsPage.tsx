@@ -1,14 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileSignature, Plus, Printer } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { useWorkspaceMutation } from '../../api/client'
 import { apiClient } from '../../api/http-client'
 import {
-  contractKinds, contractStatuses, expiryAlertDays, templateVariables, type ContractInput, type ContractKind, type TemplateInput,
+  contractKinds, contractStatuses, expiryAlertDays, templateVariables, type ContractInput, type ContractKind,
 } from '../../domain/contracts'
+import { documentHtml, variableLabel } from '../../domain/contractTemplate'
 import { Badge, Button, Empty, ErrorText, Field, Loading, Modal, Notice, PageHeading } from '../../ui/components'
 import { dateLabel } from '../records/Records'
+import { ContractDocument } from './ContractDocument'
+import './contracts.css'
+import { TemplateDesigner } from './TemplateDesigner'
 
 const key = ['contracts'] as const
 const overviewSchema = z.object({
@@ -26,27 +31,6 @@ const overviewSchema = z.object({
 })
 type Overview = z.infer<typeof overviewSchema>
 type Contract = Overview['contracts'][number]
-
-function TemplateEditor({ template, onClose }: { template?: Overview['templates'][number]; onClose: () => void }) {
-  const [values, setValues] = useState<TemplateInput>({ name: template?.name ?? '', kind: template?.kind ?? 'service', body: template?.body ?? '' })
-  const save = useWorkspaceMutation(() => apiClient.write(template ? `contracts/templates/${encodeURIComponent(template.id)}` : 'contracts/templates',
-    template ? 'PUT' : 'POST', values), [key])
-  return <Modal wide title={template ? `Revisar modelo · versão ${template.version + 1}` : 'Novo modelo'} onClose={() => { if (!save.isPending) onClose() }}
-    description="Use {{nome_da_variavel}} para os campos preenchidos na emissão. Contratos já emitidos mantêm a versão que usaram.">
-    <div className="form-body">
-      <div className="form-grid">
-        <Field label="Nome do modelo"><input maxLength={100} value={values.name} onChange={event => setValues({ ...values, name: event.target.value })} /></Field>
-        <Field label="Tipo"><select value={values.kind} onChange={event => setValues({ ...values, kind: event.target.value as ContractKind })}>
-          {Object.entries(contractKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
-      </div>
-      <Field label="Texto do modelo"><textarea rows={14} maxLength={60000} value={values.body} onChange={event => setValues({ ...values, body: event.target.value })} /></Field>
-      <p className="muted">Variáveis: {templateVariables(values.body).join(', ') || 'nenhuma'}</p>
-      <ErrorText error={save.error} />
-      <div className="form-footer"><Button variant="outline" onClick={onClose}>Cancelar</Button>
-        <Button disabled={save.isPending} onClick={() => save.mutate(undefined, { onSuccess: onClose })}>Salvar modelo</Button></div>
-    </div>
-  </Modal>
-}
 
 function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void }) {
   const active = data.templates.filter(item => item.active)
@@ -70,7 +54,7 @@ function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void
         <Field label="Índice de reajuste"><input maxLength={40} placeholder="IPCA, IGP-M…" value={form.adjustmentIndex} onChange={event => set({ adjustmentIndex: event.target.value })} /></Field>
         <Field label="Aditivo de"><select value={form.parentId ?? ''} onChange={event => set({ parentId: event.target.value })}>
           <option value="">Contrato novo</option>{issued.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></Field>
-        {template && templateVariables(template.body).map(name => <Field key={name} label={name.replaceAll('_', ' ')}>
+        {template && templateVariables(template.body).map(name => <Field key={name} label={variableLabel(name)}>
           <input maxLength={2000} value={form.values[name] ?? ''} onChange={event => set({ values: { ...form.values, [name]: event.target.value } })} /></Field>)}
       </div>
       <ErrorText error={save.error} />
@@ -83,9 +67,7 @@ function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void
 function printContract(contract: Contract) {
   const page = window.open('', '_blank')
   if (!page) return
-  const escape = (text: string) => text.replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!)
-  page.document.write(`<!doctype html><meta charset="utf-8"><title>${escape(contract.title)}</title>
-    <body style="font:12pt/1.5 Georgia,serif;max-width:720px;margin:40px auto;white-space:pre-wrap">${escape(contract.content)}</body>`)
+  page.document.write(documentHtml(contract.content, contract.title))
   page.document.close()
   page.print()
 }
@@ -107,7 +89,15 @@ function SignatureDialog({ contract, onClose }: { contract: Contract; onClose: (
 /** Fase 3 (regras provisórias): modelos versionados, emissão com texto imutável, assinatura e alerta de vigência. */
 export function ContractsPage() {
   const overview = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => apiClient.readJson('contracts', overviewSchema, 'os contratos') })
-  const [editingTemplate, setEditingTemplate] = useState<Overview['templates'][number] | 'new'>()
+  // A tela de modelos fica no endereço (?modelo=novo ou ?modelo=<id>): voltar no navegador volta para a lista.
+  const [params, setParams] = useSearchParams()
+  const editingTemplate = params.get('modelo')
+  const openTemplate = (id: string | null) => setParams(current => {
+    const next = new URLSearchParams(current)
+    if (id) next.set('modelo', id)
+    else next.delete('modelo')
+    return next
+  })
   const [creating, setCreating] = useState(false)
   const [reading, setReading] = useState<Contract>()
   const [signing, setSigning] = useState<Contract>()
@@ -118,6 +108,15 @@ export function ContractsPage() {
   const data = overview.data
   if (!data) return <section className="panel"><ErrorText error={overview.error} /></section>
   const expiring = data.contracts.filter(item => item.expiring)
+
+  if (editingTemplate && data.canEditTemplates) {
+    const template = editingTemplate === 'novo' ? undefined : data.templates.find(item => item.id === editingTemplate)
+    if (editingTemplate !== 'novo' && !template) return <section className="panel">
+      <Empty title="Modelo não encontrado" description="O modelo pode ter sido removido." action={<Button variant="outline" onClick={() => openTemplate(null)}>Voltar para contratos</Button>} />
+    </section>
+    return <TemplateDesigner key={editingTemplate} template={template} onClose={() => openTemplate(null)}
+      onSaved={message => { setNotice(message); openTemplate(null) }} />
+  }
 
   return <div className="page-stack">
     <PageHeading title="Contratos" description="Modelos reutilizáveis, emissão, assinatura e vigências. Regras provisórias."
@@ -144,17 +143,16 @@ export function ContractsPage() {
       <section className="panel"><Empty title="Nenhum contrato" description="Crie um modelo e redija o primeiro contrato." /></section>}
     {(data.canEditTemplates || data.templates.length > 0) && <section className="panel page-stack" aria-label="Modelos">
       <div className="record-heading"><h2>Modelos</h2>
-        {data.canEditTemplates && <Button variant="outline" onClick={() => setEditingTemplate('new')}><Plus size={16} /> Novo modelo</Button>}</div>
+        {data.canEditTemplates && <Button variant="outline" onClick={() => openTemplate('novo')}><Plus size={16} /> Novo modelo</Button>}</div>
       <ul className="activity-list">{data.templates.map(item => <li key={item.id}>
         <span><strong>{item.name}</strong><small>{contractKinds[item.kind]} · versão {item.version} · {templateVariables(item.body).length} variáveis</small></span>
-        {data.canEditTemplates && <Button variant="ghost" onClick={() => setEditingTemplate(item)}>Revisar</Button>}
+        {data.canEditTemplates && <Button variant="ghost" onClick={() => openTemplate(item.id)}>Revisar</Button>}
       </li>)}</ul>
     </section>}
-    {editingTemplate && <TemplateEditor template={editingTemplate === 'new' ? undefined : editingTemplate} onClose={() => setEditingTemplate(undefined)} />}
     {creating && <ContractEditor data={data} onClose={() => setCreating(false)} />}
     {signing && <SignatureDialog contract={signing} onClose={() => setSigning(undefined)} />}
     {reading && <Modal wide title={reading.title} description={`${reading.counterparty} · ${contractStatuses[reading.status]}`} onClose={() => setReading(undefined)}>
-      <div className="form-body"><p className="record-text">{reading.content}</p>
+      <div className="form-body"><div className="paper-scroll paper-reading"><ContractDocument content={reading.content} /></div>
         <Button variant="outline" className="self-start" onClick={() => printContract(reading)}><Printer size={16} /> Imprimir ou salvar em PDF</Button></div>
     </Modal>}
   </div>
