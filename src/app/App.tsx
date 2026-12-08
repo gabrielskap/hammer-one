@@ -38,6 +38,14 @@ const areaPages: Partial<Record<AreaId, ComponentType>> = {
   tarefas: lazy(() => import('../features/workspace/Portal').then(module => ({ default: module.TaskCalendar }))),
 }
 
+const pilotPages: Partial<Record<AreaId, ComponentType<{ kind?: string }>>> = {
+  financeiro: lazy(() => import('../features/finance/FinancePage').then(module => ({ default: module.FinancePage }))),
+  compras: lazy(() => import('../features/finance/PurchasesPage').then(module => ({ default: module.PurchasesPage }))),
+  contratos: lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.ContractsPage }))),
+  comercial: lazy(() => import('../features/contracts/CrmPage').then(module => ({ default: module.CrmPage }))),
+  'rh-dp': lazy(() => import('../features/people/PeoplePage').then(module => ({ default: module.PeoplePage }))),
+}
+
 function AccessDenied() {
   const { links, navigation } = useApp()
   const destination = links.find(item => item.id === 'dashboard') ?? navigation.flatMap(groupOperations)[0]
@@ -47,7 +55,7 @@ function AccessDenied() {
 
 function AreaRoute() {
   const { id } = useParams()
-  const { links, navigation } = useApp()
+  const { links, navigation, mode } = useApp()
   const { pathname, search } = useLocation()
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
@@ -55,6 +63,9 @@ function AreaRoute() {
   const operation = currentGroup(navigation, pathname, search)?.operation
   if (new URLSearchParams(search).has('operacao') && !operation) return <AccessDenied />
   if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} title={operation.name} />
+  // No piloto, os módulos com modelo próprio substituem o cadastro genérico da demonstração.
+  const PilotPage = mode === 'pilot' ? pilotPages[area.id] : undefined
+  if (PilotPage) return <PilotPage key={operation?.slug ?? ''} kind={operation?.kind} />
   const book = workspaceBooks.find(key => key === area.id)
   if (book) return <RecordPage key={`${book}:${operation?.slug ?? ''}`} book={book} kind={operation?.kind}
     title={operation?.kind ? operation.name : undefined} />

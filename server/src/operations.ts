@@ -9,6 +9,8 @@ import { canReadWorkRecord, workRecordTarget } from '../../src/domain/work-recor
 import { projectTarget } from '../../src/domain/projects'
 import { Database } from './database'
 import { assignable, audit, requireAccess, requireArea, writeWithAccess, type DirectoryAccess } from './directory'
+import { requireCurrentVersion } from './concurrency'
+import { enqueueMail } from './mailer'
 import { activeProject } from './project-access'
 import type { Actor } from './security'
 
@@ -23,6 +25,7 @@ export async function readOperations(db: PoolClient, access: DirectoryAccess, pr
       reference, COALESCE(to_char(record_date, 'YYYY-MM-DD'), '') AS date, COALESCE(amount::text, '') AS number, status,
       detail, updated_at AS "updatedAt"
     FROM hammer_pilot.work_records WHERE book = ANY($1::text[]) AND (project_id IS NULL OR project_id = ANY($2::text[]))
+      AND archived_at IS NULL
     ORDER BY updated_at DESC, id
   `, [visibleBooks, projectPlans.map(plan => plan.projectId)]) : { rows: [] }
   const records = rows.filter(row => canReadWorkRecord(scope, access.can, row, 'pilot'))
@@ -72,7 +75,31 @@ export class OperationsService {
     })
   }
 
-  async saveRecord(actor: Actor, input: WorkRecordInput, id?: string) {
+  async archiveRecord(actor: Actor, id: string) {
+    await writeWithAccess(this.database.pool, actor, async (db, access) => {
+      const { rows: [current] } = await db.query<{ book: WorkRecord['book']; projectId: string; ownerId: string; scopeUnitId: string; title: string; approved: boolean }>(`
+        SELECT book, COALESCE(project_id, '') AS "projectId", owner_id AS "ownerId", unit_id AS "scopeUnitId", title,
+          coalesce(measurement_status = 'approved', false) AS approved
+        FROM hammer_pilot.work_records WHERE id=$1 AND archived_at IS NULL FOR UPDATE
+      `, [id])
+      if (!current || !books.some(book => book === current.book)) {
+        requireAccess(access.admin)
+        throw new NotFoundException('Registro não encontrado.')
+      }
+      if (current.approved) throw new ConflictException('Medições aprovadas não podem ser arquivadas.')
+      const area = bookArea(current.book)
+      const resource = bookResource(current.book)
+      const project = current.projectId ? await activeProject(db, access, current.projectId) : undefined
+      const target = workRecordTarget(accessWithProjects(access), current)
+      requireArea(access, area, project?.target ?? target)
+      requireAccess(access.can(resource, 'read', target) && access.can(resource, 'update', target))
+      await db.query('UPDATE hammer_pilot.work_records SET archived_at=now(), updated_at=now() WHERE id=$1', [id])
+      await audit(db, actor, 'records', 'Registro arquivado', `${bookDefinition(current.book).title} · ${current.title}`,
+        { projectId: current.projectId || undefined, recordId: id })
+    })
+  }
+
+  async saveRecord(actor: Actor, input: WorkRecordInput, id?: string, expectedUpdatedAt?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       const area = bookArea(input.book)
       if (input.book === projectHoursBook || (area === 'projetos') !== Boolean(input.projectId) || input.date.startsWith('0000')) {
@@ -81,14 +108,18 @@ export class OperationsService {
       requireAccess(access.settings.enabledAreas.includes(area) && access.hasAction(area, 'read'))
       const resource = bookResource(input.book)
       const project = input.projectId ? await activeProject(db, access, input.projectId) : undefined
-      const current = id ? (await db.query<{ ownerId: string; scopeUnitId: string }>(`
-        SELECT owner_id AS "ownerId", unit_id AS "scopeUnitId" FROM hammer_pilot.work_records
-        WHERE id=$1 AND book=$2 AND project_id IS NOT DISTINCT FROM $3::text FOR UPDATE
+      const current = id ? (await db.query<{ ownerId: string; scopeUnitId: string; updatedAt: Date; approved: boolean }>(`
+        SELECT owner_id AS "ownerId", unit_id AS "scopeUnitId", updated_at AS "updatedAt",
+          coalesce(measurement_status = 'approved', false) AS approved
+        FROM hammer_pilot.work_records
+        WHERE id=$1 AND book=$2 AND project_id IS NOT DISTINCT FROM $3::text AND archived_at IS NULL FOR UPDATE
       `, [id, input.book, input.projectId || null])).rows[0] : undefined
       if (id && !current) {
         requireAccess(access.admin)
         throw new NotFoundException('Registro não encontrado.')
       }
+      if (current) requireCurrentVersion(current.updatedAt, expectedUpdatedAt)
+      if (current?.approved) throw new ConflictException('Medições aprovadas não podem ser alteradas; registre uma nova medição.')
       const previous = current ? workRecordTarget(accessWithProjects(access), { ...current, projectId: input.projectId }) : undefined
       if (previous) {
         requireArea(access, area, project?.target ?? previous)
@@ -111,9 +142,10 @@ export class OperationsService {
           status=$6, detail=$7, owner_id=$8, unit_id=$9, updated_at=now() WHERE id=$10
       `, values)
       else await db.query(`
-        INSERT INTO hammer_pilot.work_records (title,kind,reference,record_date,amount,status,detail,owner_id,unit_id,id,book,project_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-      `, [...values, input.book, input.projectId || null])
+        INSERT INTO hammer_pilot.work_records (title,kind,reference,record_date,amount,status,detail,owner_id,unit_id,id,book,project_id,
+          measurement_status)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      `, [...values, input.book, input.projectId || null, input.book === 'projetos.medicoes' ? 'draft' : null])
       await audit(db, actor, 'records', id ? 'Registro atualizado' : 'Registro cadastrado',
         `${bookDefinition(input.book).title} · ${input.title}`, { projectId: input.projectId || undefined, recordId })
     })
@@ -148,6 +180,11 @@ export class OperationsService {
       await db.query('UPDATE hammer_pilot.internal_requests SET status=$1, reviewed_at=now(), reviewed_by=$2 WHERE id=$3',
         [decision, actor.id, requestId])
       await audit(db, actor, 'approvals', decision === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title, { requestId })
+      const owner = access.users.find(user => user.id === request.ownerId)
+      if (owner?.active) await enqueueMail(db, {
+        to: owner.email, subject: `Solicitação ${decision === 'approved' ? 'aprovada' : 'devolvida'}: ${request.title}`,
+        text: `Sua solicitação "${request.title}" foi ${decision === 'approved' ? 'aprovada' : 'devolvida'} por ${access.user.name} no Hammer One.`,
+      })
     })
   }
 

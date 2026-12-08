@@ -179,7 +179,8 @@ const approvalSchema = z.object({
 
 export const eventSchema = z.object({
   id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
-  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks', 'records', 'hours', 'imports']),
+  category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks', 'records', 'hours', 'imports',
+    'finance', 'purchases', 'contracts', 'people', 'payroll']),
 })
 
 export const projectStateSchema = z.object({

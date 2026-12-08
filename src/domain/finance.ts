@@ -3,7 +3,9 @@ import type { DemoState } from './model'
 
 const label = new Intl.DateTimeFormat('pt-BR', { month: 'short', year: '2-digit', timeZone: 'UTC' })
 
-export function financeSeries(state: Pick<DemoState, 'settings' | 'workRecords'>, now = new Date()) {
+type SeriesRecord = Pick<DemoState['workRecords'][number], 'book' | 'status' | 'date' | 'number' | 'kind'>
+
+export function financeSeries(state: Pick<DemoState, 'settings'> & { workRecords: readonly SeriesRecord[] }, now = new Date()) {
   const byMonth = new Map<string, { income: number; costs: number }>()
   let end = activeDate(state.settings.timeZone, now).slice(0, 7)
   for (const row of state.workRecords) {

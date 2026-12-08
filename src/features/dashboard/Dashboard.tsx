@@ -7,6 +7,8 @@ import type { HammerApi } from '../../api/contract'
 import { useApp } from '../../app/context'
 import { areaPath, projectPath, projectsPath } from '../../app/navigation'
 import { financeSeries } from '../../domain/finance'
+import { openInstallmentRecords } from '../../domain/finance-titles'
+import { useFinanceOverview } from '../finance/FinancePage'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { requestTarget } from '../../domain/requests'
 import { Badge, Button, ErrorText, LinkButton, Loading } from '../../ui/components'
@@ -59,7 +61,9 @@ export function Dashboard() {
   const approvalsVisible = links.some(link => link.id === 'approvals')
   const projectsVisible = links.some(link => link.id === 'projetos')
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: !pilot && financeVisible, networkMode: 'always' })
-  const finance = pilot && financeVisible ? financeSeries(state) : data?.finance
+  // No piloto o panorama vem dos títulos financeiros (Fase 2); sem acesso a eles, o gráfico fica oculto.
+  const titles = useFinanceOverview(pilot && financeVisible && can('financeiro.lancamentos', 'read'))
+  const finance = pilot ? (titles.data ? financeSeries({ settings: state.settings, workRecords: openInstallmentRecords(titles.data) }) : undefined) : data?.finance
   const approvalCount = state.approvals.filter(item => item.status === 'pending' && (!pilot || can('approvals', 'read', requestTarget(state, item)))).length
   const activeUsers = state.users.filter(item => item.active).length
   const activeProjects = projectsVisible ? state.org.filter(unit => unit.type === 'project' && unit.active) : []

@@ -10,6 +10,8 @@ import { Database, transaction } from './database'
 import { assignable, audit, authorize, readDirectory, requireAccess, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
 import { readImports } from './imports'
 import { readOperations } from './operations'
+import { dailyHoursLimit, hoursRecordStatus, type HoursReviewStatus } from '../../src/domain/billing'
+import { requireCurrentVersion } from './concurrency'
 import { activeProject } from './project-access'
 import type { Actor } from './security'
 
@@ -33,18 +35,19 @@ export class ProjectsService {
       const { rows: tasks } = await db.query<ProjectTask>(`
         SELECT id, project_id AS "projectId", title, description, COALESCE(assignee_id, '') AS "assigneeId",
           COALESCE(to_char(due_on, 'YYYY-MM-DD'), '') AS "dueOn", status
-        FROM hammer_pilot.tasks WHERE project_id = ANY($1::text[]) ORDER BY id
+        FROM hammer_pilot.tasks WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY id
       `, [[...projectIds]])
       const projectTasks = tasks.filter(task => access.can(projectTaskResource, 'read', projectTarget(targetState, task.projectId, task.assigneeId)))
       const hours = access.hasAction(projectHoursBook, 'read') && projectIds.size ? (await db.query<
-        Omit<WorkRecord, 'book' | 'status' | 'reference' | 'updatedAt'> & { updatedAt: Date }
+        Omit<WorkRecord, 'book' | 'status' | 'reference' | 'updatedAt'> & { updatedAt: Date; review: HoursReviewStatus }
       >(`
         SELECT id, project_id AS "projectId", owner_id AS "ownerId", title, kind, to_char(worked_on, 'YYYY-MM-DD') AS date,
-          (duration_hundredths::numeric / 100)::numeric(4,2)::text AS number, detail, updated_at AS "updatedAt"
-        FROM hammer_pilot.project_hours WHERE project_id = ANY($1::text[]) ORDER BY worked_on DESC, updated_at DESC, id
+          (duration_hundredths::numeric / 100)::numeric(4,2)::text AS number, detail, updated_at AS "updatedAt", review_status AS review
+        FROM hammer_pilot.project_hours WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY worked_on DESC, updated_at DESC, id
       `, [[...projectIds]])).rows : []
       const workRecords: WorkRecord[] = hours.filter(row => access.can(projectHoursBook, 'read', projectTarget(targetState, row.projectId, row.ownerId)))
-        .map(row => ({ ...row, book: projectHoursBook, reference: '', status: 'tracking', updatedAt: row.updatedAt.toISOString() }))
+        .map(({ review, ...row }) => ({ ...row, book: projectHoursBook, reference: '', status: hoursRecordStatus[review],
+          updatedAt: row.updatedAt.toISOString() }))
       const { records, approvals, selectable, notificationsSeenAt } = await readOperations(db, access, projectPlans)
       const imports = await readImports(db, access)
 
@@ -146,7 +149,7 @@ export class ProjectsService {
 
   private async currentTask(db: PoolClient, access: DirectoryAccess, projectId: string, id: string) {
     const result = await db.query<{ title: string; status: TaskStatus; assigneeId: string | null }>(
-      'SELECT title, status, assignee_id AS "assigneeId" FROM hammer_pilot.tasks WHERE id = $1 AND project_id = $2 FOR UPDATE',
+      'SELECT title, status, assignee_id AS "assigneeId" FROM hammer_pilot.tasks WHERE id = $1 AND project_id = $2 AND archived_at IS NULL FOR UPDATE',
       [id, projectId],
     )
     if (!result.rows[0]) {
@@ -171,7 +174,7 @@ export class ProjectsService {
       const taskId = id ?? randomUUID()
       const data = [input.title, input.description, input.assigneeId || null, input.dueOn || null, input.status]
       if (id) await db.query(`
-        UPDATE hammer_pilot.tasks SET title = $1, description = $2, assignee_id = $3, due_on = $4, status = $5
+        UPDATE hammer_pilot.tasks SET title = $1, description = $2, assignee_id = $3, due_on = $4, status = $5, updated_at = now()
         WHERE id = $6 AND project_id = $7
       `, [...data, taskId, projectId])
       else await db.query(`
@@ -189,30 +192,70 @@ export class ProjectsService {
       const taskTarget = { ...project.target, owner: task.assigneeId ?? undefined }
       requireAccess(access.can(projectTaskResource, 'read', taskTarget) && access.can(projectTaskResource, 'update', taskTarget))
       if (task.status === status) return
-      await db.query('UPDATE hammer_pilot.tasks SET status = $1 WHERE id = $2 AND project_id = $3', [status, id, projectId])
+      await db.query('UPDATE hammer_pilot.tasks SET status = $1, updated_at = now() WHERE id = $2 AND project_id = $3', [status, id, projectId])
       await audit(db, actor, 'tasks', status === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada',
         `${task.title} · ${project.name}`, { projectId, taskId: id })
     })
   }
 
-  async saveHours(actor: Actor, projectId: string, input: ProjectHoursInput, id?: string) {
+  private async currentHours(db: PoolClient, access: DirectoryAccess, projectId: string, id: string) {
+    const { rows: [current] } = await db.query<{ ownerId: string; title: string; updatedAt: Date }>(`
+      SELECT owner_id AS "ownerId", title, updated_at AS "updatedAt" FROM hammer_pilot.project_hours
+      WHERE id = $1 AND project_id = $2 AND archived_at IS NULL FOR UPDATE
+    `, [id, projectId])
+    if (!current) {
+      requireAccess(access.admin)
+      throw new NotFoundException('Apontamento não encontrado neste projeto.')
+    }
+    return current
+  }
+
+  async archiveTask(actor: Actor, projectId: string, id: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       const project = await activeProject(db, access, projectId)
-      const current = id ? (await db.query<{ ownerId: string }>(`
-        SELECT owner_id AS "ownerId" FROM hammer_pilot.project_hours WHERE id = $1 AND project_id = $2 FOR UPDATE
-      `, [id, projectId])).rows[0] : undefined
-      if (id && !current) {
-        requireAccess(access.admin)
-        throw new NotFoundException('Apontamento não encontrado neste projeto.')
-      }
+      const task = await this.currentTask(db, access, projectId, id)
+      const target = { ...project.target, owner: task.assigneeId ?? undefined }
+      requireAccess(access.can(projectTaskResource, 'read', target) && access.can(projectTaskResource, 'update', target))
+      await db.query('UPDATE hammer_pilot.tasks SET archived_at = now(), updated_at = now() WHERE id = $1 AND project_id = $2', [id, projectId])
+      await audit(db, actor, 'tasks', 'Tarefa arquivada', `${task.title} · ${project.name}`, { projectId, taskId: id })
+    })
+  }
+
+  async archiveHours(actor: Actor, projectId: string, id: string) {
+    await writeWithAccess(this.database.pool, actor, async (db, access) => {
+      const project = await activeProject(db, access, projectId)
+      const current = await this.currentHours(db, access, projectId, id)
+      const target = { ...project.target, owner: current.ownerId }
+      requireAccess(access.can(projectHoursBook, 'read', target) && access.can(projectHoursBook, 'update', target))
+      await db.query('UPDATE hammer_pilot.project_hours SET archived_at = now(), updated_at = now() WHERE id = $1 AND project_id = $2',
+        [id, projectId])
+      await audit(db, actor, 'hours', 'Apontamento arquivado', `${current.title} · ${project.name}`, { projectId, hoursId: id })
+    })
+  }
+
+  async saveHours(actor: Actor, projectId: string, input: ProjectHoursInput, id?: string, expectedUpdatedAt?: string) {
+    await writeWithAccess(this.database.pool, actor, async (db, access) => {
+      const project = await activeProject(db, access, projectId)
+      const current = id ? await this.currentHours(db, access, projectId, id) : undefined
+      if (current) requireCurrentVersion(current.updatedAt, expectedUpdatedAt)
       const ownerId = current?.ownerId ?? actor.id
       const target = { ...project.target, owner: ownerId }
       requireAccess(access.can(projectHoursBook, 'read', target) && access.can(projectHoursBook, id ? 'update' : 'create', target))
 
       const hoursId = id ?? randomUUID()
-      const fields = [input.title, input.kind, input.date, hundredthsOfHour(input.number), input.detail, hoursId, projectId]
+      const duration = hundredthsOfHour(input.number)
+      const { rows: [day] } = await db.query<{ total: number }>(`
+        SELECT COALESCE(SUM(duration_hundredths), 0)::int AS total FROM hammer_pilot.project_hours
+        WHERE owner_id = $1 AND worked_on = $2 AND archived_at IS NULL AND review_status <> 'returned' AND id <> $3
+      `, [ownerId, input.date, hoursId])
+      if (day.total + duration > dailyHoursLimit * 100) {
+        throw new BadRequestException(`O total do dia passaria de ${dailyHoursLimit} horas somando todos os projetos.`)
+      }
+      const fields = [input.title, input.kind, input.date, duration, input.detail, hoursId, projectId]
+      // Uma correção volta para análise: a aprovação anterior valia para os dados anteriores.
       if (id) await db.query(`
-        UPDATE hammer_pilot.project_hours SET title=$1, kind=$2, worked_on=$3, duration_hundredths=$4, detail=$5, updated_at=now()
+        UPDATE hammer_pilot.project_hours SET title=$1, kind=$2, worked_on=$3, duration_hundredths=$4, detail=$5, updated_at=now(),
+          review_status='pending', reviewed_by=NULL, reviewed_at=NULL
         WHERE id=$6 AND project_id=$7
       `, fields)
       else await db.query(`

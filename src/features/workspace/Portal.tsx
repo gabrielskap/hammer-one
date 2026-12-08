@@ -1,4 +1,5 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { MyVacations } from '../people/PeoplePage'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../../app/context'
@@ -43,6 +44,7 @@ export function Portal() {
   const hasLink = (id: string) => links.some(link => link.id === id)
   return <div className="page-stack">
     <PageHeading title="Portal do colaborador" description={`Olá, ${user.name.split(' ')[0]}. Consulte suas atividades e os avisos publicados.`} />
+    {mode === 'pilot' && <MyVacations />}
     <div className="dashboard-grid">
       <section className="panel">
         <div className="panel-heading"><div><h2>Minhas tarefas</h2><p>{myTasks.length} em aberto</p></div>{hasLink('tarefas') && <LinkButton to={areaPath('tarefas')}>Ver calendário</LinkButton>}</div>

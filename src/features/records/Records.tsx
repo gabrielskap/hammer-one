@@ -1,17 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowUpRight, Download, Pencil, Plus, Search } from 'lucide-react'
+import { Archive, ArrowUpRight, Download, Pencil, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { bookArea, bookDefinition, bookResource, bookStatuses, numberLabels, projectBooks, projectHoursBook, recordStatuses } from '../../domain/books'
 import type { BookId } from '../../domain/books'
+import { hoursReviewLabel } from '../../domain/billing'
 import { workRecordFields } from '../../domain/model'
 import type { OrgUnit, WorkRecord, WorkRecordInput } from '../../domain/model'
 import { hundredthsOfHour, projectHoursData, projectHoursInputSchema } from '../../domain/project-hours'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { canReadProjectBook, canReadWorkRecord, workRecordTarget } from '../../domain/work-records'
-import { Badge, Button, Empty, ErrorText, Field, FormFooter, IconButton, Modal, normalize, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, ConfirmDialog, Empty, ErrorText, Field, FormFooter, IconButton, Modal, normalize, Notice, PageHeading } from '../../ui/components'
+import { RecordAttachments } from './RecordAttachments'
 import './records.css'
 
 export const dateLabel = (value: string) => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) : 'A definir'
@@ -56,7 +58,7 @@ function RecordEditor({ book, projectId, kind, row, onClose, onSaved }: {
       date: '', number: '', reference: '', status: pilotHours ? 'tracking' : 'draft', detail: '',
     },
   })
-  const mutation = useDemoMutation((input: WorkRecordInput) => api.saveWorkRecord(user.id, input, row?.id))
+  const mutation = useDemoMutation((input: WorkRecordInput) => api.saveWorkRecord(user.id, input, row?.id, row?.updatedAt))
   const close = () => { if (!mutation.isPending) onClose() }
 
   async function save(input: WorkRecordInput) {
@@ -117,7 +119,9 @@ export function Records({ book, project, kind, title, embedded = false }: {
   const [endsOn, setEndsOn] = useState('')
   const [editing, setEditing] = useState<'new' | WorkRecord>()
   const [view, setView] = useState<WorkRecord>()
+  const [archiving, setArchiving] = useState<WorkRecord>()
   const [saved, setSaved] = useState(false)
+  const archive = useDemoMutation((row: WorkRecord) => api.archiveWorkRecord(user.id, row))
   const projectId = project?.id ?? ''
   const definition = bookDefinition(book)
   const heading = title ?? definition.title
@@ -179,7 +183,9 @@ export function Records({ book, project, kind, title, embedded = false }: {
     </div>}
     {results.length ? <div className="record-grid">
       {results.map(row => <article className="panel record-card" key={row.id}>
-        <div><span className="muted">{row.kind}</span>{!pilotHours && <Badge tone={row.status === 'tracking' ? 'green' : 'blue'}>{statuses[row.status]}</Badge>}</div>
+        <div><span className="muted">{row.kind}</span><Badge tone={row.status === 'tracking' ? 'green' : 'blue'}>
+          {pilotHours ? hoursReviewLabel[row.status] : statuses[row.status]}
+        </Badge></div>
         <h3>{row.title}</h3>
         <p className="muted">{row.reference || state.users.find(owner => owner.id === row.ownerId)?.name || 'Sem responsável'}</p>
         <div className="record-card-meta">
@@ -191,8 +197,10 @@ export function Records({ book, project, kind, title, embedded = false }: {
         </p>}
         <div className="record-actions">
           <Button variant="outline" onClick={() => setView(row)}>Abrir <ArrowUpRight size={15} /></Button>
-          {(!project || project.active) && can(resource, 'update', workRecordTarget(state, row)) &&
-            <IconButton label={`Editar ${row.title}`} onClick={() => openEditor(row)}><Pencil size={16} /></IconButton>}
+          {(!project || project.active) && can(resource, 'update', workRecordTarget(state, row)) && <>
+            <IconButton label={`Editar ${row.title}`} onClick={() => openEditor(row)}><Pencil size={16} /></IconButton>
+            <IconButton label={`Arquivar ${row.title}`} onClick={() => { archive.reset(); setArchiving(row) }}><Archive size={16} /></IconButton>
+          </>}
         </div>
       </article>)}
     </div> : <div className="panel"><Empty title={pilotHours ? 'Nenhum apontamento encontrado' : 'Nenhum registro encontrado'}
@@ -201,10 +209,15 @@ export function Records({ book, project, kind, title, embedded = false }: {
       onClose={() => setEditing(undefined)} onSaved={() => {
         setEditing(undefined); setSearch(''); setStatus('all'); setStartsOn(''); setEndsOn(''); setSaved(true)
       }} />}
+    {archiving && <ConfirmDialog title={pilotHours ? 'Arquivar apontamento?' : 'Arquivar registro?'}
+      description={`${archiving.title} sai das listas e dos totais. A auditoria mantém o histórico da operação.`}
+      confirm="Arquivar" pending={archive.isPending} error={archive.error} onClose={() => setArchiving(undefined)}
+      onConfirm={() => archive.mutate(archiving, { onSuccess: () => setArchiving(undefined) })} />}
     {view && <Modal title={view.title} description={`${view.kind} · ${pilotHours ? dateLabel(view.date) : statuses[view.status]}`} onClose={() => setView(undefined)}>
       <div className="form-body">
         <p className="record-text">{view.detail || 'Sem observações.'}</p>
         {book === 'documentos' && view.detail && <Button variant="outline" onClick={() => downloadDocument(view)}><Download size={16} /> Baixar texto</Button>}
+        {mode === 'pilot' && !pilotHours && <RecordAttachments recordId={view.id} />}
       </div>
     </Modal>}
   </section>

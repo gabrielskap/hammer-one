@@ -61,7 +61,7 @@ export class CorporateLogin {
 
   async start(request: Request, response: Response) {
     const provider = this.provider
-    this.auth.limitAttempts(request)
+    await this.auth.limitAttempts(request)
     try {
       const config = await this.discover(provider)
       const state = oidc.randomState()

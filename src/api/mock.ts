@@ -371,7 +371,33 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         record(state, 'tasks', nextStatus === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada', `${task.title} · ${project.name}`)
       })
     },
-    async saveWorkRecord(actor, input, id) {
+    async archiveWorkRecord(actor, row) {
+      await write(state => {
+        const current = find(state.workRecords, row.id)
+        const area = bookArea(current.book)
+        if (!state.settings.enabledAreas.includes(area)) throw new Error('O módulo está desativado.')
+        requireAccess(state, actor, area, 'read')
+        if (current.projectId) editableProject(state, current.projectId)
+        const target = workRecordTarget(state, current)
+        requireAccess(state, actor, bookResource(current.book), 'read', target)
+        requireAccess(state, actor, bookResource(current.book), 'update', target)
+        state.workRecords = state.workRecords.filter(item => item.id !== current.id)
+        record(state, 'records', 'Registro arquivado', `${bookDefinition(current.book).title} · ${current.title}`)
+      })
+    },
+    async archiveProjectTask(actor, projectId, taskId) {
+      await write(state => {
+        requireProjectAccess(state, actor)
+        const project = editableProject(state, projectId)
+        const task = find(state.projectTasks.filter(item => item.projectId === projectId), taskId)
+        const target = projectTarget(state, projectId, task.assigneeId)
+        requireAccess(state, actor, projectTaskResource, 'read', target)
+        requireAccess(state, actor, projectTaskResource, 'update', target)
+        state.projectTasks = state.projectTasks.filter(item => item.id !== task.id)
+        record(state, 'tasks', 'Tarefa arquivada', `${task.title} · ${project.name}`)
+      })
+    },
+    async saveWorkRecord(actor, input, id, expectedUpdatedAt) {
       const values = workRecordFields.parse(input)
       const area = bookArea(values.book)
       const resource = bookResource(values.book)
@@ -382,6 +408,9 @@ export function createMockApi(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         else if (values.projectId) throw new Error('O vínculo com projetos é reservado aos registros do projeto.')
         const current = id ? find(state.workRecords, id) : undefined
         if (current && (current.book !== values.book || current.projectId !== values.projectId)) throw new Error('O vínculo do registro é fixo.')
+        if (current && expectedUpdatedAt && current.updatedAt !== expectedUpdatedAt) {
+          throw new Error('Outra pessoa alterou este registro. Feche o formulário e abra-o de novo para revisar a versão atual.')
+        }
         if (current) requireAccess(state, actor, resource, 'update', workRecordTarget(state, current))
         const target = workRecordTarget(state, values)
         requireAccess(state, actor, resource, 'read', target)

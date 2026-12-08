@@ -19,6 +19,10 @@ export const digest = (token: string) => createHash('sha256').update(token).dige
 export const sessionSecret = () => randomBytes(32).toString('base64url')
 const passwordOptions = { memoryCost: 19456, timeCost: 2, parallelism: 1 }
 export const hashPassword = (password: string) => hash(password, passwordOptions)
+export function loginAttemptLimit() {
+  const limit = Number(process.env.HAMMER_PILOT_LOGIN_LIMIT ?? '30')
+  return Number.isInteger(limit) && limit > 0 ? limit : 30
+}
 const usableAccount = `
   u.active AND EXISTS (SELECT 1 FROM hammer_pilot.units n WHERE n.id = u.unit_id AND n.active)
   AND EXISTS (
@@ -38,7 +42,6 @@ export function tokenFrom(request: Request, cookie = cookieName) {
 @Injectable()
 export class AuthService implements OnModuleInit {
   private readonly dummyHash = hashPassword(randomBytes(24).toString('base64url'))
-  private readonly attempts = new Map<string, { count: number; expires: number }>()
 
   constructor(private readonly database: Database, private readonly config: AuthConfig) {}
 
@@ -48,19 +51,23 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  limitAttempts(request: Request) {
+  /** Conta tentativas por cliente em janelas de 10 minutos, persistidas para valer entre reinícios e instâncias. */
+  async limitAttempts(request: Request) {
     const client = request.ip ?? request.socket.remoteAddress ?? 'local'
-    const now = Date.now()
-    for (const [key, bucket] of this.attempts) if (bucket.expires <= now) this.attempts.delete(key)
-    const bucket = this.attempts.get(client) ?? { count: 0, expires: now + 10 * 60 * 1000 }
-    if (bucket.count >= 30) throw new HttpException('Limite de tentativas. Aguarde alguns minutos.', 429)
-    bucket.count++
-    this.attempts.set(client, bucket)
+    const { rows: [bucket] } = await this.database.pool.query<{ attempts: number }>(`
+      WITH expired AS (DELETE FROM hammer_pilot.login_attempts WHERE window_ends < now() - interval '1 day' AND client <> $1)
+      INSERT INTO hammer_pilot.login_attempts (client, attempts, window_ends) VALUES ($1, 1, now() + interval '10 minutes')
+      ON CONFLICT (client) DO UPDATE SET
+        attempts = CASE WHEN login_attempts.window_ends <= now() THEN 1 ELSE login_attempts.attempts + 1 END,
+        window_ends = CASE WHEN login_attempts.window_ends <= now() THEN now() + interval '10 minutes' ELSE login_attempts.window_ends END
+      RETURNING attempts
+    `, [client])
+    if (bucket.attempts > loginAttemptLimit()) throw new HttpException('Limite de tentativas. Aguarde alguns minutos.', 429)
   }
 
   async login(email: string, password: string, request: Request, response: Response) {
     if (!this.config.password) throw new ForbiddenException('O login deste ambiente é corporativo.')
-    this.limitAttempts(request)
+    await this.limitAttempts(request)
     const result = await this.database.pool.query<{ id: string; hash: string }>(
       `SELECT id, password_hash AS hash FROM hammer_pilot.users u
         WHERE lower(email) = $1 AND u.password_hash IS NOT NULL AND ${usableAccount}`, [email],

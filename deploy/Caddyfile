@@ -1,0 +1,33 @@
+# Proxy reverso do Hammer One: HTTPS automático, interface estática e API na mesma origem.
+# Defina HAMMER_DOMAIN (ex.: one.hammerconsult.com.br) no ambiente do contêiner.
+
+{$HAMMER_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	handle /api/pilot/* {
+		reverse_proxy api:4301 {
+			header_up X-Request-Id {http.request.uuid}
+		}
+	}
+
+	handle {
+		root * /srv/hammer-one
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

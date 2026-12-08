@@ -2,7 +2,7 @@
 
 Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O ambiente conectado usa API NestJS e PostgreSQL para operar projetos, registros de trabalho, solicitações, importações e administração do workspace. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
-Consulte a [documentação funcional e técnica do Hammer One](docs/Documentacao_Hammer_One.md) para conhecer o escopo, os requisitos confirmados e o estado de cada módulo.
+Consulte a [documentação funcional e técnica do Hammer One](docs/Documentacao_Hammer_One.md) para conhecer o escopo, os requisitos confirmados e o estado de cada módulo. O [plano de desenvolvimento](docs/Plano_de_Desenvolvimento.md) organiza o que falta em fases, com entregas, portões de homologação e decisões pendentes.
 
 ## Executar localmente
 
@@ -106,6 +106,25 @@ Registre um cliente web confidencial no provedor OpenID Connect da Hammer. Cadas
 3. Após homologar, altere para `oidc` e reinicie a API. O servidor exige ao menos um administrador ativo com primeiro login corporativo confirmado. Nesse modo, sessões abertas por senha local perdem acesso e a tela exibe somente o login corporativo.
 
 A administração concede os perfis e escopos da Hammer One. A troca do vínculo encerra as sessões da conta. O botão **Sair do piloto** encerra a sessão na aplicação. A sessão do provedor segue a política de saída configurada no próprio provedor. Para ensaio local, `HAMMER_PILOT_OIDC_ALLOW_LOOPBACK_HTTP=1` permite HTTP quando o app e o provedor estão em endereços de loopback.
+
+### Módulos do piloto com regras provisórias
+
+As migrações `006` a `012` acrescentam auditoria somente inserção, arquivamento, aprovação de horas, faturamento por medição, financeiro com parcelas e conciliação, compras, contratos por modelo, CRM e cadastro funcional CLT/PJ. As regras de negócio desses módulos são **provisórias** e estão descritas no início de cada arquivo em `src/domain` (`billing.ts`, `finance-titles.ts`, `purchasing.ts`, `contracts.ts`, `people.ts`). O andamento está no [plano de desenvolvimento](docs/Plano_de_Desenvolvimento.md#andamento-8-dez-2026).
+
+- A migração `009` converte os lançamentos genéricos do Financeiro em títulos de parcela única e retira os originais do cadastro genérico.
+- A migração `006` impede `UPDATE` e `DELETE` em `audit_events` por gatilho. Se a API usa conta técnica, conceda a ela `SELECT`, `INSERT` e `UPDATE` nas tabelas novas e `USAGE` nas sequências.
+- Os anexos ficam em disco, em `HAMMER_STORAGE_DIR` (padrão `server/storage`). Inclua essa pasta na rotina de backup, junto do banco (`deploy/backup/`).
+
+| Variável no servidor | Uso |
+| --- | --- |
+| `HAMMER_PILOT_HOST` | Endereço de escuta da API. Padrão `127.0.0.1`; use `0.0.0.0` só em contêiner |
+| `HAMMER_PILOT_TRUST_PROXY` | `1` atrás de proxy reverso, para o limite de tentativas usar o IP real de cada cliente |
+| `HAMMER_PILOT_LOGIN_LIMIT` | Tentativas de login por cliente a cada 10 minutos. Padrão `30` |
+| `HAMMER_LOG_FORMAT` | `json` para logs estruturados (padrão em produção) |
+| `HAMMER_STORAGE_DIR` | Pasta dos anexos |
+| `HAMMER_SMTP_URL`, `HAMMER_SMTP_FROM` | Envio da fila de e-mails. Sem SMTP, os e-mails ficam na tabela `outbox` |
+
+Para publicar em contêiner, veja `deploy/docker-compose.yml` (API + Caddy com HTTPS). A verificação de saúde fica em `GET /api/pilot/health`.
 
 ## API do piloto
 

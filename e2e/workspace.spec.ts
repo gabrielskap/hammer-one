@@ -82,7 +82,8 @@ test('exibe atalhos diretos, destaca a página atual e preserva operações na b
     'Diretoria', 'Financeiro', 'RH e DP', 'Comercial e CRM', 'Licitações', 'Contratos', 'Projetos e Operações',
     'Compras e Fornecedores', 'Logística', 'Patrimônio', 'Estoque', 'TI', 'Jurídico', 'Compliance',
     'Fiscal e Contábil', 'Importações e Integrações', 'Documentos', 'Conhecimento e comunicados',
-    'Automações e formulários', 'Relatórios e metas', 'Portais de clientes e fornecedores', 'Assistente corporativo',
+    'Automações e formulários', 'Relatórios e metas', 'Marketing', 'Sucesso e Atendimento', 'Portais de clientes e fornecedores',
+    'Assistente corporativo',
   ])
   await expect(sectors.getByRole('button')).toHaveCount(0)
   const imports = sectors.getByRole('link', { name: 'Importações e Integrações', exact: true })

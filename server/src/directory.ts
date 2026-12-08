@@ -86,11 +86,17 @@ export async function writeWithAccess<T>(pool: Pool, actor: Actor, work: (db: Po
   }
 }
 
+const auditColumns = {
+  projectId: 'project_id', taskId: 'task_id', hoursId: 'hours_id', recordId: 'record_id', requestId: 'request_id', importId: 'import_id',
+  financeTitleId: 'finance_title_id', purchaseId: 'purchase_id', contractId: 'contract_id', employeeId: 'employee_id',
+} as const
+
+/** Grava o evento na transação da operação. As referências usadas viram colunas; as demais ficam nulas. */
 export async function audit(db: PoolClient, actor: Pick<Actor, 'id'>, category: Activity['category'], title: string, detail: string,
-  references: { projectId?: string; taskId?: string; hoursId?: string; recordId?: string; requestId?: string; importId?: string } = {}) {
-  await db.query(`
-    INSERT INTO hammer_pilot.audit_events (actor_id, project_id, task_id, hours_id, record_id, request_id, import_id, category, title, detail)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-  `, [actor.id, references.projectId ?? null, references.taskId ?? null, references.hoursId ?? null,
-    references.recordId ?? null, references.requestId ?? null, references.importId ?? null, category, title, detail])
+  references: Partial<Record<keyof typeof auditColumns, string>> = {}) {
+  const used = (Object.keys(auditColumns) as (keyof typeof auditColumns)[]).filter(key => references[key])
+  const columns = ['actor_id', 'category', 'title', 'detail', ...used.map(key => auditColumns[key])]
+  const values = [actor.id, category, title, detail, ...used.map(key => references[key])]
+  const placeholders = values.map((_, index) => `$${index + 1}`).join(', ')
+  await db.query(`INSERT INTO hammer_pilot.audit_events (${columns.join(', ')}) VALUES (${placeholders})`, values)
 }

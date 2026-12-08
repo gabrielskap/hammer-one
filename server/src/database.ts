@@ -1,7 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common'
 import { Pool, type PoolClient } from 'pg'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { resolve } from 'node:path'
 
@@ -57,17 +57,27 @@ export class Database implements OnModuleDestroy {
   async onModuleDestroy() { await this.pool.end() }
 }
 
+/** Ordena os arquivos `NNN-nome.sql` e exige versões contínuas a partir de 1, sem repetição. */
+export function migrationFiles(names: string[]) {
+  const files = names.flatMap(name => {
+    const match = /^(\d{3})-[a-z0-9-]+\.sql$/.exec(name)
+    return match ? [{ version: Number(match[1]), name }] : []
+  }).sort((a, b) => a.version - b.version)
+  files.forEach((file, index) => {
+    if (file.version !== index + 1) throw new Error(`Sequência de migrações inválida em ${file.name}.`)
+  })
+  return files
+}
+
 export async function migrate(pool: Pool) {
   await transaction(pool, async client => {
     await client.query('SELECT pg_advisory_xact_lock(24507001)')
     await client.query('CREATE SCHEMA IF NOT EXISTS hammer_pilot')
     await client.query('CREATE TABLE IF NOT EXISTS hammer_pilot.migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')
-    const migrations = ['001-pilot.sql', '002-access.sql', '003-corporate-login.sql', '004-project-hours.sql', '005-operations.sql']
-    for (const [index, name] of migrations.entries()) {
-      const version = index + 1
+    const directory = resolve(__dirname, '../../../migrations')
+    for (const { version, name } of migrationFiles(await readdir(directory))) {
       if ((await client.query('SELECT 1 FROM hammer_pilot.migrations WHERE version = $1', [version])).rowCount) continue
-      const file = resolve(__dirname, '../../../migrations', name)
-      await client.query(await readFile(file, 'utf8'))
+      await client.query(await readFile(resolve(directory, name), 'utf8'))
       await client.query('INSERT INTO hammer_pilot.migrations (version) VALUES ($1)', [version])
     }
   })

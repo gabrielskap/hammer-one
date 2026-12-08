@@ -21,7 +21,9 @@ if (!postgres || !adminPassword || !viewerPassword) {
   throw new Error('Configure o banco descartável HAMMER_PILOT_TEST_DATABASE_URL e as duas senhas fictícias do piloto.')
 }
 
-const environment = { ...process.env, HAMMER_DATABASE_URL: postgres, HAMMER_PILOT_COOKIE_SECURE: '0', HAMMER_PILOT_AUTH_MODE: 'password' }
+// O limite de tentativas é persistido no banco; a suíte faz muitos logins seguidos a partir do mesmo endereço.
+const environment = { ...process.env, HAMMER_DATABASE_URL: postgres, HAMMER_PILOT_COOKIE_SECURE: '0', HAMMER_PILOT_AUTH_MODE: 'password',
+  HAMMER_PILOT_LOGIN_LIMIT: '1000' }
 const built = 'server/dist/server/src'
 const credentials = (role) => role === 'admin'
   ? { email: adminEmail, password: adminPassword } : { email: viewerEmail, password: viewerPassword }
@@ -353,12 +355,14 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await visible(page.getByRole('heading', { name: 'Visão geral', exact: true }))
         await page.goto(`${url}#/modulos/financeiro`)
         const moneyForm = page.getByRole('dialog')
+        // No piloto o Financeiro usa títulos com parcelas (migração 009) em vez do cadastro genérico.
         const financeTitle = `Conferência financeira ${randomUUID().slice(0, 6)}`
-        await page.getByRole('button', { name: 'Novo registro' }).click()
-        await moneyForm.getByLabel('Título').fill(financeTitle)
-        await moneyForm.getByLabel('Valor (R$)').fill('52,15')
-        await moneyForm.getByRole('button', { name: 'Cadastrar registro' }).click()
-        await visible(page.getByRole('heading', { name: financeTitle }))
+        await page.getByRole('button', { name: 'Novo título' }).click()
+        await moneyForm.getByLabel('Contraparte').fill(financeTitle)
+        await moneyForm.getByLabel('Categoria').selectOption({ label: '2.01 · Fornecedores e serviços' })
+        await moneyForm.getByLabel('Valor total (R$)').fill('52,15')
+        await moneyForm.getByRole('button', { name: 'Cadastrar título' }).click()
+        await visible(page.getByRole('region', { name: 'Títulos' }).getByText(financeTitle, { exact: true }))
         await page.goto(`${url}#/modulos/importacoes`)
         await page.getByLabel('Destino').selectOption('services')
         const catalogName = `Serviço navegador ${randomUUID().slice(0, 6)}`

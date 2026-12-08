@@ -75,6 +75,21 @@ export function FormFooter({ onClose, pending, submit = 'Salvar alterações' }:
   </div>
 }
 
+/** Confirmação de uma ação que retira algo da operação (arquivar, cancelar). */
+export function ConfirmDialog({ title, description, confirm, pending, error, onConfirm, onClose }: {
+  title: string; description: string; confirm: string; pending: boolean; error?: unknown; onConfirm: () => void; onClose: () => void
+}) {
+  return <Modal title={title} description={description} onClose={() => { if (!pending) onClose() }}>
+    <div className="form-body">
+      <ErrorText error={error} />
+      <div className="form-footer">
+        <Button variant="outline" onClick={onClose} disabled={pending}>Cancelar</Button>
+        <Button variant="danger" onClick={onConfirm} disabled={pending}>{pending ? 'Aguarde…' : confirm}</Button>
+      </div>
+    </div>
+  </Modal>
+}
+
 export function LinkButton({ to, children, back = false }: { to: string; children: ReactNode; back?: boolean }) {
   return <Link className="text-link" to={to}>{back && <ArrowLeft size={16} />}{children}{!back && <ArrowRight size={16} />}</Link>
 }

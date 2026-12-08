@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { orgTypes, parentTypes, projectInputSchema, taskInputSchema } from '../../domain/model'
 import type { OrgUnit, ProjectInput, ProjectTask, TaskInput } from '../../domain/model'
 import { draftProjectTarget, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
-import { ErrorText, Field, FormFooter, Modal } from '../../ui/components'
+import { Button, ConfirmDialog, ErrorText, Field, FormFooter, Modal } from '../../ui/components'
 
 type EditorCallbacks = {
   onClose: () => void
@@ -92,7 +93,15 @@ export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks 
     },
   })
   const mutation = useDemoMutation((input: TaskInput) => api.saveProjectTask(user.id, project.id, input, task?.id))
-  const close = () => { if (!mutation.isPending) onClose() }
+  const archive = useDemoMutation((id: string) => api.archiveProjectTask(user.id, project.id, id))
+  const [confirming, setConfirming] = useState(false)
+  const canArchive = task && can(projectTaskResource, 'update', projectTarget(state, project.id, task.assigneeId))
+  const close = () => { if (!mutation.isPending && !archive.isPending) onClose() }
+
+  if (task && confirming) return <ConfirmDialog title="Arquivar tarefa?" confirm="Arquivar tarefa"
+    description={`${task.title} sai do quadro e do cálculo de progresso. A auditoria mantém o histórico.`}
+    pending={archive.isPending} error={archive.error} onClose={() => setConfirming(false)}
+    onConfirm={() => archive.mutate(task.id, { onSuccess: onSaved })} />
 
   async function submit(input: TaskInput) {
     try {
@@ -120,6 +129,9 @@ export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks 
       </div>
       <Field label="Descrição" error={errors.description?.message}><textarea rows={3} maxLength={600} {...register('description')} /></Field>
       <ErrorText error={mutation.error} />
+      {canArchive && <Button variant="ghost" className="self-start" onClick={() => { archive.reset(); setConfirming(true) }}>
+        Arquivar tarefa
+      </Button>}
       <FormFooter onClose={close} pending={mutation.isPending} submit={task ? 'Salvar tarefa' : 'Criar tarefa'} />
     </form>
   </Modal>

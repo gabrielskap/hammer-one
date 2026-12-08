@@ -24,6 +24,8 @@ export const areas = [
   { id: 'conhecimento', name: 'Conhecimento e comunicados', icon: 'book', group: 'Corporativo', description: 'Repositório de conhecimento e avisos internos.', next: ['Definir grupos, publicação e organização do conteúdo.'] },
   { id: 'automacoes', name: 'Automações e formulários', icon: 'workflow', group: 'Corporativo', description: 'Gatilhos, condições, ações e formulários personalizáveis.', next: ['Identificar fluxos reais antes de especificar parametrizações.'] },
   { id: 'relatorios', name: 'Relatórios e metas', icon: 'chart', group: 'Gestão', description: 'Consulte e exporte relatórios sobre cadastros e aprovações da demonstração.', next: ['Definir métricas e metas para os processos reais.'] },
+  { id: 'marketing', name: 'Marketing', icon: 'megaphone', group: 'Evolução', description: 'Demanda, conteúdo, campanhas e marca.', next: ['Confirmar se o setor entra no escopo e quais rotinas serão registradas.'] },
+  { id: 'sucesso', name: 'Sucesso e Atendimento', icon: 'headphones', group: 'Evolução', description: 'Suporte, implantação e acompanhamento de clientes.', next: ['Confirmar se o setor entra no escopo, os níveis de suporte e os indicadores de carteira.'] },
   { id: 'portais', name: 'Portais de clientes e fornecedores', icon: 'layers', group: 'Evolução', description: 'Acompanhamento e troca de informações com públicos externos.', next: ['Levantar os casos de uso e as fronteiras de acesso externo.'] },
   { id: 'assistente', name: 'Assistente corporativo', icon: 'sparkles', group: 'Evolução', description: 'Apoio futuro à consulta de informações corporativas.', next: ['Validar casos de uso, qualidade dos dados e controles de acesso.'] },
 ] as const
@@ -80,7 +82,15 @@ export const resources: readonly Resource[] = [
   { id: 'rh-dp.folha', name: 'RH e DP · Folha (planejado)', group: 'Operação', actions: ['read', 'approve', 'export'] },
   { id: 'projetos.tarefas', name: 'Projetos · Tarefas', group: 'Operação', actions: ['read', 'create', 'update'] },
   ...projectBooks.map(id => ({ id, name: `Projetos · ${books[id].title}`, group: 'Operação',
-    actions: id === 'projetos.medicoes' ? ['read', 'create', 'update', 'approve'] as const : recordActions })),
+    actions: id === 'projetos.medicoes' || id === 'projetos.horas' ? ['read', 'create', 'update', 'approve'] as const : recordActions })),
+  { id: 'projetos.custo-hora', name: 'Projetos · Custo-hora das pessoas', group: 'Operação', actions: ['read', 'update'] },
+  { id: 'compras.pedidos', name: 'Compras · Solicitações, cotações e pedidos', group: 'Operação', actions: ['read', 'create', 'update', 'approve'] },
+  { id: 'contratos.modelos', name: 'Contratos · Modelos', group: 'Operação', actions: ['read', 'update'] },
+  { id: 'contratos.documentos', name: 'Contratos · Emissão e assinatura', group: 'Operação', actions: ['read', 'create', 'update', 'approve'] },
+  { id: 'comercial.crm', name: 'Comercial · Clientes e oportunidades', group: 'Operação', actions: ['read', 'create', 'update'] },
+  { id: 'rh-dp.colaboradores', name: 'RH e DP · Cadastro funcional', group: 'Operação', actions: ['read', 'create', 'update'] },
+  { id: 'rh-dp.ferias', name: 'RH e DP · Férias', group: 'Operação', actions: ['read', 'approve'] },
+  { id: 'rh-dp.remuneracao', name: 'RH e DP · Remuneração (dado sensível)', group: 'Operação', actions: ['read', 'update'] },
   { id: 'relatorios.metas', name: books['relatorios.metas'].title, group: 'Gestão', actions: recordActions },
 ]
 

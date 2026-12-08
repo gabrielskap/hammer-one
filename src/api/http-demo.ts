@@ -73,6 +73,8 @@ export function createHttpDemoApi(baseUrl: string, transport: typeof fetch = fet
     saveProjectTask: (...args) => command('saveProjectTask', args),
     moveProjectTask: (...args) => command('moveProjectTask', args),
     saveWorkRecord: (...args) => command('saveWorkRecord', args),
+    archiveWorkRecord: (...args) => command('archiveWorkRecord', args),
+    archiveProjectTask: (...args) => command('archiveProjectTask', args),
     resetDemo: () => command('resetDemo', []),
   }
 }

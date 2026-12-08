@@ -1,4 +1,4 @@
-import type { AccountInput, DemoState, OrgInput, ProfileInput, ProjectInput, RequestDecision, RequestInput, Settings, TaskInput, TaskStatus, WorkRecordInput } from '../domain/model'
+import type { AccountInput, DemoState, OrgInput, ProfileInput, ProjectInput, RequestDecision, RequestInput, Settings, TaskInput, TaskStatus, WorkRecord, WorkRecordInput } from '../domain/model'
 
 export interface HammerApi {
   getState(): Promise<DemoState>
@@ -17,6 +17,9 @@ export interface HammerApi {
   saveProject(actor: string, input: ProjectInput, id?: string): Promise<void>
   saveProjectTask(actor: string, projectId: string, input: TaskInput, taskId?: string): Promise<void>
   moveProjectTask(actor: string, projectId: string, taskId: string, status: TaskStatus): Promise<void>
-  saveWorkRecord(actor: string, input: WorkRecordInput, id?: string): Promise<void>
+  /** `expectedUpdatedAt` é o `updatedAt` lido pelo formulário; se outra pessoa alterou o registro depois disso, a gravação é recusada. */
+  saveWorkRecord(actor: string, input: WorkRecordInput, id?: string, expectedUpdatedAt?: string): Promise<void>
+  archiveWorkRecord(actor: string, record: WorkRecord): Promise<void>
+  archiveProjectTask(actor: string, projectId: string, taskId: string): Promise<void>
   resetDemo(): Promise<void>
 }

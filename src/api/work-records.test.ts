@@ -20,6 +20,34 @@ const cost: WorkRecordInput = {
   ownerId: 'nina', date: '2026-12-17', reference: 'Exemplo', number: '109,90', status: 'draft', detail: '',
 }
 
+describe('versão e arquivamento de registros', () => {
+  it('recusa a gravação sobre uma versão desatualizada e arquiva com trilha de auditoria', async () => {
+    const api = workspace()
+    await api.saveWorkRecord('lucas', cost)
+    const first = (await api.getState()).workRecords.find(row => row.title === cost.title)!
+    await new Promise(resolve => setTimeout(resolve, 2))
+    await api.saveWorkRecord('lucas', { ...cost, reference: 'Primeira edição' }, first.id, first.updatedAt)
+    await expect(api.saveWorkRecord('lucas', { ...cost, reference: 'Edição concorrente' }, first.id, first.updatedAt))
+      .rejects.toThrow(/Outra pessoa alterou/)
+    const current = (await api.getState()).workRecords.find(row => row.id === first.id)!
+    expect(current.reference).toBe('Primeira edição')
+
+    await expect(api.archiveWorkRecord('nina', current)).rejects.toThrow()
+    await api.archiveWorkRecord('lucas', current)
+    const state = await api.getState()
+    expect(state.workRecords.some(row => row.id === first.id)).toBe(false)
+    expect(state.activity[0]).toMatchObject({ title: 'Registro arquivado' })
+  })
+
+  it('arquiva tarefas do projeto apenas com permissão de edição', async () => {
+    const api = workspace()
+    const task = (await api.getState()).projectTasks[0]
+    await expect(api.archiveProjectTask('nina', task.projectId, task.id)).rejects.toThrow()
+    await api.archiveProjectTask('lucas', task.projectId, task.id)
+    expect((await api.getState()).projectTasks.some(item => item.id === task.id)).toBe(false)
+  })
+})
+
 describe('registros de operação e projeto', () => {
   it('valida exemplos iniciais, cria registro decimal e preserva o vínculo original', async () => {
     expect(seed.workRecords.every(record => workRecordFields.safeParse(record).success)).toBe(true)

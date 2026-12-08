@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { auditPageSchema } from '../domain/audit'
+import { projectFinanceSchema, type BillingTerms, type CostRate } from '../domain/billing'
 import { projectHoursBook } from '../domain/books'
 import { financeSeries } from '../domain/finance'
 import { importSummarySchema, type ImportBatchInput } from '../domain/imports'
@@ -70,8 +72,44 @@ const saveDirectory = (collection: Collection, input: unknown, id?: string) => w
 const setDirectoryActive = (collection: Collection, id: string, active: boolean) =>
   write(`${directoryPath(collection, id)}/active`, 'PATCH', { active })
 
+function auditSearch(query: Partial<Record<'category' | 'from' | 'to' | 'before', string>>) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  return params.toString()
+}
+
+async function auditPage(query: Parameters<typeof auditSearch>[0]) {
+  const response = await request(`audit?${auditSearch(query)}`)
+  const data = auditPageSchema.safeParse(await response.json().catch(() => undefined))
+  if (!data.success) throw new ApiIssue('response', 'O servidor retornou a auditoria em um formato inesperado.')
+  return data.data
+}
+
+async function readJson<T>(path: string, schema: z.ZodType<T>, what: string) {
+  const response = await request(path)
+  const data = schema.safeParse(await response.json().catch(() => undefined))
+  if (!data.success) throw new ApiIssue('response', `O servidor retornou ${what} em um formato inesperado.`)
+  return data.data
+}
+
+const costRatesSchema = z.object({
+  rates: z.array(z.object({ userId: z.string(), userName: z.string(), validFrom: z.iso.date(), hourlyCost: z.string() })),
+  canEdit: z.boolean(),
+})
+
 export const pilotClient = {
   workspace,
+  auditPage,
+  readJson,
+  write,
+  projectFinance: (projectId: string) => readJson(`${project(projectId)}/finance`, projectFinanceSchema, 'o faturamento do projeto'),
+  saveBillingTerms: (projectId: string, terms: BillingTerms) => write(`${project(projectId)}/billing`, 'PUT', terms),
+  reviewHours: (projectId: string, hoursId: string, status: 'approved' | 'returned') =>
+    write(`${project(projectId)}/hours/${encodeURIComponent(hoursId)}/review`, 'PATCH', { status }),
+  approveMeasurement: (recordId: string) => write(`records/${encodeURIComponent(recordId)}/approve`, 'PATCH', {}),
+  costRates: () => readJson('cost-rates', costRatesSchema, 'o custo-hora'),
+  saveCostRate: (rate: CostRate) => write('cost-rates', 'PUT', rate),
+  auditExportUrl: (query: Parameters<typeof auditSearch>[0]) => `/api/pilot/audit/export?${auditSearch({ ...query, before: undefined })}`,
   authentication,
   corporateStart: '/api/pilot/auth/corporate/start',
   executeImport,
@@ -97,11 +135,18 @@ export const pilotWorkspaceApi: HammerApi = {
   saveSettings: (_actor, input) => write('settings', 'PUT', input),
   createRequest: (_actor, input) => write('requests', 'POST', input),
   reviewApproval: (_actor, id, status) => write(`requests/${encodeURIComponent(id)}/decision`, 'PATCH', { status }),
-  saveWorkRecord: (_actor, input, id) => {
-    if (input.book !== projectHoursBook) return write(id ? `records/${encodeURIComponent(id)}` : 'records', id ? 'PUT' : 'POST', input)
+  saveWorkRecord: (_actor, input, id, expectedUpdatedAt) => {
+    const version = id && expectedUpdatedAt ? { expectedUpdatedAt } : {}
+    if (input.book !== projectHoursBook) {
+      return write(id ? `records/${encodeURIComponent(id)}` : 'records', id ? 'PUT' : 'POST', { ...input, ...version })
+    }
     if (!input.projectId) return outsidePilot()
     const path = `${project(input.projectId)}/hours`
-    return write(id ? `${path}/${encodeURIComponent(id)}` : path, id ? 'PUT' : 'POST', projectHoursData(input))
+    return write(id ? `${path}/${encodeURIComponent(id)}` : path, id ? 'PUT' : 'POST', { ...projectHoursData(input), ...version })
   },
+  archiveWorkRecord: (_actor, record) => record.book === projectHoursBook
+    ? write(`${project(record.projectId)}/hours/${encodeURIComponent(record.id)}`, 'DELETE', undefined)
+    : write(`records/${encodeURIComponent(record.id)}`, 'DELETE', undefined),
+  archiveProjectTask: (_actor, projectId, taskId) => write(task(projectId, taskId), 'DELETE', undefined),
   resetDemo: outsidePilot,
 }

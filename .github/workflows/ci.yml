@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, tipos e testes unitários
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run api:build
+
+  e2e:
+    name: Fluxos da demonstração (Playwright)
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: test-results/
+          retention-days: 7
+
+  pilot:
+    name: Piloto com API e PostgreSQL
+    runs-on: ubuntu-latest
+    needs: checks
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hammer
+          POSTGRES_PASSWORD: hammer-ci
+          POSTGRES_DB: hammer_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U hammer -d hammer_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Banco descartável e senhas fictícias usados apenas nesta execução.
+      HAMMER_PILOT_TEST_DATABASE_URL: postgresql://hammer:hammer-ci@127.0.0.1:5432/hammer_ci
+      HAMMER_PILOT_ADMIN_PASSWORD: ci-admin-fictitious-01
+      HAMMER_PILOT_VIEWER_PASSWORD: ci-viewer-fictitious-02
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:pilot

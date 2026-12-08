@@ -41,15 +41,15 @@ const groupOrder: Group[] = [
     planning(topic('comercial', 'parcerias', 'Parcerias', 'Cadastrar parceiros comerciais e acompanhar as oportunidades em conjunto.')),
   ] },
   { id: 'marketing', name: 'Marketing', icon: 'megaphone', subdivisions: [planning(
-    topic('settings', 'growth', 'Growth', 'Planejar geração de demanda, experimentos e eventos.'),
-    topic('settings', 'conteudo', 'Conteúdo', 'Organizar pautas, publicações e iniciativas de SEO.'),
-    topic('settings', 'performance', 'Performance (Tráfego)', 'Acompanhar campanhas pagas, investimento e resultados.'),
-    topic('settings', 'branding', 'Branding', 'Organizar o posicionamento da marca e os materiais institucionais.'),
+    topic('marketing', 'growth', 'Growth', 'Planejar geração de demanda, experimentos e eventos.'),
+    topic('marketing', 'conteudo', 'Conteúdo', 'Organizar pautas, publicações e iniciativas de SEO.'),
+    topic('marketing', 'performance', 'Performance (Tráfego)', 'Acompanhar campanhas pagas, investimento e resultados.'),
+    topic('marketing', 'branding', 'Branding', 'Organizar o posicionamento da marca e os materiais institucionais.'),
   )] },
   { id: 'sucesso-atendimento', name: 'Sucesso e Atendimento', icon: 'headphones', subdivisions: [planning(
-    topic('settings', 'suporte', 'Suporte Técnico (N1, N2, N3)', 'Receber, classificar e encaminhar chamados conforme o nível de suporte.'),
-    topic('settings', 'onboarding', 'Onboarding', 'Acompanhar a implantação, os marcos de ativação e o treinamento dos clientes.'),
-    topic('settings', 'customer-success', 'Customer Success (CS)', 'Acompanhar a saúde da carteira, a retenção e as oportunidades de expansão.'),
+    topic('sucesso', 'suporte', 'Suporte Técnico (N1, N2, N3)', 'Receber, classificar e encaminhar chamados conforme o nível de suporte.'),
+    topic('sucesso', 'onboarding', 'Onboarding', 'Acompanhar a implantação, os marcos de ativação e o treinamento dos clientes.'),
+    topic('sucesso', 'customer-success', 'Customer Success (CS)', 'Acompanhar a saúde da carteira, a retenção e as oportunidades de expansão.'),
   )] },
   { id: 'financeiro', name: 'Financeiro', icon: 'wallet', subdivisions: [
     subdivision('Contas a pagar e receber', page('financeiro', 'Todos os lançamentos'),

@@ -12,6 +12,7 @@ import { draftProjectTarget, projectProgress, projectTarget, projectTaskResource
 import { canReadProjectBook } from '../../domain/work-records'
 import { Badge, Button, Empty, ErrorText, Field, IconButton, LinkButton, normalize, Notice, PageHeading } from '../../ui/components'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
+import { ProjectFinance } from './ProjectFinance'
 import { ProjectRecords, Records } from '../records/Records'
 import './projects.css'
 
@@ -122,7 +123,7 @@ function TaskCard({ task, assignee, editable, changing, onEdit, onMove }: {
 }
 
 function ProjectDetail({ project }: { project: OrgUnit }) {
-  const { state, user, can } = useApp()
+  const { state, user, can, mode } = useApp()
   const { tasks, canReadTasks } = useProjectTasks(project)
   const [editingProject, setEditingProject] = useState(false)
   const [editingTask, setEditingTask] = useState<'new' | ProjectTask>()
@@ -196,6 +197,7 @@ function ProjectDetail({ project }: { project: OrgUnit }) {
       </div> : <div className="panel"><Empty title="Nenhuma tarefa disponível" description="As tarefas aparecem conforme o escopo de consulta da conta." /></div>}
     </section>
     <ProjectRecords project={project} />
+    {mode === 'pilot' && <ProjectFinance project={project} />}
     {editingProject && <ProjectEditor project={project} onClose={() => setEditingProject(false)} onSaved={() => {
       setEditingProject(false)
       setNotice('Projeto atualizado.')
