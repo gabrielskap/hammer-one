@@ -22,6 +22,7 @@ import { useTheme } from './theme'
 
 const Users = lazy(() => import('../features/admin/Users').then(module => ({ default: module.Users })))
 const Profiles = lazy(() => import('../features/admin/Profiles').then(module => ({ default: module.Profiles })))
+const ProfileFormPage = lazy(() => import('../features/admin/ProfileFormPage').then(module => ({ default: module.ProfileFormPage })))
 const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
 const RecordPage = lazy(() => import('../features/records/Records').then(module => ({ default: module.Records })))
@@ -152,6 +153,8 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, aut
         <Route path="modulos/:id" element={<LegacyArea />} />
         <Route path="usuarios" element={context.can('users', 'read') ? <Users /> : <AccessDenied />} />
         <Route path="perfis" element={context.can('profiles', 'read') ? <Profiles /> : <AccessDenied />} />
+        <Route path="perfis/novo" element={context.can('profiles', 'create') ? <ProfileFormPage /> : <AccessDenied />} />
+        <Route path="perfis/:id/editar" element={context.can('profiles', 'update') ? <ProfileFormPage /> : <AccessDenied />} />
         <Route path="organizacao" element={context.can('organization', 'read') ? <Organization /> : <AccessDenied />} />
         <Route path="configuracoes" element={context.can('settings', 'read') ? <Settings /> : <AccessDenied />} />
         <Route path="aprovacoes" element={links.some(link => link.id === 'approvals') ? <Approvals /> : <AccessDenied />} />

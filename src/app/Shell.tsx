@@ -107,6 +107,11 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   const unread = events.some(event => event.at > lastSeen)
   const active = currentGroup(navigation, location.pathname, location.search)
   const current = active?.operation ?? links.find(link => link.path === location.pathname)
+  const pageTitle = location.pathname === '/perfis/novo'
+    ? (new URLSearchParams(location.search).has('copiar') ? 'Duplicar perfil' : 'Novo perfil')
+    : location.pathname.startsWith('/perfis/') && location.pathname.endsWith('/editar')
+      ? 'Editar perfil'
+      : current?.name
   const sectorName = active?.group.name !== current?.name ? active?.group.name : undefined
   const results = panel === 'search' ? findWorkspaceMatches(workspace, search) : []
   const close = () => setPanel(null)
@@ -153,7 +158,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
           <span className="crumb-root">{state.settings.workspaceName}</span>
           <ChevronRight size={14} className="crumb-chevron" aria-hidden="true" />
           {sectorName && <><span className="crumb-sector">{sectorName}</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
-          <strong>{current?.name ?? 'Workspace'}</strong>
+          <strong>{pageTitle ?? 'Workspace'}</strong>
         </div>
         <div className="top-actions">
           <button type="button" aria-label="Buscar no workspace" className="search-button" onClick={() => { setSearch(''); setPanel('search') }}>

@@ -103,7 +103,8 @@ export function currentGroup(groups: VisibleGroup[], pathname: string, search: s
   const slug = new URLSearchParams(search).get('operacao')
   const matches = groups.flatMap(group => groupOperations(group).flatMap(operation => {
     const [base, query] = operation.path.split('?')
-    return base === pathname ? [{ group, operation, slug: new URLSearchParams(query).get('operacao') }] : []
+    const matched = base === pathname || (base !== '/' && pathname.startsWith(`${base}/`))
+    return matched ? [{ group, operation, slug: new URLSearchParams(query).get('operacao') }] : []
   }))
   return matches.find(item => item.slug === slug) ?? (matches[0] && { group: matches[0].group, operation: undefined })
 }
