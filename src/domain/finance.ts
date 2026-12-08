@@ -1,11 +1,11 @@
 import { activeDate } from './access'
-import type { DemoState } from './model'
+import type { WorkspaceState } from './model'
 
 const label = new Intl.DateTimeFormat('pt-BR', { month: 'short', year: '2-digit', timeZone: 'UTC' })
 
-type SeriesRecord = Pick<DemoState['workRecords'][number], 'book' | 'status' | 'date' | 'number' | 'kind'>
+type SeriesRecord = Pick<WorkspaceState['workRecords'][number], 'book' | 'status' | 'date' | 'number' | 'kind'>
 
-export function financeSeries(state: Pick<DemoState, 'settings'> & { workRecords: readonly SeriesRecord[] }, now = new Date()) {
+export function financeSeries(state: Pick<WorkspaceState, 'settings'> & { workRecords: readonly SeriesRecord[] }, now = new Date()) {
   const byMonth = new Map<string, { income: number; costs: number }>()
   let end = activeDate(state.settings.timeZone, now).slice(0, 7)
   for (const row of state.workRecords) {

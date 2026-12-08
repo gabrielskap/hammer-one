@@ -7,24 +7,23 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "vite",
-    "dev:demo": "vite --mode demo",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite",
+    "dev:api": "npm run api:build && npm run api:migrate && npm run api:seed && npm run api:start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build": "vite build",
-    "build:demo": "vite build --mode demo",
     "preview": "vite preview",
     "test": "vitest run src",
-    "test:e2e": "npm run build:demo && playwright test",
     "api:build": "tsc -p server/tsconfig.json",
-    "api:start": "node --env-file-if-exists=.env.pilot server/dist/server/src/main.js",
+    "api:start": "node --env-file-if-exists=.env.local server/dist/server/src/main.js",
     "api:start:production": "node --env-file=.env.production-server server/dist/server/src/main.js --production",
-    "api:migrate": "node --env-file-if-exists=.env.pilot server/dist/server/src/migrate.js",
-    "api:seed": "node --env-file-if-exists=.env.pilot server/dist/server/src/seed.js",
+    "api:migrate": "node --env-file-if-exists=.env.local server/dist/server/src/migrate.js",
+    "api:seed": "node --env-file-if-exists=.env.local server/dist/server/src/seed.js",
     "api:seed:production-admin": "node --env-file=.env.production-server server/dist/server/src/seed.js --production-admin",
-    "test:pilot": "npm run api:build && node --env-file-if-exists=.env.pilot --test server/test/pilot.integration.test.mjs"
+    "test:integration": "npm run api:build && node --env-file-if-exists=.env.local --test server/test/integration.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.6",

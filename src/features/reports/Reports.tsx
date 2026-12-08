@@ -8,7 +8,7 @@ import { Records } from '../records/Records'
 import { workRecordTarget } from '../../domain/work-records'
 import './reports.css'
 
-function ReportView({ report, canExport, pilot }: { report: Report; canExport: boolean; pilot: boolean }) {
+function ReportView({ report, canExport }: { report: Report; canExport: boolean }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const rows = filterReport(report, query, status)
@@ -20,7 +20,7 @@ function ReportView({ report, canExport, pilot }: { report: Report; canExport: b
     const url = URL.createObjectURL(file)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `hammer-one-${pilot ? '' : 'demo-'}${report.id}.csv`
+    anchor.download = `hammer-one-${report.id}.csv`
     document.body.append(anchor)
     anchor.click()
     anchor.remove()
@@ -70,21 +70,20 @@ function ReportView({ report, canExport, pilot }: { report: Report; canExport: b
 }
 
 export function Reports() {
-  const { can, state, mode, user } = useApp()
+  const { can, state, user } = useApp()
   const [selectedReport, setSelectedReport] = useState<Report['id']>()
-  const reports = getReports(state, can, mode)
-  const showGoals = can('relatorios.metas', 'read') || (mode === 'pilot' &&
-    (can('relatorios.metas', 'read', workRecordTarget(state, { ownerId: user.id, projectId: '' })) || state.workRecords.some(row => row.book === 'relatorios.metas')))
+  const reports = getReports(state, can)
+  const showGoals = can('relatorios.metas', 'read') ||
+    can('relatorios.metas', 'read', workRecordTarget(state, { ownerId: user.id, projectId: '' })) || state.workRecords.some(row => row.book === 'relatorios.metas')
   const currentReport = reports.find(report => report.id === selectedReport) ?? reports[0]
 
   return <div className="page-stack">
-    <PageHeading title="Relatórios e metas" description={mode === 'pilot' ? 'Consulte os registros permitidos e acompanhe as metas cadastradas.' :
-      'Consulte os registros do ambiente de demonstração. As metas corporativas aguardam a definição dos indicadores.'} />
+    <PageHeading title="Relatórios e metas" description="Consulte os registros permitidos e acompanhe as metas cadastradas." />
     {currentReport ? <>
       <div className="tabs" role="group" aria-label="Tipos de relatório">
         {reports.map(report => <button type="button" key={report.id} aria-pressed={currentReport.id === report.id} onClick={() => setSelectedReport(report.id)}>{report.name}</button>)}
       </div>
-      <ReportView key={currentReport.id} report={currentReport} canExport={can('relatorios', 'export')} pilot={mode === 'pilot'} />
+      <ReportView key={currentReport.id} report={currentReport} canExport={can('relatorios', 'export')} />
     </> : <section className="panel"><Empty title="Nenhum relatório disponível" description="Os relatórios aparecem conforme as permissões de visualização dos cadastros." /></section>}
     {showGoals && <Records book="relatorios.metas" embedded />}
   </div>

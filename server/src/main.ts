@@ -31,6 +31,7 @@ import { CorporateLogin } from './oidc'
 import { OperationsService } from './operations'
 import { ProjectsService } from './projects'
 import { AuthService, SessionGuard } from './security'
+import { setting } from './settings'
 
 @Module({
   controllers: [
@@ -43,9 +44,17 @@ import { AuthService, SessionGuard } from './security'
     ContractsService, PeopleService,
   ],
 })
-class PilotModule {}
+class AppModule {}
 
 const requestLog = new Logger('HTTP')
+
+/** Rotas antigas /api/pilot/* continuam atendidas como /api/* durante a transição (proxies e provedor corporativo). */
+function legacyPrefix(request: Request, _response: Response, next: NextFunction) {
+  if (request.url === '/api/pilot' || request.url.startsWith('/api/pilot/') || request.url.startsWith('/api/pilot?')) {
+    request.url = `/api${request.url.slice('/api/pilot'.length)}`
+  }
+  next()
+}
 
 /** Identificador por requisição, devolvido em X-Request-Id e registrado no log de acesso. */
 function requestContext(request: Request, response: Response, next: NextFunction) {
@@ -75,16 +84,16 @@ function securityHeaders(secure: boolean) {
 
 async function bootstrap() {
   validateProductionRuntime()
-  const port = Number(process.env.HAMMER_PILOT_PORT ?? '4300')
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('HAMMER_PILOT_PORT inválida.')
-  // Por padrão só o proxy local alcança a API. Em contêiner, HAMMER_PILOT_HOST=0.0.0.0 expõe a porta à rede interna.
-  const host = process.env.HAMMER_PILOT_HOST?.trim() || '127.0.0.1'
+  const port = Number(setting('PORT') ?? '4300')
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('HAMMER_PORT inválida.')
+  // Por padrão só o proxy local alcança a API. Em contêiner, HAMMER_HOST=0.0.0.0 expõe a porta à rede interna.
+  const host = setting('HOST')?.trim() || '127.0.0.1'
   const json = process.env.HAMMER_LOG_FORMAT === 'json' || process.argv.includes('--production')
   const logger = new ConsoleLogger({ json, logLevels: ['log', 'warn', 'error'] })
-  const app = await NestFactory.create<NestExpressApplication>(PilotModule, { logger })
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger })
   app.disable('x-powered-by')
-  if (process.env.HAMMER_PILOT_TRUST_PROXY === '1') app.set('trust proxy', 'loopback, linklocal, uniquelocal')
-  app.use(requestContext, securityHeaders(process.env.HAMMER_PILOT_COOKIE_SECURE === '1'))
+  if (setting('TRUST_PROXY') === '1') app.set('trust proxy', 'loopback, linklocal, uniquelocal')
+  app.use(legacyPrefix, requestContext, securityHeaders(setting('COOKIE_SECURE') === '1'))
   app.useBodyParser('json', { limit: '2mb' })
   app.setGlobalPrefix('api')
   app.enableShutdownHooks()

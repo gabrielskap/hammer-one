@@ -47,7 +47,7 @@ export type Action = keyof typeof actions
 export type Resource = { id: string; name: string; group: string; actions: readonly Action[] }
 const adminActions = ['read', 'create', 'update', 'deactivate'] as const
 export const recordActions = ['read', 'create', 'update'] as const
-const demoAreaActions = {
+const areaActions = {
   projetos: ['read', 'create', 'update'],
   importacoes: ['read', 'create', 'execute'],
   solicitacoes: ['read', 'create'],
@@ -63,10 +63,11 @@ const demoAreaActions = {
   conhecimento: recordActions,
 } as const satisfies Partial<Record<AreaId, readonly Action[]>>
 
-export type DemoAreaId = keyof typeof demoAreaActions
+export type AvailableAreaId = keyof typeof areaActions
 
-export function isDemoArea(id: AreaId): id is DemoAreaId {
-  return Object.hasOwn(demoAreaActions, id)
+/** Áreas com funcionalidade implementada. As demais permanecem no catálogo para preservar permissões já gravadas. */
+export function isAvailableArea(id: AreaId): id is AvailableAreaId {
+  return Object.hasOwn(areaActions, id)
 }
 
 export const resources: readonly Resource[] = [
@@ -75,11 +76,11 @@ export const resources: readonly Resource[] = [
   { id: 'profiles', name: 'Perfis e permissões', group: 'Administração', actions: adminActions },
   { id: 'organization', name: 'Estrutura organizacional', group: 'Administração', actions: adminActions },
   { id: 'settings', name: 'Configurações', group: 'Administração', actions: ['read', 'update'] },
-  { id: 'audit', name: 'Auditoria local', group: 'Administração', actions: ['read'] },
+  { id: 'audit', name: 'Auditoria', group: 'Administração', actions: ['read'] },
   { id: 'approvals', name: 'Aprovações', group: 'Corporativo', actions: ['read', 'approve'] },
-  ...areas.map(area => ({ ...area, actions: isDemoArea(area.id) ? demoAreaActions[area.id] : ['read'] as const })),
+  ...areas.map(area => ({ ...area, actions: isAvailableArea(area.id) ? areaActions[area.id] : ['read'] as const })),
   { id: 'financeiro.lancamentos', name: 'Financeiro · Lançamentos', group: 'Operação', actions: ['read', 'create', 'update', 'approve', 'execute', 'export'] },
-  { id: 'rh-dp.folha', name: 'RH e DP · Folha (planejado)', group: 'Operação', actions: ['read', 'approve', 'export'] },
+  { id: 'rh-dp.folha', name: 'RH e DP · Folha', group: 'Operação', actions: ['read', 'approve', 'export'] },
   { id: 'projetos.tarefas', name: 'Projetos · Tarefas', group: 'Operação', actions: ['read', 'create', 'update'] },
   ...projectBooks.map(id => ({ id, name: `Projetos · ${books[id].title}`, group: 'Operação',
     actions: id === 'projetos.medicoes' || id === 'projetos.horas' ? ['read', 'create', 'update', 'approve'] as const : recordActions })),

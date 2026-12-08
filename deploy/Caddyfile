@@ -14,7 +14,7 @@
 		-Server
 	}
 
-	handle /api/pilot/* {
+	handle /api/* {
 		reverse_proxy api:4301 {
 			header_up X-Request-Id {http.request.uuid}
 		}

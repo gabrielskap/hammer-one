@@ -3,9 +3,9 @@ import { bookResource, projectBooks, projectHoursBook, workspaceBooks } from './
 import { recordActions } from './catalog'
 import type { Action } from './catalog'
 
-export const pilotAdminId = 'admin'
+export const adminProfileId = 'admin'
 
-export const pilotProfileActions: Readonly<Record<string, readonly Action[] | undefined>> = {
+export const profileActions: Readonly<Record<string, readonly Action[] | undefined>> = {
   dashboard: ['read'],
   tarefas: ['read'],
   projetos: ['read', 'create', 'update'],
@@ -23,7 +23,7 @@ export const pilotProfileActions: Readonly<Record<string, readonly Action[] | un
 
 const scopedResources = new Set(['projetos', 'projetos.tarefas', 'approvals',
   ...[...workspaceBooks, ...projectBooks, 'relatorios.metas' as const].map(bookResource)])
-export const pilotScopeAllowed = (resource: string) => scopedResources.has(resource)
+export const scopableResource = (resource: string) => scopedResources.has(resource)
 
-export const pilotAuthenticationSchema = z.object({ password: z.boolean(), issuer: z.url().nullable() })
-export type PilotAuthentication = z.infer<typeof pilotAuthenticationSchema>
+export const authenticationOptionsSchema = z.object({ password: z.boolean(), issuer: z.url().nullable() })
+export type AuthenticationOptions = z.infer<typeof authenticationOptionsSchema>

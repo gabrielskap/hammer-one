@@ -8,10 +8,10 @@ import { AuthConfig } from '../auth-config'
 import { Database } from '../database'
 import { OperationsService } from '../operations'
 import { ProjectsService } from '../projects'
-import { SessionGuard, type PilotRequest } from '../security'
+import { SessionGuard, type AuthenticatedRequest } from '../security'
 import { parse, requireJson } from './common'
 
-@Controller('pilot')
+@Controller()
 export class WorkspaceController {
   constructor(private readonly projects: ProjectsService, private readonly operations: OperationsService,
     private readonly audit: AuditService, private readonly authConfig: AuthConfig, private readonly database: Database) {}
@@ -32,14 +32,14 @@ export class WorkspaceController {
   @Get('workspace')
   @UseGuards(SessionGuard)
   @Header('Cache-Control', 'no-store')
-  async workspace(@Req() request: PilotRequest) {
+  async workspace(@Req() request: AuthenticatedRequest) {
     return { ...await this.projects.workspace(request.actor), auth: this.authConfig.options }
   }
 
   @Get('audit')
   @UseGuards(SessionGuard)
   @Header('Cache-Control', 'no-store')
-  auditPage(@Req() request: PilotRequest) {
+  auditPage(@Req() request: AuthenticatedRequest) {
     return this.audit.list(request.actor, parse(auditQuerySchema, request.query))
   }
 
@@ -48,14 +48,14 @@ export class WorkspaceController {
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="hammer-one-auditoria.csv"')
-  auditExport(@Req() request: PilotRequest) {
+  auditExport(@Req() request: AuthenticatedRequest) {
     return this.audit.exportCsv(request.actor, parse(auditQuerySchema, request.query))
   }
 
   @Put('settings')
   @UseGuards(SessionGuard)
   @HttpCode(204)
-  saveSettings(@Req() request: PilotRequest, @Body() body: unknown) {
+  saveSettings(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     requireJson(request)
     return this.operations.saveSettings(request.actor, parse(settingsSchema, body))
   }
@@ -63,7 +63,7 @@ export class WorkspaceController {
   @Put('notifications/read')
   @UseGuards(SessionGuard)
   @HttpCode(204)
-  markNotifications(@Req() request: PilotRequest, @Body() body: unknown) {
+  markNotifications(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     requireJson(request)
     const { seenThrough } = parse(z.object({ seenThrough: z.iso.datetime().refine(date => !date.startsWith('0000')) }), body)
     return this.operations.markNotifications(request.actor, seenThrough)

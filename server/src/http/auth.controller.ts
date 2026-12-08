@@ -4,12 +4,12 @@ import { z } from 'zod'
 import { AuthConfig } from '../auth-config'
 import { CorporateLogin } from '../oidc'
 import { passwordChangeSchema } from '../../../src/domain/model'
-import { AuthService, SessionGuard, type PilotRequest } from '../security'
+import { AuthService, SessionGuard, type AuthenticatedRequest } from '../security'
 import { parse, requireJson } from './common'
 
 const credentials = z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()), password: z.string().min(1).max(128) })
 
-@Controller('pilot/auth')
+@Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService, private readonly authConfig: AuthConfig, private readonly corporate: CorporateLogin) {}
 
@@ -40,7 +40,7 @@ export class AuthController {
   @HttpCode(204)
   @Header('Cache-Control', 'no-store')
   @UseGuards(SessionGuard)
-  async changePassword(@Req() request: PilotRequest, @Body() body: unknown) {
+  async changePassword(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     requireJson(request)
     const input = parse(passwordChangeSchema, body)
     await this.auth.changePassword(request.actor, input.currentPassword, input.newPassword, request)

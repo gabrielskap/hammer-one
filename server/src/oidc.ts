@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import type { Request, Response } from 'express'
 import * as oidc from 'openid-client'
 import { corporateSubjectSchema } from '../../src/domain/model'
-import { allowedProtocol, AuthConfig, corporateLoginPath } from './auth-config'
+import { allowedProtocol, AuthConfig } from './auth-config'
 import { Database, transaction } from './database'
 import { AuthService, digest, sessionSecret, tokenFrom } from './security'
 
@@ -50,7 +50,7 @@ export class CorporateLogin {
   }
 
   private get cookieOptions() {
-    return { httpOnly: true, secure: this.config.secure, sameSite: 'lax' as const, path: corporateLoginPath }
+    return { httpOnly: true, secure: this.config.secure, sameSite: 'lax' as const, path: '/api' }
   }
 
   private returnToApp(response: Response, provider: Provider, issue?: 'denied' | 'unavailable') {
@@ -75,9 +75,9 @@ export class CorporateLogin {
       const secret = sessionSecret()
       const previous = tokenFrom(request, flowCookie)
       await transaction(this.database.pool, async db => {
-        await db.query('DELETE FROM hammer_pilot.oidc_flows WHERE expires_at <= now() OR token_hash = $1', [previous ? digest(previous) : null])
+        await db.query('DELETE FROM hammer_one.oidc_flows WHERE expires_at <= now() OR token_hash = $1', [previous ? digest(previous) : null])
         await db.query(`
-          INSERT INTO hammer_pilot.oidc_flows (token_hash, state, nonce, verifier, expires_at) VALUES ($1,$2,$3,$4,$5)
+          INSERT INTO hammer_one.oidc_flows (token_hash, state, nonce, verifier, expires_at) VALUES ($1,$2,$3,$4,$5)
         `, [digest(secret), state, nonce, verifier, new Date(Date.now() + flowLifetime)])
       })
       response.cookie(flowCookie, secret, { ...this.cookieOptions, maxAge: flowLifetime })
@@ -94,7 +94,7 @@ export class CorporateLogin {
     if (!token) return this.returnToApp(response, provider, 'denied')
     try {
       const { rows } = await this.database.pool.query<Flow>(`
-        DELETE FROM hammer_pilot.oidc_flows WHERE token_hash = $1 AND expires_at > now()
+        DELETE FROM hammer_one.oidc_flows WHERE token_hash = $1 AND expires_at > now()
         RETURNING state, nonce, verifier
       `, [digest(token)])
       const flow = rows[0]

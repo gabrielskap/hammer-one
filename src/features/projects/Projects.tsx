@@ -1,10 +1,9 @@
 import { ArrowUpRight, BriefcaseBusiness, ListChecks, Pencil, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, useDemoMutation } from '../../api/client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { projectPath, projectsPath } from '../../app/navigation'
-import { orgAttributes } from '../../domain/access'
 import { bookDefinition, type BookId } from '../../domain/books'
 import { parentTypes } from '../../domain/model'
 import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
@@ -61,15 +60,15 @@ function ProjectCard({ project }: { project: OrgUnit }) {
 }
 
 function ProjectDirectory() {
-  const { state, can, mode } = useApp()
+  const { state, can } = useApp()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('active')
   const [creating, setCreating] = useState(false)
   const [saved, setSaved] = useState(false)
   const possibleOwners = ['', ...state.users.filter(user => user.active).map(user => user.id)]
   const canCreate = state.org.some(unit => unit.active && parentTypes.project.includes(unit.type) && possibleOwners.some(owner => {
-    const target = mode === 'pilot' ? draftProjectTarget('', unit.id, state.org, owner) : { ...orgAttributes(unit.id, state.org), owner: owner || undefined }
-    return can('projetos', 'create', target) && (mode === 'demo' || can('projetos', 'read', target))
+    const target = draftProjectTarget('', unit.id, state.org, owner)
+    return can('projetos', 'create', target) && can('projetos', 'read', target)
   }))
   const projects = state.org.filter(unit => unit.type === 'project')
   const visible = projects.filter(project => {
@@ -123,7 +122,7 @@ function TaskCard({ task, assignee, editable, changing, onEdit, onMove }: {
 }
 
 function ProjectDetail({ project }: { project: OrgUnit }) {
-  const { state, user, can, mode } = useApp()
+  const { state, can } = useApp()
   const { tasks, canReadTasks } = useProjectTasks(project)
   const [editingProject, setEditingProject] = useState(false)
   const [editingTask, setEditingTask] = useState<'new' | ProjectTask>()
@@ -137,8 +136,8 @@ function ProjectDetail({ project }: { project: OrgUnit }) {
     const target = projectTarget(state, project.id, id)
     return can(projectTaskResource, 'read', target) && can(projectTaskResource, 'create', target)
   })
-  const movement = useDemoMutation((change: { taskId: string; status: TaskStatus }) =>
-    api.moveProjectTask(user.id, project.id, change.taskId, change.status))
+  const movement = useWorkspaceMutation((change: { taskId: string; status: TaskStatus }) =>
+    api.moveProjectTask(project.id, change.taskId, change.status))
 
   async function move(taskId: string, status: TaskStatus) {
     setNotice('')
@@ -197,7 +196,7 @@ function ProjectDetail({ project }: { project: OrgUnit }) {
       </div> : <div className="panel"><Empty title="Nenhuma tarefa disponível" description="As tarefas aparecem conforme o escopo de consulta da conta." /></div>}
     </section>
     <ProjectRecords project={project} />
-    {mode === 'pilot' && <ProjectFinance project={project} />}
+    <ProjectFinance project={project} />
     {editingProject && <ProjectEditor project={project} onClose={() => setEditingProject(false)} onSaved={() => {
       setEditingProject(false)
       setNotice('Projeto atualizado.')

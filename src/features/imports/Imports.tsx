@@ -1,14 +1,12 @@
-import { FileJson, FileSpreadsheet } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useApp } from '../../app/context'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import { importLimits, type ImportBatchInput } from '../../domain/imports'
-import { orgTypes, parentTypes } from '../../domain/model'
+import { orgTypes, parentTypes, type WorkspaceState } from '../../domain/model'
 import { Badge, Button, Empty, ErrorText, Field, Notice, PageHeading } from '../../ui/components'
-import { importHistoryStorageKey, readImportHistory, recordImportSimulation, type ImportSimulation } from '../../api/import-history'
 import {
-  importFields, importSources, importStatuses, previewImport,
+  emptyImportSource, importFields, importStatuses, previewImport,
   type ImportField, type ImportPreview, type ImportSource, type ImportStatus, type ImportSummary,
 } from './preview'
 import './imports.css'
@@ -49,18 +47,20 @@ function PreviewTable({ preview, filter }: { preview: ImportPreview; filter: 'al
   </div>
 }
 
-function ImportHistory({ history, timeZone, pilot }: { history: ImportSimulation[]; timeZone: string; pilot: boolean }) {
+type ImportBatch = NonNullable<WorkspaceState['importHistory']>[number]
+
+function ImportHistory({ history, timeZone }: { history: ImportBatch[]; timeZone: string }) {
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone })
   return <section className="panel" aria-labelledby="import-history-title">
     <div className="panel-heading"><div>
-      <h2 id="import-history-title">{pilot ? 'Histórico de importações' : 'Histórico de simulações'}</h2>
-      <p>{pilot ? 'Últimos 50 lotes registrados no servidor.' : 'Últimas 50 simulações registradas neste navegador.'}</p>
+      <h2 id="import-history-title">Histórico de importações</h2>
+      <p>Últimos 50 lotes registrados no servidor.</p>
     </div></div>
     {history.length ? <div className="table-scroll" role="region" tabIndex={0} aria-labelledby="import-history-title">
       <table>
         <thead><tr>
           <th scope="col">Origem</th><th scope="col">Responsável</th><th scope="col">Data</th>
-          <th scope="col">{pilot ? 'Importadas' : 'Válidas'}</th><th scope="col">Duplicadas</th><th scope="col">Inválidas</th>
+          <th scope="col">Importadas</th><th scope="col">Duplicadas</th><th scope="col">Inválidas</th>
         </tr></thead>
         <tbody>{history.map(entry => <tr key={entry.id}>
           <td><strong>{entry.sourceLabel}</strong></td>
@@ -69,21 +69,18 @@ function ImportHistory({ history, timeZone, pilot }: { history: ImportSimulation
           <td>{entry.summary.valid}</td><td>{entry.summary.duplicate}</td><td>{entry.summary.invalid}</td>
         </tr>)}</tbody>
       </table>
-    </div> : <Empty title={pilot ? 'Nenhuma importação registrada' : 'Nenhuma simulação registrada'}
-      description={pilot ? 'Os lotes gravados aparecem aqui.' : 'Gere uma prévia e registre o resultado para consultá-lo aqui.'} />}
+    </div> : <Empty title="Nenhuma importação registrada" description="Os lotes gravados aparecem aqui." />}
   </section>
 }
 
 export function Imports() {
-  const { state, user, can, mode } = useApp()
-  const pilot = mode === 'pilot'
+  const { state, can } = useApp()
   const canImportUnits = can('organization', 'read') && can('organization', 'create')
-  const [source, setSource] = useState(importSources[0])
+  const [source, setSource] = useState(emptyImportSource)
   const [mapping, setMapping] = useState(source.defaultMapping)
   const [mappingError, setMappingError] = useState<unknown>()
   const [preview, setPreview] = useState<ImportPreview>()
   const [filter, setFilter] = useState<'all' | ImportStatus>('all')
-  const [history, setHistory] = useState(() => readImportHistory(window.localStorage))
   const [saveError, setSaveError] = useState<unknown>()
   const [recordStatus, setRecordStatus] = useState<'idle' | 'saving' | 'recorded'>('idle')
   const [delimiter, setDelimiter] = useState<CsvDelimiter>(';')
@@ -95,23 +92,12 @@ export function Imports() {
   const [unitType, setUnitType] = useState<Extract<ImportBatchInput, { destination: 'units' }>['unitType']>('department')
   const [parentId, setParentId] = useState('')
   const [lastResult, setLastResult] = useState<ImportSummary>()
-  const execute = useDemoMutation(pilotClient.executeImport)
+  const execute = useWorkspaceMutation(apiClient.executeImport)
   const previewTitle = useRef<HTMLHeadingElement>(null)
   const saving = recordStatus === 'saving'
-  const canRecord = can('importacoes', 'create') && (!pilot || can('importacoes', 'execute'))
+  const canRecord = can('importacoes', 'create') && can('importacoes', 'execute')
   const parents = state.org.filter(unit => unit.active && parentTypes[unitType].includes(unit.type))
   const targetSupported = destination === 'services' || (canImportUnits && parents.some(unit => unit.id === parentId))
-
-  useEffect(() => {
-    if (pilot) return
-    function sync(event: StorageEvent) {
-      if (event.key === importHistoryStorageKey || event.key === null) {
-        setHistory(readImportHistory(window.localStorage))
-      }
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [pilot])
 
   useEffect(() => {
     if (preview) previewTitle.current?.focus()
@@ -150,10 +136,9 @@ export function Imports() {
   function generatePreview(event: FormEvent) {
     event.preventDefault()
     try {
-      if (pilot && source.id !== 'local-file') throw new Error('Abra um arquivo CSV ou JSON para gerar a prévia.')
+      if (source.id !== 'local-file') throw new Error('Abra um arquivo CSV ou JSON para gerar a prévia.')
       const codes = destination === 'units' ? state.org.map(unit => unit.code) : (state.serviceCatalog ?? []).map(service => service.code)
-      setPreview(previewImport(pilot ? { ...source, destinationCodes: codes } : source, mapping,
-        pilot ? importLimits[destination] : undefined))
+      setPreview(previewImport({ ...source, destinationCodes: codes }, mapping, importLimits[destination]))
       setMappingError(undefined)
       setSaveError(undefined)
       setRecordStatus('idle')
@@ -164,21 +149,14 @@ export function Imports() {
   }
 
   async function record() {
-    if (!preview || !canRecord || recordStatus !== 'idle' || (pilot && !targetSupported)) return
+    if (!preview || !canRecord || recordStatus !== 'idle' || !targetSupported) return
     setRecordStatus('saving')
     setSaveError(undefined)
     try {
-      if (pilot) {
-        const common = { rows: preview.rows.map(row => row.values), format }
-        const input: ImportBatchInput = destination === 'units' ? { ...common, destination, unitType, parentId } :
-          { ...common, destination }
-        setLastResult(await execute.mutateAsync(input))
-      } else {
-        const entries = await recordImportSimulation(window.localStorage, {
-          sourceLabel: source.label, actorName: user.name, summary: preview.summary,
-        })
-        setHistory(entries)
-      }
+      const common = { rows: preview.rows.map(row => row.values), format }
+      const input: ImportBatchInput = destination === 'units' ? { ...common, destination, unitType, parentId } :
+        { ...common, destination }
+      setLastResult(await execute.mutateAsync(input))
       setRecordStatus('recorded')
     } catch (error) {
       setSaveError(error)
@@ -188,34 +166,16 @@ export function Imports() {
 
   return <div className="page-stack">
     <PageHeading title="Importações e Integrações"
-      description={pilot ? 'Mapeie os campos do arquivo e revise a prévia antes de gravar registros no destino.' :
-        'Teste o mapeamento e a validação com dados fictícios. Os resultados das simulações ficam neste navegador.'}
-      action={pilot ? undefined : <Badge tone="blue">Demonstração</Badge>} />
+      description="Mapeie os campos do arquivo e revise a prévia antes de gravar registros no destino." />
     <div className="import-setup">
       <section className="panel" aria-labelledby="import-source-title">
         <div className="panel-heading"><div>
           <h2 id="import-source-title">Escolher origem</h2>
-          <p>{pilot ? 'Escolha o arquivo de entrada.' : 'Selecione um conjunto de registros de exemplo.'}</p>
+          <p>Escolha o arquivo de entrada.</p>
         </div></div>
-        {!pilot && <fieldset className="form-body import-sources" disabled={saving || loadingFile}>
-          <legend className="sr-only">Exemplos de origem</legend>
-          {importSources.map(item => {
-            const Icon = item.id === 'unidades-csv' ? FileSpreadsheet : FileJson
-            return <label key={item.id} className="import-source">
-              <input type="radio" name="import-source" checked={source.id === item.id} onChange={() => chooseSource(item)}
-                aria-labelledby={`import-source-${item.id}`} aria-describedby={`import-description-${item.id}`} />
-              <span className="tile-icon tile-blue" aria-hidden="true"><Icon size={18} /></span>
-              <span className="import-source-label">
-                <strong id={`import-source-${item.id}`}>{item.label}</strong>
-                <small id={`import-description-${item.id}`}>{item.detail}</small>
-              </span>
-            </label>
-          })}
-        </fieldset>}
         <fieldset className="form-body import-file" disabled={saving || loadingFile}>
           <legend className="sr-only">Arquivo local</legend>
-          <p className="muted">{pilot ? 'Use um CSV ou JSON em UTF-8 com até 500 registros e 1 MB.' :
-            'Use um arquivo fictício em UTF-8. A prévia lê os dados neste navegador.'}</p>
+          <p className="muted">Use um CSV ou JSON em UTF-8 com até 500 registros e 1 MB.</p>
           <Field label="Separador CSV"><select value={delimiter} onChange={event => setDelimiter(event.target.value as CsvDelimiter)}>
             <option value=";">Ponto e vírgula</option><option value=",">Vírgula</option><option value={'\t'}>Tabulação</option>
           </select></Field>
@@ -238,7 +198,7 @@ export function Imports() {
         <form onSubmit={generatePreview}>
           <fieldset className="form-body" disabled={saving || loadingFile}>
             <legend className="sr-only">Campos de destino</legend>
-            {pilot && <>
+            <>
               <Field label="Destino"><select value={destination} onChange={event => {
                 setDestination(event.target.value as ImportBatchInput['destination'])
                 setPreview(undefined)
@@ -258,9 +218,9 @@ export function Imports() {
                   setPreview(undefined)
                 }}><option value="">Selecione</option>{parents.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></Field>
               </div>}
-            </>}
+            </>
             <div className="form-grid">
-              {(!pilot || source.id === 'local-file') && importFields.map(field => <Field key={field.id} label={`${field.label}${field.required ? ' (obrigatório)' : ' (opcional)'}`}>
+              {source.id === 'local-file' && importFields.map(field => <Field key={field.id} label={`${field.label}${field.required ? ' (obrigatório)' : ' (opcional)'}`}>
                 <select value={mapping[field.id]} onChange={event => changeMapping(field.id, event.target.value)}
                   aria-required={field.required || undefined}>
                   <option value="">{field.required ? 'Selecione uma coluna' : 'Ignorar campo'}</option>
@@ -269,7 +229,7 @@ export function Imports() {
               </Field>)}
             </div>
             <ErrorText error={mappingError} />
-            <div><Button type="submit" disabled={pilot && (source.id !== 'local-file' || !targetSupported)}>Gerar prévia</Button></div>
+            <div><Button type="submit" disabled={source.id !== 'local-file' || !targetSupported}>Gerar prévia</Button></div>
           </fieldset>
         </form>
       </section>
@@ -277,7 +237,7 @@ export function Imports() {
 
     {preview && <section className="panel" aria-labelledby="import-preview-title">
       <div className="panel-heading"><div>
-        <h2 id="import-preview-title" tabIndex={-1} ref={previewTitle}>{pilot ? 'Prévia da importação' : 'Prévia da simulação'}</h2>
+        <h2 id="import-preview-title" tabIndex={-1} ref={previewTitle}>Prévia da importação</h2>
         <p>{source.label} · {preview.rows.length} registros analisados</p>
       </div></div>
       <dl className="import-summary" aria-label="Resumo da validação">
@@ -293,18 +253,17 @@ export function Imports() {
       <PreviewTable preview={preview} filter={filter} />
       <div className="import-record form-body">
         {canRecord && recordStatus !== 'recorded' && <div>
-          <Button type="button" onClick={() => void record()} disabled={saving || (pilot && !targetSupported)}>
-            {saving ? 'Registrando…' : pilot ? 'Confirmar importação' : 'Registrar simulação'}
+          <Button type="button" onClick={() => void record()} disabled={saving || !targetSupported}>
+            {saving ? 'Importando…' : 'Confirmar importação'}
           </Button>
         </div>}
-        {recordStatus === 'recorded' && <Notice>{pilot && lastResult ?
-          `Importação concluída. ${lastResult.valid} importadas, ${lastResult.duplicate} duplicadas e ${lastResult.invalid} inválidas.` :
-          'Simulação registrada no histórico local.'}</Notice>}
+        {recordStatus === 'recorded' && lastResult && <Notice>
+          {`Importação concluída. ${lastResult.valid} importadas, ${lastResult.duplicate} duplicadas e ${lastResult.invalid} inválidas.`}</Notice>}
         <ErrorText error={saveError} />
       </div>
     </section>}
 
-    {pilot && Boolean(state.serviceCatalog?.length) && <section className="panel" aria-labelledby="services-title">
+    {Boolean(state.serviceCatalog?.length) && <section className="panel" aria-labelledby="services-title">
       <div className="panel-heading"><div><h2 id="services-title">Catálogo de serviços</h2><p>Serviços cadastrados por importação.</p></div></div>
       <div className="table-scroll" role="region" tabIndex={0} aria-labelledby="services-title"><table>
         <thead><tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">Descrição</th></tr></thead>
@@ -312,6 +271,6 @@ export function Imports() {
           <td>{service.description || '—'}</td></tr>)}</tbody>
       </table></div>
     </section>}
-    <ImportHistory history={pilot ? state.importHistory ?? [] : history} timeZone={state.settings.timeZone} pilot={pilot} />
+    <ImportHistory history={state.importHistory ?? []} timeZone={state.settings.timeZone} />
   </div>
 }

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAncestors } from '../../src/domain/access'
 import { projectHoursBook } from '../../src/domain/books'
-import { parentTypes, type Activity, type DemoState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type WorkRecord } from '../../src/domain/model'
+import { parentTypes, type Activity, type WorkspaceState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type WorkRecord } from '../../src/domain/model'
 import { hundredthsOfHour, type ProjectHoursInput } from '../../src/domain/project-hours'
 import { draftProjectTarget, projectTarget, projectTaskResource } from '../../src/domain/projects'
 import { Database, transaction } from './database'
@@ -19,14 +19,14 @@ import type { Actor } from './security'
 export class ProjectsService {
   constructor(private readonly database: Database) {}
 
-  async workspace(actor: Actor): Promise<{ userId: string; state: DemoState }> {
+  async workspace(actor: Actor): Promise<{ userId: string; state: WorkspaceState }> {
     return transaction(this.database.pool, async db => {
       await requireSession(db, actor)
       const access = authorize(await readDirectory(db), actor)
       const { rows: plans } = await db.query<ProjectPlan>(`
         SELECT project_id AS "projectId", COALESCE(owner_id, '') AS "ownerId", COALESCE(to_char(starts_on, 'YYYY-MM-DD'), '') AS "startsOn",
           COALESCE(to_char(due_on, 'YYYY-MM-DD'), '') AS "dueOn", description
-        FROM hammer_pilot.projects
+        FROM hammer_one.projects
       `)
       const targetState = { org: access.org, projectPlans: plans }
       const projectPlans = access.settings.enabledAreas.includes('projetos') ?
@@ -35,7 +35,7 @@ export class ProjectsService {
       const { rows: tasks } = await db.query<ProjectTask>(`
         SELECT id, project_id AS "projectId", title, description, COALESCE(assignee_id, '') AS "assigneeId",
           COALESCE(to_char(due_on, 'YYYY-MM-DD'), '') AS "dueOn", status
-        FROM hammer_pilot.tasks WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY id
+        FROM hammer_one.tasks WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY id
       `, [[...projectIds]])
       const projectTasks = tasks.filter(task => access.can(projectTaskResource, 'read', projectTarget(targetState, task.projectId, task.assigneeId)))
       const hours = access.hasAction(projectHoursBook, 'read') && projectIds.size ? (await db.query<
@@ -43,7 +43,7 @@ export class ProjectsService {
       >(`
         SELECT id, project_id AS "projectId", owner_id AS "ownerId", title, kind, to_char(worked_on, 'YYYY-MM-DD') AS date,
           (duration_hundredths::numeric / 100)::numeric(4,2)::text AS number, detail, updated_at AS "updatedAt", review_status AS review
-        FROM hammer_pilot.project_hours WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY worked_on DESC, updated_at DESC, id
+        FROM hammer_one.project_hours WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY worked_on DESC, updated_at DESC, id
       `, [[...projectIds]])).rows : []
       const workRecords: WorkRecord[] = hours.filter(row => access.can(projectHoursBook, 'read', projectTarget(targetState, row.projectId, row.ownerId)))
         .map(({ review, ...row }) => ({ ...row, book: projectHoursBook, reference: '', status: hoursRecordStatus[review],
@@ -97,12 +97,12 @@ export class ProjectsService {
       const newOwners = new Set([...(canAssign ? assignableUsers : []), ...selectable].map(owner => owner.id))
       const users = access.admin ? access.users : access.users.filter(user => accountIds.has(user.id)).map(({ identity, ...user }) =>
         user.id === actor.id ? user : {
-          ...user, email: 'conta@piloto.hammer.example', organizationId: unitIds.has(user.organizationId) ? user.organizationId : '', profileIds: ['reference'],
+          ...user, email: 'conta.restrita@hammer-one.invalid', organizationId: unitIds.has(user.organizationId) ? user.organizationId : '', profileIds: ['reference'],
           active: newOwners.has(user.id),
         })
       const activity = access.can('audit', 'read') ? (await db.query<Omit<Activity, 'at'> & { at: Date }>(`
         SELECT e.id::text, e.title, e.detail || ' · ' || u.name AS detail, e.category, e.at
-        FROM hammer_pilot.audit_events e JOIN hammer_pilot.users u ON e.actor_id = u.id ORDER BY e.id DESC LIMIT 200
+        FROM hammer_one.audit_events e JOIN hammer_one.users u ON e.actor_id = u.id ORDER BY e.id DESC LIMIT 200
       `)).rows.map(event => ({ ...event, at: event.at.toISOString() })) : []
       return {
         userId: actor.id,
@@ -133,12 +133,12 @@ export class ProjectsService {
       const target = draftProjectTarget(projectId, parent.id, access.org, input.ownerId)
       requireAccess(access.can('projetos', 'read', target) && access.can('projetos', id ? 'update' : 'create', target))
       this.activeAssignee(access, input.ownerId, current?.ownerId)
-      if (id) await db.query('UPDATE hammer_pilot.units SET name = $1, code = $2, parent_id = $3 WHERE id = $4',
+      if (id) await db.query('UPDATE hammer_one.units SET name = $1, code = $2, parent_id = $3 WHERE id = $4',
         [input.name, input.code, input.parentId, projectId])
-      else await db.query('INSERT INTO hammer_pilot.units (id, name, code, type, parent_id) VALUES ($1,$2,$3,\'project\',$4)',
+      else await db.query('INSERT INTO hammer_one.units (id, name, code, type, parent_id) VALUES ($1,$2,$3,\'project\',$4)',
         [projectId, input.name, input.code, input.parentId])
       await db.query(`
-        INSERT INTO hammer_pilot.projects (project_id, owner_id, starts_on, due_on, description)
+        INSERT INTO hammer_one.projects (project_id, owner_id, starts_on, due_on, description)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (project_id) DO UPDATE SET owner_id = EXCLUDED.owner_id, starts_on = EXCLUDED.starts_on,
           due_on = EXCLUDED.due_on, description = EXCLUDED.description
@@ -149,7 +149,7 @@ export class ProjectsService {
 
   private async currentTask(db: PoolClient, access: DirectoryAccess, projectId: string, id: string) {
     const result = await db.query<{ title: string; status: TaskStatus; assigneeId: string | null }>(
-      'SELECT title, status, assignee_id AS "assigneeId" FROM hammer_pilot.tasks WHERE id = $1 AND project_id = $2 AND archived_at IS NULL FOR UPDATE',
+      'SELECT title, status, assignee_id AS "assigneeId" FROM hammer_one.tasks WHERE id = $1 AND project_id = $2 AND archived_at IS NULL FOR UPDATE',
       [id, projectId],
     )
     if (!result.rows[0]) {
@@ -174,11 +174,11 @@ export class ProjectsService {
       const taskId = id ?? randomUUID()
       const data = [input.title, input.description, input.assigneeId || null, input.dueOn || null, input.status]
       if (id) await db.query(`
-        UPDATE hammer_pilot.tasks SET title = $1, description = $2, assignee_id = $3, due_on = $4, status = $5, updated_at = now()
+        UPDATE hammer_one.tasks SET title = $1, description = $2, assignee_id = $3, due_on = $4, status = $5, updated_at = now()
         WHERE id = $6 AND project_id = $7
       `, [...data, taskId, projectId])
       else await db.query(`
-        INSERT INTO hammer_pilot.tasks (title, description, assignee_id, due_on, status, id, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+        INSERT INTO hammer_one.tasks (title, description, assignee_id, due_on, status, id, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
       `, [...data, taskId, projectId])
       const title = input.status === 'done' && current?.status !== 'done' ? 'Tarefa concluída' : id ? 'Tarefa atualizada' : 'Tarefa cadastrada'
       await audit(db, actor, 'tasks', title, `${input.title} · ${project.name}`, { projectId, taskId })
@@ -192,7 +192,7 @@ export class ProjectsService {
       const taskTarget = { ...project.target, owner: task.assigneeId ?? undefined }
       requireAccess(access.can(projectTaskResource, 'read', taskTarget) && access.can(projectTaskResource, 'update', taskTarget))
       if (task.status === status) return
-      await db.query('UPDATE hammer_pilot.tasks SET status = $1, updated_at = now() WHERE id = $2 AND project_id = $3', [status, id, projectId])
+      await db.query('UPDATE hammer_one.tasks SET status = $1, updated_at = now() WHERE id = $2 AND project_id = $3', [status, id, projectId])
       await audit(db, actor, 'tasks', status === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada',
         `${task.title} · ${project.name}`, { projectId, taskId: id })
     })
@@ -200,7 +200,7 @@ export class ProjectsService {
 
   private async currentHours(db: PoolClient, access: DirectoryAccess, projectId: string, id: string) {
     const { rows: [current] } = await db.query<{ ownerId: string; title: string; updatedAt: Date }>(`
-      SELECT owner_id AS "ownerId", title, updated_at AS "updatedAt" FROM hammer_pilot.project_hours
+      SELECT owner_id AS "ownerId", title, updated_at AS "updatedAt" FROM hammer_one.project_hours
       WHERE id = $1 AND project_id = $2 AND archived_at IS NULL FOR UPDATE
     `, [id, projectId])
     if (!current) {
@@ -216,7 +216,7 @@ export class ProjectsService {
       const task = await this.currentTask(db, access, projectId, id)
       const target = { ...project.target, owner: task.assigneeId ?? undefined }
       requireAccess(access.can(projectTaskResource, 'read', target) && access.can(projectTaskResource, 'update', target))
-      await db.query('UPDATE hammer_pilot.tasks SET archived_at = now(), updated_at = now() WHERE id = $1 AND project_id = $2', [id, projectId])
+      await db.query('UPDATE hammer_one.tasks SET archived_at = now(), updated_at = now() WHERE id = $1 AND project_id = $2', [id, projectId])
       await audit(db, actor, 'tasks', 'Tarefa arquivada', `${task.title} · ${project.name}`, { projectId, taskId: id })
     })
   }
@@ -227,7 +227,7 @@ export class ProjectsService {
       const current = await this.currentHours(db, access, projectId, id)
       const target = { ...project.target, owner: current.ownerId }
       requireAccess(access.can(projectHoursBook, 'read', target) && access.can(projectHoursBook, 'update', target))
-      await db.query('UPDATE hammer_pilot.project_hours SET archived_at = now(), updated_at = now() WHERE id = $1 AND project_id = $2',
+      await db.query('UPDATE hammer_one.project_hours SET archived_at = now(), updated_at = now() WHERE id = $1 AND project_id = $2',
         [id, projectId])
       await audit(db, actor, 'hours', 'Apontamento arquivado', `${current.title} · ${project.name}`, { projectId, hoursId: id })
     })
@@ -245,7 +245,7 @@ export class ProjectsService {
       const hoursId = id ?? randomUUID()
       const duration = hundredthsOfHour(input.number)
       const { rows: [day] } = await db.query<{ total: number }>(`
-        SELECT COALESCE(SUM(duration_hundredths), 0)::int AS total FROM hammer_pilot.project_hours
+        SELECT COALESCE(SUM(duration_hundredths), 0)::int AS total FROM hammer_one.project_hours
         WHERE owner_id = $1 AND worked_on = $2 AND archived_at IS NULL AND review_status <> 'returned' AND id <> $3
       `, [ownerId, input.date, hoursId])
       if (day.total + duration > dailyHoursLimit * 100) {
@@ -254,12 +254,12 @@ export class ProjectsService {
       const fields = [input.title, input.kind, input.date, duration, input.detail, hoursId, projectId]
       // Uma correção volta para análise: a aprovação anterior valia para os dados anteriores.
       if (id) await db.query(`
-        UPDATE hammer_pilot.project_hours SET title=$1, kind=$2, worked_on=$3, duration_hundredths=$4, detail=$5, updated_at=now(),
+        UPDATE hammer_one.project_hours SET title=$1, kind=$2, worked_on=$3, duration_hundredths=$4, detail=$5, updated_at=now(),
           review_status='pending', reviewed_by=NULL, reviewed_at=NULL
         WHERE id=$6 AND project_id=$7
       `, fields)
       else await db.query(`
-        INSERT INTO hammer_pilot.project_hours (title,kind,worked_on,duration_hundredths,detail,id,project_id,owner_id)
+        INSERT INTO hammer_one.project_hours (title,kind,worked_on,duration_hundredths,detail,id,project_id,owner_id)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
       `, [...fields, ownerId])
       await audit(db, actor, 'hours', id ? 'Apontamento atualizado' : 'Horas registradas',

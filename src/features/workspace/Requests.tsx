@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { api, useDemoMutation } from '../../api/client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { requestInputSchema } from '../../domain/model'
 import type { RequestInput } from '../../domain/model'
@@ -12,12 +12,11 @@ import { RequestListTools, RequestStatusBadge, useRequestList } from './RequestL
 const civilDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
 
 function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
-  const { user, mode } = useApp()
   const { register, handleSubmit, formState: { errors } } = useForm<RequestInput>({
     resolver: zodResolver(requestInputSchema),
     defaultValues: { title: '', description: '' },
   })
-  const mutation = useDemoMutation((input: RequestInput) => api.createRequest(user.id, input))
+  const mutation = useWorkspaceMutation((input: RequestInput) => api.createRequest(input))
   const close = () => { if (!mutation.isPending) onClose() }
 
   async function send(input: RequestInput) {
@@ -27,8 +26,7 @@ function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => v
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title="Nova solicitação" description={mode === 'pilot' ? 'Descreva o pedido para a equipe responsável pela análise.' :
-    'Use somente dados fictícios. A solicitação ficará disponível para análise no ambiente demo.'} onClose={close}>
+  return <Modal title="Nova solicitação" description="Descreva o pedido para a equipe responsável pela análise." onClose={close}>
     <form className="form-body" onSubmit={handleSubmit(send)} noValidate>
       <Field label="Título" error={errors.title?.message}>
         <input autoFocus {...register('title')} aria-invalid={Boolean(errors.title)} maxLength={100} />
@@ -43,15 +41,14 @@ function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => v
 }
 
 export function Requests() {
-  const { state, user, can, mode } = useApp()
+  const { state, user, can } = useApp()
   const [creating, setCreating] = useState(false)
   const [sent, setSent] = useState(false)
   const requests = state.approvals.filter(item => item.ownerId === user.id)
   const list = useRequestList(requests)
 
   return <div className="page-stack">
-    <PageHeading title="Solicitações internas" description={mode === 'pilot' ? 'Envie solicitações e acompanhe as decisões.' :
-      'Envie solicitações fictícias e acompanhe as decisões da demonstração.'}
+    <PageHeading title="Solicitações internas" description="Envie solicitações e acompanhe as decisões."
       action={can('solicitacoes', 'create') ? <Button onClick={() => { setSent(false); setCreating(true) }}><Plus size={17} /> Nova solicitação</Button> : <Badge>Modo consulta</Badge>} />
     {sent && <Notice>Solicitação enviada.</Notice>}
     <RequestListTools {...list} />

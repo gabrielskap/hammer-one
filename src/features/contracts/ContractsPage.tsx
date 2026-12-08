@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { FileSignature, Plus, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import {
   contractKinds, contractStatuses, expiryAlertDays, templateVariables, type ContractInput, type ContractKind, type TemplateInput,
 } from '../../domain/contracts'
@@ -29,7 +29,7 @@ type Contract = Overview['contracts'][number]
 
 function TemplateEditor({ template, onClose }: { template?: Overview['templates'][number]; onClose: () => void }) {
   const [values, setValues] = useState<TemplateInput>({ name: template?.name ?? '', kind: template?.kind ?? 'service', body: template?.body ?? '' })
-  const save = useDemoMutation(() => pilotClient.write(template ? `contracts/templates/${encodeURIComponent(template.id)}` : 'contracts/templates',
+  const save = useWorkspaceMutation(() => apiClient.write(template ? `contracts/templates/${encodeURIComponent(template.id)}` : 'contracts/templates',
     template ? 'PUT' : 'POST', values), [key])
   return <Modal wide title={template ? `Revisar modelo · versão ${template.version + 1}` : 'Novo modelo'} onClose={() => { if (!save.isPending) onClose() }}
     description="Use {{nome_da_variavel}} para os campos preenchidos na emissão. Contratos já emitidos mantêm a versão que usaram.">
@@ -54,7 +54,7 @@ function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void
   const [form, setForm] = useState<ContractInput>({ templateId: active[0]?.id ?? '', title: '', counterparty: '', unitId: data.units[0]?.id ?? '',
     startsOn: '', endsOn: '', adjustmentIndex: '', values: {} })
   const template = active.find(item => item.id === form.templateId)
-  const save = useDemoMutation(() => pilotClient.write('contracts', 'POST', { ...form, parentId: form.parentId || undefined }), [key])
+  const save = useWorkspaceMutation(() => apiClient.write('contracts', 'POST', { ...form, parentId: form.parentId || undefined }), [key])
   const set = (patch: Partial<ContractInput>) => setForm(current => ({ ...current, ...patch }))
   return <Modal wide title="Redigir contrato" description="O texto é preenchido a partir do modelo; após a emissão ele não muda mais." onClose={() => { if (!save.isPending) onClose() }}>
     <div className="form-body">
@@ -93,7 +93,7 @@ function printContract(contract: Contract) {
 function SignatureDialog({ contract, onClose }: { contract: Contract; onClose: () => void }) {
   const [signedOn, setSignedOn] = useState(new Date().toISOString().slice(0, 10))
   const [reference, setReference] = useState('')
-  const sign = useDemoMutation(() => pilotClient.write(`contracts/${encodeURIComponent(contract.id)}/signature`, 'PATCH', { signedOn, reference }), [key])
+  const sign = useWorkspaceMutation(() => apiClient.write(`contracts/${encodeURIComponent(contract.id)}/signature`, 'PATCH', { signedOn, reference }), [key])
   return <Modal title="Registrar assinatura" description="Informe a data e a referência do envelope ou do protocolo de assinatura." onClose={() => { if (!sign.isPending) onClose() }}>
     <div className="form-body"><div className="form-grid">
       <Field label="Assinado em"><input type="date" value={signedOn} onChange={event => setSignedOn(event.target.value)} /></Field>
@@ -106,14 +106,14 @@ function SignatureDialog({ contract, onClose }: { contract: Contract; onClose: (
 
 /** Fase 3 (regras provisórias): modelos versionados, emissão com texto imutável, assinatura e alerta de vigência. */
 export function ContractsPage() {
-  const overview = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => pilotClient.readJson('contracts', overviewSchema, 'os contratos') })
+  const overview = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => apiClient.readJson('contracts', overviewSchema, 'os contratos') })
   const [editingTemplate, setEditingTemplate] = useState<Overview['templates'][number] | 'new'>()
   const [creating, setCreating] = useState(false)
   const [reading, setReading] = useState<Contract>()
   const [signing, setSigning] = useState<Contract>()
   const [notice, setNotice] = useState('')
-  const act = useDemoMutation((input: { id: string; action: 'issue' | 'cancel' }) =>
-    pilotClient.write(`contracts/${encodeURIComponent(input.id)}/${input.action}`, 'PATCH', {}), [key])
+  const act = useWorkspaceMutation((input: { id: string; action: 'issue' | 'cancel' }) =>
+    apiClient.write(`contracts/${encodeURIComponent(input.id)}/${input.action}`, 'PATCH', {}), [key])
   if (overview.isPending) return <Loading label="Carregando contratos…" />
   const data = overview.data
   if (!data) return <section className="panel"><ErrorText error={overview.error} /></section>

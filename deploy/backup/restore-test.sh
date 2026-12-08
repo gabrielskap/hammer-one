@@ -8,10 +8,10 @@ DIR="${HAMMER_BACKUP_DIR:-/var/backups/hammer-one}"
 FILE="${1:-$(ls -1t "$DIR"/hammer-one-*.dump | head -n 1)}"
 
 sha256sum -c "$FILE.sha256"
-psql "$HAMMER_RESTORE_URL" -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS hammer_pilot CASCADE'
+psql "$HAMMER_RESTORE_URL" -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS hammer_one CASCADE'
 pg_restore --no-owner --exit-on-error --dbname="$HAMMER_RESTORE_URL" "$FILE"
 psql "$HAMMER_RESTORE_URL" -v ON_ERROR_STOP=1 -At -c "
-  SELECT 'migrações: ' || max(version) FROM hammer_pilot.migrations;
-  SELECT 'usuários: ' || count(*) FROM hammer_pilot.users;
-  SELECT 'eventos de auditoria: ' || count(*) FROM hammer_pilot.audit_events;"
+  SELECT 'migrações: ' || max(version) FROM hammer_one.migrations;
+  SELECT 'usuários: ' || count(*) FROM hammer_one.users;
+  SELECT 'eventos de auditoria: ' || count(*) FROM hammer_one.audit_events;"
 echo "Restauração de $FILE conferida."

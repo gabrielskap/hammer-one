@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import { dealStages, openStages, type DealStage } from '../../domain/contracts'
 import { Button, Empty, ErrorText, Field, Loading, Modal, PageHeading } from '../../ui/components'
 import { dateLabel } from '../records/Records'
@@ -25,7 +25,7 @@ function FormDialog({ title, fields, path, onClose }: {
   title: string; fields: { name: string; label: string; options?: { value: string; label: string }[]; type?: string }[]; path: string; onClose: () => void
 }) {
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(fields.map(field => [field.name, field.options?.[0]?.value ?? ''])))
-  const save = useDemoMutation(() => pilotClient.write(path, 'POST', values), [key])
+  const save = useWorkspaceMutation(() => apiClient.write(path, 'POST', values), [key])
   return <Modal title={title} description="Dados de relacionamento comercial." onClose={() => { if (!save.isPending) onClose() }}>
     <div className="form-body"><div className="form-grid">
       {fields.map(field => <Field key={field.name} label={field.label}>{field.options ?
@@ -40,10 +40,10 @@ function FormDialog({ title, fields, path, onClose }: {
 
 /** Fase 3 (regras provisórias): clientes e funil de oportunidades com etapas fixas. */
 export function CrmPage() {
-  const overview = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => pilotClient.readJson('crm', overviewSchema, 'o CRM') })
+  const overview = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => apiClient.readJson('crm', overviewSchema, 'o CRM') })
   const [dialog, setDialog] = useState<'client' | 'deal'>()
-  const move = useDemoMutation((input: { id: string; stage: DealStage; lostReason: string }) =>
-    pilotClient.write(`crm/deals/${encodeURIComponent(input.id)}/stage`, 'PATCH', { stage: input.stage, lostReason: input.lostReason }), [key])
+  const move = useWorkspaceMutation((input: { id: string; stage: DealStage; lostReason: string }) =>
+    apiClient.write(`crm/deals/${encodeURIComponent(input.id)}/stage`, 'PATCH', { stage: input.stage, lostReason: input.lostReason }), [key])
   if (overview.isPending) return <Loading label="Carregando CRM…" />
   const data: Overview | undefined = overview.data
   if (!data) return <section className="panel"><ErrorText error={overview.error} /></section>

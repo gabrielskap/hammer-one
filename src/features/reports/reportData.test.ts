@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { seed } from '../../api/fixtures'
+import { seed } from '../../test/fixtures'
 import { filterReport, getReports, reportCsv } from './reportData'
 
-describe('relatórios demonstrativos', () => {
+describe('relatórios', () => {
   it('combina a permissão de relatórios com as permissões de origem', () => {
     expect(getReports(seed, resource => resource === 'users')).toEqual([])
     const reports = getReports(seed, resource => ['relatorios', 'approvals'].includes(resource))

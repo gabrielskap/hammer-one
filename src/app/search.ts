@@ -16,7 +16,7 @@ export function recordPath(path: string, id: string) {
   return `${path}?${params}`
 }
 
-function availableRecords({ state, user, links, can, mode }: WorkspaceContext): SearchEntry[] {
+function availableRecords({ state, user, links, can }: WorkspaceContext): SearchEntry[] {
   const visible = new Set(links.map(link => link.id))
   const entries: SearchEntry[] = []
 
@@ -44,7 +44,7 @@ function availableRecords({ state, user, links, can, mode }: WorkspaceContext): 
   for (const item of state.approvals) {
     if (visible.has('solicitacoes') && item.ownerId === user.id) {
       entries.push({ path: recordPath(areaPath('solicitacoes'), item.id), name: item.title, detail: 'Minha solicitação', terms: item.team, icon: 'inbox' })
-    } else if (visible.has('approvals') && (mode === 'demo' || can('approvals', 'read', requestTarget(state, item)))) {
+    } else if (visible.has('approvals') && can('approvals', 'read', requestTarget(state, item))) {
       entries.push({ path: recordPath('/aprovacoes', item.id), name: item.title, detail: 'Solicitação para análise', terms: item.team, icon: 'approvals' })
     }
   }

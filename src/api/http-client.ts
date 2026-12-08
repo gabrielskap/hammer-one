@@ -2,21 +2,20 @@ import { z } from 'zod'
 import { auditPageSchema } from '../domain/audit'
 import { projectFinanceSchema, type BillingTerms, type CostRate } from '../domain/billing'
 import { projectHoursBook } from '../domain/books'
-import { financeSeries } from '../domain/finance'
 import { importSummarySchema, type ImportBatchInput } from '../domain/imports'
-import { pilotStateSchema } from '../domain/model'
-import { pilotAuthenticationSchema } from '../domain/pilot'
+import { workspaceStateSchema } from '../domain/model'
+import { authenticationOptionsSchema } from '../domain/authorization'
 import { projectHoursData } from '../domain/project-hours'
 import type { HammerApi } from './contract'
-import { ApiIssue } from './http-demo'
+import { ApiIssue } from './errors'
 
-const workspaceSchema = z.object({ userId: z.string().min(1), state: pilotStateSchema, auth: pilotAuthenticationSchema })
+const workspaceSchema = z.object({ userId: z.string().min(1), state: workspaceStateSchema, auth: authenticationOptionsSchema })
 const messageSchema = z.object({ message: z.string().max(300) })
 
 async function request(path: string, method = 'GET', body?: unknown) {
   let response: Response
   try {
-    response = await fetch(`/api/pilot/${path}`, {
+    response = await fetch(`/api/${path}`, {
       method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000),
       headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -43,7 +42,7 @@ async function workspace() {
 
 async function authentication() {
   const response = await request('auth/options')
-  const data = pilotAuthenticationSchema.safeParse(await response.json().catch(() => undefined))
+  const data = authenticationOptionsSchema.safeParse(await response.json().catch(() => undefined))
   if (!data.success) throw new ApiIssue('response', 'O servidor retornou opções de entrada inesperadas.')
   return data.data
 }
@@ -59,8 +58,8 @@ async function executeImport(input: ImportBatchInput) {
   return result.data
 }
 
-async function outsidePilot(): Promise<never> {
-  throw new ApiIssue('forbidden', 'Este cadastro fica no ambiente de demonstração.')
+async function missingProject(): Promise<never> {
+  throw new ApiIssue('request', 'Selecione o projeto do apontamento.')
 }
 
 const project = (id: string) => `projects/${encodeURIComponent(id)}`
@@ -97,7 +96,7 @@ const costRatesSchema = z.object({
   canEdit: z.boolean(),
 })
 
-export const pilotClient = {
+export const apiClient = {
   workspace,
   auditPage,
   readJson,
@@ -109,9 +108,9 @@ export const pilotClient = {
   approveMeasurement: (recordId: string) => write(`records/${encodeURIComponent(recordId)}/approve`, 'PATCH', {}),
   costRates: () => readJson('cost-rates', costRatesSchema, 'o custo-hora'),
   saveCostRate: (rate: CostRate) => write('cost-rates', 'PUT', rate),
-  auditExportUrl: (query: Parameters<typeof auditSearch>[0]) => `/api/pilot/audit/export?${auditSearch({ ...query, before: undefined })}`,
+  auditExportUrl: (query: Parameters<typeof auditSearch>[0]) => `/api/audit/export?${auditSearch({ ...query, before: undefined })}`,
   authentication,
-  corporateStart: '/api/pilot/auth/corporate/start',
+  corporateStart: '/api/auth/corporate/start',
   executeImport,
   markNotifications: (seenThrough: string) => write('notifications/read', 'PUT', { seenThrough }),
   login: (email: string, password: string) => write('auth/login', 'POST', { email, password }),
@@ -119,35 +118,33 @@ export const pilotClient = {
   changePassword: (currentPassword: string, newPassword: string) => write('auth/password', 'POST', { currentPassword, newPassword }),
 }
 
-export const pilotWorkspaceApi: HammerApi = {
+export const workspaceApi: HammerApi = {
   getState: async () => (await workspace()).state,
-  getDashboard: async () => ({ finance: financeSeries((await workspace()).state) }),
-  saveProject: (_actor, input, id) => write(id ? project(id) : 'projects', id ? 'PUT' : 'POST', input),
-  saveProjectTask: (_actor, projectId, input, taskId) => write(
+  saveProject: (input, id) => write(id ? project(id) : 'projects', id ? 'PUT' : 'POST', input),
+  saveProjectTask: (projectId, input, taskId) => write(
     taskId ? task(projectId, taskId) : `${project(projectId)}/tasks`, taskId ? 'PUT' : 'POST', input,
   ),
-  moveProjectTask: (_actor, projectId, taskId, status) => write(`${task(projectId, taskId)}/status`, 'PATCH', { status }),
-  saveUser: (_actor, input, id) => saveDirectory('users', input, id),
-  setUserActive: (_actor, id, active) => setDirectoryActive('users', id, active),
-  saveProfile: (_actor, input, id) => saveDirectory('profiles', input, id),
-  setProfileActive: (_actor, id, active) => setDirectoryActive('profiles', id, active),
-  saveUnit: (_actor, input, id) => saveDirectory('units', input, id),
-  setUnitActive: (_actor, id, active) => setDirectoryActive('units', id, active),
-  saveSettings: (_actor, input) => write('settings', 'PUT', input),
-  createRequest: (_actor, input) => write('requests', 'POST', input),
-  reviewApproval: (_actor, id, status) => write(`requests/${encodeURIComponent(id)}/decision`, 'PATCH', { status }),
-  saveWorkRecord: (_actor, input, id, expectedUpdatedAt) => {
+  moveProjectTask: (projectId, taskId, status) => write(`${task(projectId, taskId)}/status`, 'PATCH', { status }),
+  saveUser: (input, id) => saveDirectory('users', input, id),
+  setUserActive: (id, active) => setDirectoryActive('users', id, active),
+  saveProfile: (input, id) => saveDirectory('profiles', input, id),
+  setProfileActive: (id, active) => setDirectoryActive('profiles', id, active),
+  saveUnit: (input, id) => saveDirectory('units', input, id),
+  setUnitActive: (id, active) => setDirectoryActive('units', id, active),
+  saveSettings: (input) => write('settings', 'PUT', input),
+  createRequest: (input) => write('requests', 'POST', input),
+  reviewApproval: (id, status) => write(`requests/${encodeURIComponent(id)}/decision`, 'PATCH', { status }),
+  saveWorkRecord: (input, id, expectedUpdatedAt) => {
     const version = id && expectedUpdatedAt ? { expectedUpdatedAt } : {}
     if (input.book !== projectHoursBook) {
       return write(id ? `records/${encodeURIComponent(id)}` : 'records', id ? 'PUT' : 'POST', { ...input, ...version })
     }
-    if (!input.projectId) return outsidePilot()
+    if (!input.projectId) return missingProject()
     const path = `${project(input.projectId)}/hours`
     return write(id ? `${path}/${encodeURIComponent(id)}` : path, id ? 'PUT' : 'POST', { ...projectHoursData(input), ...version })
   },
-  archiveWorkRecord: (_actor, record) => record.book === projectHoursBook
+  archiveWorkRecord: (record) => record.book === projectHoursBook
     ? write(`${project(record.projectId)}/hours/${encodeURIComponent(record.id)}`, 'DELETE', undefined)
     : write(`records/${encodeURIComponent(record.id)}`, 'DELETE', undefined),
-  archiveProjectTask: (_actor, projectId, taskId) => write(task(projectId, taskId), 'DELETE', undefined),
-  resetDemo: outsidePilot,
+  archiveProjectTask: (projectId, taskId) => write(task(projectId, taskId), 'DELETE', undefined),
 }

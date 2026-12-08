@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Backup lógico do schema hammer_pilot com retenção. Agende no cron, por exemplo diariamente às 02:30:
+# Backup lógico do schema hammer_one com retenção. Agende no cron, por exemplo diariamente às 02:30:
 #   30 2 * * * HAMMER_BACKUP_URL=... /opt/hammer-one/deploy/backup/backup.sh >> /var/log/hammer-backup.log 2>&1
 # HAMMER_BACKUP_URL usa a conta de manutenção (leitura de todo o schema). A senha pode vir de ~/.pgpass.
 set -eu
@@ -12,7 +12,7 @@ FILE="$DIR/hammer-one-$STAMP.dump"
 
 mkdir -p "$DIR"
 umask 077
-pg_dump --format=custom --compress=9 --no-owner --schema=hammer_pilot --file="$FILE.partial" "$HAMMER_BACKUP_URL"
+pg_dump --format=custom --compress=9 --no-owner --schema=hammer_one --file="$FILE.partial" "$HAMMER_BACKUP_URL"
 # Confere que o arquivo é legível antes de aceitá-lo.
 pg_restore --list "$FILE.partial" > /dev/null
 mv "$FILE.partial" "$FILE"

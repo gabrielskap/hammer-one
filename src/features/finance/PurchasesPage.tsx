@@ -4,8 +4,8 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import {
   minimumQuotes, purchaseRequestInputSchema, purchaseStatuses, quoteInputSchema, singleQuoteCents, type PurchaseRequestInput, type QuoteInput,
 } from '../../domain/purchasing'
@@ -36,7 +36,7 @@ function RequestEditor({ data, onClose }: { data: Overview; onClose: () => void 
     resolver: zodResolver(purchaseRequestInputSchema),
     defaultValues: { title: '', description: '', unitId: data.units[0]?.id ?? '', categoryId: data.categories[0]?.id ?? '', neededBy: '' },
   })
-  const save = useDemoMutation((input: PurchaseRequestInput) => pilotClient.write('purchases', 'POST', input), [purchasesKey])
+  const save = useWorkspaceMutation((input: PurchaseRequestInput) => apiClient.write('purchases', 'POST', input), [purchasesKey])
   return <Modal title="Nova solicitação de compra" description={`Até ${currency.format(singleQuoteCents / 100)} basta uma cotação; acima, ${minimumQuotes}.`} onClose={() => { if (!save.isPending) onClose() }}>
     <form className="form-body" noValidate onSubmit={handleSubmit(input => save.mutate(input, { onSuccess: onClose }))}>
       <Field label="Item ou serviço" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
@@ -58,7 +58,7 @@ function QuoteForm({ request }: { request: Request }) {
   const { register, handleSubmit, reset, formState: { errors } } = useForm<z.input<typeof quoteInputSchema>, unknown, QuoteInput>({
     resolver: zodResolver(quoteInputSchema), defaultValues: { supplier: '', amount: '', deliveryDays: 0, notes: '' },
   })
-  const save = useDemoMutation((input: QuoteInput) => pilotClient.write(path(request.id, 'quotes'), 'POST', input), [purchasesKey])
+  const save = useWorkspaceMutation((input: QuoteInput) => apiClient.write(path(request.id, 'quotes'), 'POST', input), [purchasesKey])
   return <form className="form-grid" noValidate onSubmit={handleSubmit(input => save.mutate(input, { onSuccess: () => reset() }))}>
     <Field label="Fornecedor" error={errors.supplier?.message}><input maxLength={120} {...register('supplier')} /></Field>
     <Field label="Valor (R$)" error={errors.amount?.message}><input inputMode="decimal" {...register('amount')} /></Field>
@@ -72,8 +72,8 @@ function Decision({ request, onDone }: { request: Request; onDone: (message: str
   const lowest = [...request.quotes].sort((a, b) => Number(a.amount) - Number(b.amount))[0]
   const [quoteId, setQuoteId] = useState(lowest?.id ?? '')
   const [justification, setJustification] = useState('')
-  const decide = useDemoMutation((decision: 'approved' | 'rejected') =>
-    pilotClient.write(path(request.id, 'decision'), 'PATCH', { decision, quoteId, justification }), [purchasesKey])
+  const decide = useWorkspaceMutation((decision: 'approved' | 'rejected') =>
+    apiClient.write(path(request.id, 'decision'), 'PATCH', { decision, quoteId, justification }), [purchasesKey])
   return <div className="page-stack">
     <Field label="Cotação vencedora"><select value={quoteId} onChange={event => setQuoteId(event.target.value)}>
       {request.quotes.map(quote => <option key={quote.id} value={quote.id}>{quote.supplier} · {currency.format(Number(quote.amount))}</option>)}
@@ -90,7 +90,7 @@ function Decision({ request, onDone }: { request: Request; onDone: (message: str
 function Receipt({ request, onClose, onDone }: { request: Request; onClose: () => void; onDone: () => void }) {
   const today = new Date().toISOString().slice(0, 10)
   const [values, setValues] = useState({ receivedOn: today, firstDueDate: today, installments: 1, documentRef: '' })
-  const receive = useDemoMutation(() => pilotClient.write(path(request.id, 'receipt'), 'PATCH', values), [purchasesKey, financeOverviewKey])
+  const receive = useWorkspaceMutation(() => apiClient.write(path(request.id, 'receipt'), 'PATCH', values), [purchasesKey, financeOverviewKey])
   return <Modal title="Registrar recebimento" description="Gera a conta a pagar da cotação vencedora." onClose={() => { if (!receive.isPending) onClose() }}>
     <div className="form-body"><div className="form-grid">
       <Field label="Recebido em"><input type="date" value={values.receivedOn} onChange={event => setValues({ ...values, receivedOn: event.target.value })} /></Field>
@@ -107,11 +107,11 @@ function Receipt({ request, onClose, onDone }: { request: Request; onClose: () =
 
 /** Fase 2 (regras provisórias): solicitação → cotações → aprovação → pedido → recebimento que gera a conta a pagar. */
 export function PurchasesPage() {
-  const overview = useQuery({ queryKey: purchasesKey, networkMode: 'always', queryFn: () => pilotClient.readJson('purchases', overviewSchema, 'as compras') })
+  const overview = useQuery({ queryKey: purchasesKey, networkMode: 'always', queryFn: () => apiClient.readJson('purchases', overviewSchema, 'as compras') })
   const [creating, setCreating] = useState(false)
   const [receiving, setReceiving] = useState<Request>()
   const [notice, setNotice] = useState('')
-  const order = useDemoMutation((id: string) => pilotClient.write(path(id, 'order'), 'PATCH', {}), [purchasesKey])
+  const order = useWorkspaceMutation((id: string) => apiClient.write(path(id, 'order'), 'PATCH', {}), [purchasesKey])
   if (overview.isPending) return <Loading label="Carregando compras…" />
   const data = overview.data
   if (!data) return <section className="panel"><ErrorText error={overview.error} /></section>

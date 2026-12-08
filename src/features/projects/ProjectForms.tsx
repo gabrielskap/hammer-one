@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { api, useDemoMutation } from '../../api/client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { orgTypes, parentTypes, projectInputSchema, taskInputSchema } from '../../domain/model'
 import type { OrgUnit, ProjectInput, ProjectTask, TaskInput } from '../../domain/model'
@@ -14,7 +14,7 @@ type EditorCallbacks = {
 }
 
 export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & { project?: OrgUnit }) {
-  const { state, user, can, mode } = useApp()
+  const { state, can } = useApp()
   const plan = state.projectPlans.find(item => item.projectId === project?.id)
   const owners = state.users.filter(person => person.active || person.id === plan?.ownerId)
   const possibleOwners = ['', ...owners.map(person => person.id)]
@@ -23,7 +23,7 @@ export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & {
     return can('projetos', 'read', target) && can('projetos', project ? 'update' : 'create', target)
   }
   const parents = state.org.filter(unit => unit.active && parentTypes.project.includes(unit.type) &&
-    (mode === 'demo' || possibleOwners.some(owner => canSaveIn(unit.id, owner))))
+    possibleOwners.some(owner => canSaveIn(unit.id, owner)))
   const { register, handleSubmit, formState: { errors } } = useForm<ProjectInput>({
     resolver: zodResolver(projectInputSchema),
     defaultValues: {
@@ -36,7 +36,7 @@ export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & {
       description: plan?.description ?? '',
     },
   })
-  const mutation = useDemoMutation((input: ProjectInput) => api.saveProject(user.id, input, project?.id))
+  const mutation = useWorkspaceMutation((input: ProjectInput) => api.saveProject(input, project?.id))
   const close = () => { if (!mutation.isPending) onClose() }
 
   async function submit(input: ProjectInput) {
@@ -74,7 +74,7 @@ export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & {
 }
 
 export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks & { project: OrgUnit; task?: ProjectTask }) {
-  const { state, user, can } = useApp()
+  const { state, can } = useApp()
   const action = task ? 'update' : 'create'
   const canAssign = (id: string) => {
     const target = projectTarget(state, project.id, id)
@@ -92,8 +92,8 @@ export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks 
       status: 'todo',
     },
   })
-  const mutation = useDemoMutation((input: TaskInput) => api.saveProjectTask(user.id, project.id, input, task?.id))
-  const archive = useDemoMutation((id: string) => api.archiveProjectTask(user.id, project.id, id))
+  const mutation = useWorkspaceMutation((input: TaskInput) => api.saveProjectTask(project.id, input, task?.id))
+  const archive = useWorkspaceMutation((id: string) => api.archiveProjectTask(project.id, id))
   const [confirming, setConfirming] = useState(false)
   const canArchive = task && can(projectTaskResource, 'update', projectTarget(state, project.id, task.assigneeId))
   const close = () => { if (!mutation.isPending && !archive.isPending) onClose() }

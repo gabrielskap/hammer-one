@@ -12,9 +12,9 @@ import { Badge, Empty, IconButton, LinkButton, PageHeading } from '../../ui/comp
 import { dateLabel } from '../records/Records'
 
 function useVisibleTasks() {
-  const { state, can, links, mode } = useApp()
+  const { state, can, links } = useApp()
   const projects = new Map(state.org.filter(unit => unit.type === 'project' && unit.active).map(project => [project.id, project]))
-  const canSeeProjects = mode === 'pilot' ? links.some(link => link.id === 'projetos') : can('projetos', 'read')
+  const canSeeProjects = links.some(link => link.id === 'projetos')
   const tasks = state.settings.enabledAreas.includes('projetos') && canSeeProjects
     ? state.projectTasks.filter(task => projects.has(task.projectId) && can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId)))
     : []
@@ -34,17 +34,17 @@ function TaskList({ tasks, today }: { tasks: ProjectTask[]; today: string }) {
 }
 
 export function Portal() {
-  const { state, user, can, links, mode } = useApp()
+  const { state, user, can, links } = useApp()
   const { tasks } = useVisibleTasks()
   const today = activeDate(state.settings.timeZone)
   const myTasks = tasks.filter(task => task.assigneeId === user.id && task.status !== 'done')
-  const announcements = state.workRecords.filter(row => row.book === 'conhecimento' && row.status === 'tracking' && canReadWorkRecord(state, can, row, mode))
-  const documents = state.workRecords.filter(row => row.book === 'documentos' && row.status === 'tracking' && canReadWorkRecord(state, can, row, mode))
+  const announcements = state.workRecords.filter(row => row.book === 'conhecimento' && row.status === 'tracking' && canReadWorkRecord(state, can, row))
+  const documents = state.workRecords.filter(row => row.book === 'documentos' && row.status === 'tracking' && canReadWorkRecord(state, can, row))
   const ownRequests = links.some(link => link.id === 'solicitacoes') ? state.approvals.filter(item => item.ownerId === user.id) : []
   const hasLink = (id: string) => links.some(link => link.id === id)
   return <div className="page-stack">
     <PageHeading title="Portal do colaborador" description={`Olá, ${user.name.split(' ')[0]}. Consulte suas atividades e os avisos publicados.`} />
-    {mode === 'pilot' && <MyVacations />}
+    <MyVacations />
     <div className="dashboard-grid">
       <section className="panel">
         <div className="panel-heading"><div><h2>Minhas tarefas</h2><p>{myTasks.length} em aberto</p></div>{hasLink('tarefas') && <LinkButton to={areaPath('tarefas')}>Ver calendário</LinkButton>}</div>

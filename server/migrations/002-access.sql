@@ -1,21 +1,21 @@
-CREATE TABLE hammer_pilot.profiles (
+CREATE TABLE hammer_one.profiles (
   id text PRIMARY KEY,
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
   active boolean NOT NULL DEFAULT true,
   grants jsonb NOT NULL DEFAULT '[]'
 );
-CREATE UNIQUE INDEX profiles_name_ci ON hammer_pilot.profiles(lower(name));
+CREATE UNIQUE INDEX profiles_name_ci ON hammer_one.profiles(lower(name));
 
-CREATE TABLE hammer_pilot.user_profiles (
-  user_id text NOT NULL REFERENCES hammer_pilot.users(id),
-  profile_id text NOT NULL REFERENCES hammer_pilot.profiles(id),
+CREATE TABLE hammer_one.user_profiles (
+  user_id text NOT NULL REFERENCES hammer_one.users(id),
+  profile_id text NOT NULL REFERENCES hammer_one.profiles(id),
   PRIMARY KEY (user_id, profile_id)
 );
-CREATE INDEX user_profiles_profile_idx ON hammer_pilot.user_profiles(profile_id);
-CREATE INDEX sessions_user_idx ON hammer_pilot.sessions(user_id);
+CREATE INDEX user_profiles_profile_idx ON hammer_one.user_profiles(profile_id);
+CREATE INDEX sessions_user_idx ON hammer_one.sessions(user_id);
 
-INSERT INTO hammer_pilot.profiles (id, name, description, grants) VALUES
+INSERT INTO hammer_one.profiles (id, name, description, grants) VALUES
 ('admin', 'Administração do piloto', 'Gerencia acessos e opera projetos e tarefas no piloto.', '[
   {"resource":"dashboard","actions":["read"],"scope":[],"expiresOn":""},
   {"resource":"tarefas","actions":["read"],"scope":[],"expiresOn":""},
@@ -33,9 +33,9 @@ INSERT INTO hammer_pilot.profiles (id, name, description, grants) VALUES
   {"resource":"projetos.tarefas","actions":["read"],"scope":[{"dimension":"unit","mode":"subject"}],"expiresOn":""}
 ]');
 
-INSERT INTO hammer_pilot.user_profiles (user_id, profile_id) SELECT id, role FROM hammer_pilot.users;
-ALTER TABLE hammer_pilot.users DROP COLUMN role;
+INSERT INTO hammer_one.user_profiles (user_id, profile_id) SELECT id, role FROM hammer_one.users;
+ALTER TABLE hammer_one.users DROP COLUMN role;
 
-ALTER TABLE hammer_pilot.audit_events ALTER COLUMN project_id DROP NOT NULL;
-ALTER TABLE hammer_pilot.audit_events DROP CONSTRAINT audit_events_category_check;
-ALTER TABLE hammer_pilot.audit_events ADD CHECK (category IN ('projects','tasks','users','profiles','organization'));
+ALTER TABLE hammer_one.audit_events ALTER COLUMN project_id DROP NOT NULL;
+ALTER TABLE hammer_one.audit_events DROP CONSTRAINT audit_events_category_check;
+ALTER TABLE hammer_one.audit_events ADD CHECK (category IN ('projects','tasks','users','profiles','organization'));

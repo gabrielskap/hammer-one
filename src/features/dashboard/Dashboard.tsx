@@ -1,9 +1,6 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, ListChecks, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { api } from '../../api/client'
-import type { HammerApi } from '../../api/contract'
 import { useApp } from '../../app/context'
 import { areaPath, projectPath, projectsPath } from '../../app/navigation'
 import { financeSeries } from '../../domain/finance'
@@ -11,35 +8,35 @@ import { openInstallmentRecords } from '../../domain/finance-titles'
 import { useFinanceOverview } from '../finance/FinancePage'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { requestTarget } from '../../domain/requests'
-import { Badge, Button, ErrorText, LinkButton, Loading } from '../../ui/components'
+import { Button, ErrorText, LinkButton, Loading } from '../../ui/components'
 import { ActivityList } from '../workspace/Activity'
 
-type DashboardData = Awaited<ReturnType<HammerApi['getDashboard']>>
+type FinancePoint = { month: string; income: number; costs: number }
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const exactMoney = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-function FinanceChart({ series, pilot }: { series: DashboardData['finance']; pilot: boolean }) {
+/** Contas a receber e a pagar em aberto por mês de vencimento. Valores em milhares de reais. */
+function FinanceChart({ series }: { series: FinancePoint[] }) {
   const [period, setPeriod] = useState(6)
   const [selected, setSelected] = useState<string>()
   const rows = series.slice(-period)
   const detail = rows.find(row => row.month === selected) ?? rows.at(-1)
-  const peak = pilot ? Math.ceil(Math.max(0.3, ...rows.flatMap(row => [row.income, row.costs])) * 10 / 3) * 3 / 10 : 150
+  const peak = Math.ceil(Math.max(0.3, ...rows.flatMap(row => [row.income, row.costs])) * 10 / 3) * 3 / 10
   const axis = [peak, peak * 2 / 3, peak / 3, 0]
-  const income = pilot ? 'A receber' : 'Receitas'
-  const costs = pilot ? 'A pagar' : 'Despesas'
-  const currency = pilot ? exactMoney : money
+  const income = 'A receber'
+  const costs = 'A pagar'
+  const currency = exactMoney
 
   return <section className="panel chart-panel">
     <div className="panel-heading">
-      <div><h2>Panorama financeiro</h2><p>{pilot ? 'Contas em aberto por mês de vencimento' : 'Receitas e despesas fictícias · 2026'}</p></div>
+      <div><h2>Panorama financeiro</h2><p>Contas em aberto por mês de vencimento</p></div>
       <select className="compact-select" aria-label="Período do gráfico" value={period} onChange={event => { setPeriod(Number(event.target.value)); setSelected(undefined) }}>
         <option value={6}>6 meses</option><option value={12}>12 meses</option>
       </select>
     </div>
     <div className="chart-legend"><span><i />{income}</span><span><i />{costs}</span></div>
-    <div className="plot" aria-label={pilot ? 'Contas abertas por vencimento' : 'Receitas e despesas por mês'}>
-      <div className="axis" aria-hidden="true">{axis.map(value => <span key={value}>{value === 0 ? '0' :
-        pilot ? money.format(value * 1000) : `${value} mil`}</span>)}</div>
+    <div className="plot" aria-label="Contas abertas por vencimento">
+      <div className="axis" aria-hidden="true">{axis.map(value => <span key={value}>{value === 0 ? '0' : money.format(value * 1000)}</span>)}</div>
       <div className="chart-body">
         <div className="gridlines" aria-hidden="true">{axis.map(value => <i key={value} />)}</div>
         {rows.map(row => <button className="bar-group" type="button" key={row.month} aria-pressed={row.month === detail?.month}
@@ -55,16 +52,14 @@ function FinanceChart({ series, pilot }: { series: DashboardData['finance']; pil
 }
 
 export function Dashboard() {
-  const { user, state, links, can, mode } = useApp()
-  const pilot = mode === 'pilot'
+  const { user, state, links, can } = useApp()
   const financeVisible = links.some(link => link.id === 'financeiro')
   const approvalsVisible = links.some(link => link.id === 'approvals')
   const projectsVisible = links.some(link => link.id === 'projetos')
-  const { data, isPending, error, refetch } = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, enabled: !pilot && financeVisible, networkMode: 'always' })
-  // No piloto o panorama vem dos títulos financeiros (Fase 2); sem acesso a eles, o gráfico fica oculto.
-  const titles = useFinanceOverview(pilot && financeVisible && can('financeiro.lancamentos', 'read'))
-  const finance = pilot ? (titles.data ? financeSeries({ settings: state.settings, workRecords: openInstallmentRecords(titles.data) }) : undefined) : data?.finance
-  const approvalCount = state.approvals.filter(item => item.status === 'pending' && (!pilot || can('approvals', 'read', requestTarget(state, item)))).length
+  // O panorama vem dos títulos financeiros; sem acesso a eles, o gráfico fica oculto.
+  const titles = useFinanceOverview(financeVisible && can('financeiro.lancamentos', 'read'))
+  const finance = titles.data ? financeSeries({ settings: state.settings, workRecords: openInstallmentRecords(titles.data) }) : undefined
+  const approvalCount = state.approvals.filter(item => item.status === 'pending' && can('approvals', 'read', requestTarget(state, item))).length
   const activeUsers = state.users.filter(item => item.active).length
   const activeProjects = projectsVisible ? state.org.filter(unit => unit.type === 'project' && unit.active) : []
   const activeProjectIds = new Set(activeProjects.map(project => project.id))
@@ -91,8 +86,8 @@ export function Dashboard() {
   const trend = last && prior?.income ? (last.income / prior.income - 1) : undefined
   const percent = trend === undefined ? '' : new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(trend)
   const cards = [
-    { show: financeVisible && last, label: pilot ? 'Contas a receber' : 'Receitas demo', value: last ? (pilot ? exactMoney : money).format(last.income * 1000) : '',
-      note: pilot ? `Em aberto · ${last?.month ?? ''}` : 'vs. mês anterior', trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: areaPath('financeiro') },
+    { show: financeVisible && last, label: 'Contas a receber', value: last ? exactMoney.format(last.income * 1000) : '',
+      note: `Em aberto · ${last?.month ?? ''}`, trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: areaPath('financeiro') },
     { show: projectsVisible, label: 'Projetos ativos', value: activeProjects.length, note: 'Da estrutura organizacional', icon: BriefcaseBusiness, color: 'blue', path: projectsPath },
     { show: tasksVisible, label: 'Tarefas de projetos concluídas', value: `${progress.done} de ${progress.total}`, note: 'Nos projetos ativos', icon: ListChecks, color: 'mint', path: projectsPath },
     { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados`, icon: UsersRound, color: 'mint', path: '/usuarios' },
@@ -102,7 +97,6 @@ export function Dashboard() {
   return <div className="dashboard page-stack">
     <header className="dashboard-heading">
       <div><h1>Visão geral</h1><p>Acompanhe os indicadores e acesse as áreas do workspace.</p></div>
-      {mode === 'demo' && <Badge tone="green">Ambiente demo</Badge>}
     </header>
     <section className="welcome">
       <div className="welcome-art" aria-hidden="true"><i /><i /><i /><i /><i /></div>
@@ -112,7 +106,7 @@ export function Dashboard() {
         {projectsVisible && <Link to={projectsPath} className="welcome-link">Abrir lista de projetos <ArrowRight size={16} /></Link>}
       </div>
     </section>
-    {error && <div className="panel p-4"><ErrorText error={error} /><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
+    {titles.error && <div className="panel p-4"><ErrorText error={titles.error} /><Button variant="outline" onClick={() => void titles.refetch()}>Tentar novamente</Button></div>}
     {cards.length > 0 && <section className="metrics" aria-label="Indicadores">
       {cards.map(card => <Link to={card.path} className="panel metric" key={card.label}>
         <div className="metric-top"><span className={`tile-icon tile-${card.color}`}><card.icon size={19} /></span><ArrowUpRight size={16} className="metric-arrow" /></div>
@@ -122,8 +116,8 @@ export function Dashboard() {
       </Link>)}
     </section>}
     {(financeVisible || shortcuts.length > 0) && <div className={`dashboard-grid ${!financeVisible || !shortcuts.length ? 'dashboard-grid-single' : ''}`}>
-      {financeVisible && finance && <FinanceChart series={finance} pilot={pilot} />}
-      {financeVisible && !pilot && isPending && <section className="panel"><Loading /></section>}
+      {financeVisible && finance && <FinanceChart series={finance} />}
+      {financeVisible && titles.isFetching && !finance && <section className="panel"><Loading /></section>}
       {shortcuts.length > 0 && <section className="panel shortcuts-panel">
         <div className="panel-heading"><div><h2>Acessos rápidos</h2><p>Páginas disponíveis para sua conta</p></div></div>
         <div className="shortcut-list">{shortcuts.map(({ label, detail, path, Icon, color }) => <Link to={path} key={path}>
@@ -146,7 +140,7 @@ export function Dashboard() {
       </li>)}</ul>
     </section>}
     {can('audit', 'read') && <section className="panel">
-      <div className="panel-heading"><div><h2>Atividade recente</h2><p>{mode === 'pilot' ? 'Alterações registradas no servidor' : 'Alterações registradas no ambiente demo'}</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
+      <div className="panel-heading"><div><h2>Atividade recente</h2><p>Alterações registradas no servidor</p></div><LinkButton to="/auditoria">Ver histórico</LinkButton></div>
       <ActivityList events={state.activity.slice(0, 4)} timeZone={state.settings.timeZone} />
     </section>}
   </div>

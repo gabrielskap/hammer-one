@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { activeDate, orgAttributes } from '../../src/domain/access'
-import { pilotAdminId } from '../../src/domain/pilot'
+import { adminProfileId } from '../../src/domain/authorization'
 import { admissionSteps, vacationBalance, vacationSplitBlock, type ContractType, type EmployeeInput } from '../../src/domain/people'
 import { Database, transaction } from './database'
 import { audit, authorize, readDirectory, requireAccess, requireArea, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
@@ -23,12 +23,12 @@ const employeeSelect = `
   SELECT e.id, e.name, e.cpf, e.contract_type AS "contractType", e.role, e.unit_id AS "unitId", u.name AS "unitName", e.user_id AS "userId",
     to_char(e.admission_date, 'YYYY-MM-DD') AS "admissionDate", e.weekly_hours AS "weeklyHours", e.pay::text AS pay, e.pj_cnpj AS "pjCnpj",
     to_char(e.termination_date, 'YYYY-MM-DD') AS "terminationDate", e.termination_reason AS "terminationReason"
-  FROM hammer_pilot.employees e JOIN hammer_pilot.units u ON u.id = e.unit_id`
+  FROM hammer_one.employees e JOIN hammer_one.units u ON u.id = e.unit_id`
 
 async function takenDays(db: PoolClient, employeeIds: string[]) {
   const { rows } = await db.query<{ employeeId: string; id: string; startsOn: string; days: number; status: string }>(`
     SELECT employee_id AS "employeeId", id, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", days, status
-    FROM hammer_pilot.vacation_requests WHERE employee_id = ANY($1::text[]) ORDER BY starts_on
+    FROM hammer_one.vacation_requests WHERE employee_id = ANY($1::text[]) ORDER BY starts_on
   `, [employeeIds])
   return rows
 }
@@ -50,7 +50,7 @@ export class PeopleService {
       const visible = rows.filter(row => access.can(people, 'read', scoped(access, row.unitId)))
       const requests = await takenDays(db, visible.map(row => row.id))
       const { rows: steps } = await db.query<{ employeeId: string; position: number; step: string; doneAt: Date | null }>(`
-        SELECT employee_id AS "employeeId", position, step, done_at AS "doneAt" FROM hammer_pilot.admission_steps
+        SELECT employee_id AS "employeeId", position, step, done_at AS "doneAt" FROM hammer_one.admission_steps
         WHERE employee_id = ANY($1::text[]) ORDER BY position
       `, [visible.map(row => row.id)])
       const today = activeDate(access.settings.timeZone)
@@ -89,12 +89,12 @@ export class PeopleService {
         input.weeklyHours, input.pay, input.contractType === 'pj' ? input.pjCnpj.replace(/\D/g, '') : null]
       if (id) {
         const { rows: [current] } = await db.query<{ unitId: string; terminated: boolean }>(
-          'SELECT unit_id AS "unitId", termination_date IS NOT NULL AS terminated FROM hammer_pilot.employees WHERE id=$1 FOR UPDATE', [id])
+          'SELECT unit_id AS "unitId", termination_date IS NOT NULL AS terminated FROM hammer_one.employees WHERE id=$1 FOR UPDATE', [id])
         if (!current) throw new NotFoundException('Colaborador não encontrado.')
         requireAccess(access.can(people, 'update', scoped(access, current.unitId)))
         if (current.terminated) throw new ConflictException('Colaboradores desligados não podem ser editados.')
         await db.query(`
-          UPDATE hammer_pilot.employees SET name=$1, cpf=$2, contract_type=$3, role=$4, unit_id=$5, user_id=$6, admission_date=$7, weekly_hours=$8,
+          UPDATE hammer_one.employees SET name=$1, cpf=$2, contract_type=$3, role=$4, unit_id=$5, user_id=$6, admission_date=$7, weekly_hours=$8,
             pay=$9, pj_cnpj=$10 WHERE id=$11
         `, [...values, id])
         await audit(db, actor, 'people', 'Cadastro funcional atualizado', input.name, { employeeId: id })
@@ -102,11 +102,11 @@ export class PeopleService {
       }
       const employeeId = randomUUID()
       await db.query(`
-        INSERT INTO hammer_pilot.employees (name, cpf, contract_type, role, unit_id, user_id, admission_date, weekly_hours, pay, pj_cnpj, id, created_by)
+        INSERT INTO hammer_one.employees (name, cpf, contract_type, role, unit_id, user_id, admission_date, weekly_hours, pay, pj_cnpj, id, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       `, [...values, employeeId, actor.id])
       for (const [position, step] of admissionSteps[input.contractType].entries()) {
-        await db.query('INSERT INTO hammer_pilot.admission_steps (employee_id, position, step) VALUES ($1,$2,$3)', [employeeId, position, step])
+        await db.query('INSERT INTO hammer_one.admission_steps (employee_id, position, step) VALUES ($1,$2,$3)', [employeeId, position, step])
       }
       await audit(db, actor, 'people', 'Admissão iniciada', `${input.name} · ${input.contractType.toUpperCase()}`, { employeeId })
     })
@@ -125,7 +125,7 @@ export class PeopleService {
       const employee = await this.locked(db, access, id)
       requireAccess(access.can(people, 'update', scoped(access, employee.unitId)))
       const { rowCount } = await db.query(`
-        UPDATE hammer_pilot.admission_steps SET done_at=now(), done_by=$1 WHERE employee_id=$2 AND position=$3 AND done_at IS NULL
+        UPDATE hammer_one.admission_steps SET done_at=now(), done_by=$1 WHERE employee_id=$2 AND position=$3 AND done_at IS NULL
       `, [actor.id, id, position])
       if (!rowCount) throw new ConflictException('Etapa inexistente ou já concluída.')
       await audit(db, actor, 'people', 'Etapa de admissão concluída', `${employee.name} · etapa ${position + 1}`, { employeeId: id })
@@ -140,14 +140,14 @@ export class PeopleService {
       if (input.date < employee.admissionDate) throw new BadRequestException('O desligamento não pode ser anterior à admissão.')
       if (employee.userId === actor.id) throw new ForbiddenException('Registre o próprio desligamento por outra conta.')
       const account = access.users.find(user => user.id === employee.userId)
-      if (account?.profileIds.includes(pilotAdminId)) {
+      if (account?.profileIds.includes(adminProfileId)) {
         throw new BadRequestException('Retire o perfil de administração da conta antes de registrar o desligamento.')
       }
-      await db.query('UPDATE hammer_pilot.employees SET termination_date=$1, termination_reason=$2 WHERE id=$3', [input.date, input.reason, id])
+      await db.query('UPDATE hammer_one.employees SET termination_date=$1, termination_reason=$2 WHERE id=$3', [input.date, input.reason, id])
       // A conta de acesso vinculada é desativada no mesmo ato, e suas sessões são encerradas.
       if (employee.userId) {
-        await db.query('UPDATE hammer_pilot.users SET active=false WHERE id=$1', [employee.userId])
-        await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id=$1', [employee.userId])
+        await db.query('UPDATE hammer_one.users SET active=false WHERE id=$1', [employee.userId])
+        await db.query('DELETE FROM hammer_one.sessions WHERE user_id=$1', [employee.userId])
       }
       await audit(db, actor, 'people', 'Desligamento registrado', `${employee.name} · ${input.date}`, { employeeId: id })
     })
@@ -172,7 +172,7 @@ export class PeopleService {
       const block = vacationSplitBlock([...(used ? [used] : []), input.days])
       if (block) throw new BadRequestException(block)
       const id = randomUUID()
-      await db.query('INSERT INTO hammer_pilot.vacation_requests (id, employee_id, starts_on, days, requested_by) VALUES ($1,$2,$3,$4,$5)',
+      await db.query('INSERT INTO hammer_one.vacation_requests (id, employee_id, starts_on, days, requested_by) VALUES ($1,$2,$3,$4,$5)',
         [id, employee.id, input.startsOn, input.days, actor.id])
       await audit(db, actor, 'people', 'Férias solicitadas', `${employee.name} · ${input.days} dias a partir de ${input.startsOn}`, { employeeId: employee.id })
     })
@@ -182,14 +182,14 @@ export class PeopleService {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       const { rows: [request] } = await db.query<{ employeeId: string; requestedBy: string; status: string; userId: string | null; unitId: string; name: string }>(`
         SELECT v.employee_id AS "employeeId", v.requested_by AS "requestedBy", v.status, e.user_id AS "userId", e.unit_id AS "unitId", e.name
-        FROM hammer_pilot.vacation_requests v JOIN hammer_pilot.employees e ON e.id = v.employee_id WHERE v.id=$1 FOR UPDATE OF v
+        FROM hammer_one.vacation_requests v JOIN hammer_one.employees e ON e.id = v.employee_id WHERE v.id=$1 FOR UPDATE OF v
       `, [requestId])
       if (!request) throw new NotFoundException('Pedido de férias não encontrado.')
       requireArea(access, 'rh-dp')
       requireAccess(access.can(vacations, 'approve', scoped(access, request.unitId)))
       if (request.requestedBy === actor.id || request.userId === actor.id) throw new ForbiddenException('A aprovação das próprias férias é bloqueada.')
       if (request.status !== 'pending') throw new ConflictException('Este pedido já foi decidido.')
-      await db.query('UPDATE hammer_pilot.vacation_requests SET status=$1, decided_by=$2, decided_at=now() WHERE id=$3', [decision, actor.id, requestId])
+      await db.query('UPDATE hammer_one.vacation_requests SET status=$1, decided_by=$2, decided_at=now() WHERE id=$3', [decision, actor.id, requestId])
       await audit(db, actor, 'people', decision === 'approved' ? 'Férias aprovadas' : 'Férias recusadas', request.name, { employeeId: request.employeeId })
     })
   }
@@ -222,7 +222,7 @@ export class PeopleService {
         firstDueDate: input.dueDate < issueDate ? issueDate : input.dueDate, installments: 1,
       })
       await db.query(`
-        INSERT INTO hammer_pilot.pj_invoices (id, employee_id, competence, amount, document_ref, finance_title_id) VALUES ($1,$2,$3,$4,$5,$6)
+        INSERT INTO hammer_one.pj_invoices (id, employee_id, competence, amount, document_ref, finance_title_id) VALUES ($1,$2,$3,$4,$5,$6)
       `, [randomUUID(), id, input.competence, input.amount, input.documentRef, titleId])
       await audit(db, actor, 'people', 'NF de prestador PJ lançada', `${employee.name} · ${input.competence}`, { employeeId: id, financeTitleId: titleId })
     })

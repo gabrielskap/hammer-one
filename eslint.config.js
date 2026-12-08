@@ -17,12 +17,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**/*.{ts,mjs}', 'e2e/**/*.ts', '*.config.{js,ts}'],
+    files: ['server/**/*.{ts,mjs}', 'scripts/**/*.mjs', '*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
   },
   {
     // Os testes executam trechos no navegador com page.evaluate.
-    files: ['server/test/**/*.mjs', 'e2e/**/*.ts'],
+    files: ['server/test/**/*.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

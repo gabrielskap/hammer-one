@@ -3,26 +3,26 @@ import type { Pool, PoolClient } from 'pg'
 import { activeDate, evaluateAccess, orgAncestors, subjectAttributes, type Attributes } from '../../src/domain/access'
 import type { Action, AreaId } from '../../src/domain/catalog'
 import type { Activity, OrgUnit, Profile, Settings, User } from '../../src/domain/model'
-import { pilotAdminId } from '../../src/domain/pilot'
+import { adminProfileId } from '../../src/domain/authorization'
 import { transaction } from './database'
 import type { Actor } from './security'
 
 export async function readDirectory(db: PoolClient) {
   const { rows: [settings] } = await db.query<Settings>(`
     SELECT workspace_name AS "workspaceName", time_zone AS "timeZone", enabled_areas AS "enabledAreas"
-    FROM hammer_pilot.workspace_settings WHERE singleton
+    FROM hammer_one.workspace_settings WHERE singleton
   `)
   const { rows: org } = await db.query<OrgUnit>(`
     SELECT id, name, code, type, COALESCE(parent_id, '') AS "parentId", active
-    FROM hammer_pilot.units ORDER BY name, id
+    FROM hammer_one.units ORDER BY name, id
   `)
-  const { rows: profiles } = await db.query<Profile>('SELECT id, name, description, active, grants FROM hammer_pilot.profiles ORDER BY name, id')
+  const { rows: profiles } = await db.query<Profile>('SELECT id, name, description, active, grants FROM hammer_one.profiles ORDER BY name, id')
   const { rows: accounts } = await db.query<Omit<User, 'identity'> & { identity: User['identity'] | null }>(`
     SELECT u.id, u.name, u.email, u.unit_id AS "organizationId", u.active,
       CASE WHEN u.oidc_issuer IS NOT NULL THEN
         jsonb_build_object('issuer', u.oidc_issuer, 'subject', u.oidc_subject, 'confirmed', u.oidc_confirmed_at IS NOT NULL) END AS identity,
-      ARRAY(SELECT up.profile_id FROM hammer_pilot.user_profiles up WHERE up.user_id = u.id ORDER BY up.profile_id) AS "profileIds"
-    FROM hammer_pilot.users u ORDER BY u.name, u.id
+      ARRAY(SELECT up.profile_id FROM hammer_one.user_profiles up WHERE up.user_id = u.id ORDER BY up.profile_id) AS "profileIds"
+    FROM hammer_one.users u ORDER BY u.name, u.id
   `)
   return { org, profiles, settings, users: accounts.map(({ identity, ...account }) => ({ ...account, identity: identity ?? undefined })) }
 }
@@ -36,7 +36,7 @@ export function authorize(directory: Awaited<ReturnType<typeof readDirectory>>, 
   const subject = subjectAttributes(user, directory.org)
   const date = activeDate(directory.settings.timeZone)
   return {
-    ...directory, user, assignedProfiles: profiles, admin: profiles.some(profile => profile.id === pilotAdminId),
+    ...directory, user, assignedProfiles: profiles, admin: profiles.some(profile => profile.id === adminProfileId),
     can: (resource: string, action: Action, target: Attributes = {}) => evaluateAccess(profiles, { resource, action, target }, subject, date).allowed,
     hasAction: (resource: string, action: Action) => profiles.some(profile => profile.grants.some(grant =>
       grant.resource === resource && grant.actions.includes(action) && (!grant.expiresOn || grant.expiresOn >= date))),
@@ -63,7 +63,7 @@ export async function lockAccess(db: PoolClient) {
 
 export async function requireSession(db: PoolClient, actor: Actor) {
   const session = await db.query(`
-    SELECT 1 FROM hammer_pilot.sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()
+    SELECT 1 FROM hammer_one.sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()
   `, [actor.sessionHash, actor.id])
   if (!session.rowCount) throw new UnauthorizedException('Sua sessão expirou.')
 }
@@ -98,5 +98,5 @@ export async function audit(db: PoolClient, actor: Pick<Actor, 'id'>, category: 
   const columns = ['actor_id', 'category', 'title', 'detail', ...used.map(key => auditColumns[key])]
   const values = [actor.id, category, title, detail, ...used.map(key => references[key])]
   const placeholders = values.map((_, index) => `$${index + 1}`).join(', ')
-  await db.query(`INSERT INTO hammer_pilot.audit_events (${columns.join(', ')}) VALUES (${placeholders})`, values)
+  await db.query(`INSERT INTO hammer_one.audit_events (${columns.join(', ')}) VALUES (${placeholders})`, values)
 }

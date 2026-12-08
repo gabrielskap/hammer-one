@@ -4,8 +4,8 @@ import { Check, FileUp, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import type { z } from 'zod'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import {
   approvalStatuses, financeOverviewSchema, financeTitleInputSchema, reconcileResultSchema, secondApprovalCents, titleKinds, titleStatuses,
   type FinanceOverview, type FinanceTitleInput, type TitleKind,
@@ -21,7 +21,7 @@ type Installment = Title['installments'][number]
 
 export function useFinanceOverview(enabled = true) {
   return useQuery({ queryKey: financeOverviewKey, enabled, networkMode: 'always',
-    queryFn: () => pilotClient.readJson('finance', financeOverviewSchema, 'o financeiro') })
+    queryFn: () => apiClient.readJson('finance', financeOverviewSchema, 'o financeiro') })
 }
 
 function TitleEditor({ data, kind, onClose }: { data: FinanceOverview; kind?: TitleKind; onClose: () => void }) {
@@ -32,7 +32,7 @@ function TitleEditor({ data, kind, onClose }: { data: FinanceOverview; kind?: Ti
       total: '', issueDate: today, firstDueDate: today, installments: 1 },
   })
   const selected = watch('kind')
-  const save = useDemoMutation((input: FinanceTitleInput) => pilotClient.write('finance/titles', 'POST', input), [financeOverviewKey])
+  const save = useWorkspaceMutation((input: FinanceTitleInput) => apiClient.write('finance/titles', 'POST', input), [financeOverviewKey])
   return <Modal title="Novo título" description={`Contas a pagar acima de ${brl(secondApprovalCents / 100)} exigem duas aprovações.`} onClose={() => { if (!save.isPending) onClose() }}>
     <form className="form-body" noValidate onSubmit={handleSubmit(input => save.mutate(input, { onSuccess: onClose }))}>
       <div className="form-grid">
@@ -65,7 +65,7 @@ function SettleDialog({ data, installment, statement, onClose }: {
   const accounts = data.bankAccounts.filter(item => item.active)
   const [bankAccountId, setBankAccountId] = useState(accounts[0]?.id ?? '')
   const [paidOn, setPaidOn] = useState(statement?.date ?? new Date().toISOString().slice(0, 10))
-  const settle = useDemoMutation(() => pilotClient.write(`finance/installments/${encodeURIComponent(installment.id)}/settle`, 'PATCH',
+  const settle = useWorkspaceMutation(() => apiClient.write(`finance/installments/${encodeURIComponent(installment.id)}/settle`, 'PATCH',
     { bankAccountId, paidOn, ...(statement ? { statementRef: statement.id } : {}) }), [financeOverviewKey])
   return <Modal title="Baixar parcela" description={`Parcela ${installment.number} · ${brl(installment.amount)} · vence ${dateLabel(installment.dueDate)}`} onClose={() => { if (!settle.isPending) onClose() }}>
     <div className="form-body">
@@ -83,8 +83,8 @@ function SettleDialog({ data, installment, statement, onClose }: {
 
 function Reconciliation({ data }: { data: FinanceOverview }) {
   const [settling, setSettling] = useState<{ installment: Installment; statement: { id: string; date: string } }>()
-  const read = useDemoMutation(async (file: File) => {
-    const response = await fetch('/api/pilot/finance/reconcile', {
+  const read = useWorkspaceMutation(async (file: File) => {
+    const response = await fetch('/api/finance/reconcile', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: await file.text() }),
     })
     if (!response.ok) throw new Error((await response.json().catch(() => undefined))?.message ?? 'Não foi possível ler o extrato.')
@@ -115,7 +115,7 @@ function Reconciliation({ data }: { data: FinanceOverview }) {
 function BankAccounts({ data }: { data: FinanceOverview }) {
   const [name, setName] = useState('')
   const [bank, setBank] = useState('')
-  const save = useDemoMutation(() => pilotClient.write('finance/bank-accounts', 'POST', { name, bank }), [financeOverviewKey])
+  const save = useWorkspaceMutation(() => apiClient.write('finance/bank-accounts', 'POST', { name, bank }), [financeOverviewKey])
   return <section className="panel page-stack" aria-label="Contas bancárias">
     <h2>Contas bancárias</h2>
     {data.bankAccounts.length ? <p>{data.bankAccounts.map(item => `${item.name} (${item.bank})`).join(' · ')}</p> : <p className="muted">Nenhuma conta cadastrada.</p>}
@@ -136,9 +136,9 @@ export function FinancePage({ kind }: { kind?: string }) {
   const [settling, setSettling] = useState<Installment>()
   const [notice, setNotice] = useState('')
   const filterKind = (Object.entries(titleKinds).find(([, label]) => label === kind)?.[0]) as TitleKind | undefined
-  const decide = useDemoMutation((input: { id: string; decision: 'approved' | 'rejected' }) =>
-    pilotClient.write(`finance/titles/${encodeURIComponent(input.id)}/decision`, 'PATCH', { decision: input.decision }), [financeOverviewKey])
-  const cancel = useDemoMutation((id: string) => pilotClient.write(`finance/titles/${encodeURIComponent(id)}/cancel`, 'PATCH', {}), [financeOverviewKey])
+  const decide = useWorkspaceMutation((input: { id: string; decision: 'approved' | 'rejected' }) =>
+    apiClient.write(`finance/titles/${encodeURIComponent(input.id)}/decision`, 'PATCH', { decision: input.decision }), [financeOverviewKey])
+  const cancel = useWorkspaceMutation((id: string) => apiClient.write(`finance/titles/${encodeURIComponent(id)}/cancel`, 'PATCH', {}), [financeOverviewKey])
 
   if (overview.isPending) return <Loading label="Carregando financeiro…" />
   const data = overview.data

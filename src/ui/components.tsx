@@ -27,7 +27,7 @@ export function Empty({ title, description, action }: { title: string; descripti
   return <div className="empty"><span className="empty-icon"><Inbox size={23} /></span><h2>{title}</h2><p>{description}</p>{action}</div>
 }
 
-export function Loading({ label = 'Carregando ambiente demo…' }: { label?: string }) {
+export function Loading({ label = 'Carregando…' }: { label?: string }) {
   return <div className="loading" role="status"><LoaderCircle className="animate-spin" size={20} /> {label}</div>
 }
 

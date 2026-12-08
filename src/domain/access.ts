@@ -1,5 +1,5 @@
 import type { Action } from './catalog'
-import type { DemoState, Dimension, OrgUnit, Profile, User } from './model'
+import type { WorkspaceState, Dimension, OrgUnit, Profile, User } from './model'
 
 export type Attributes = Partial<Record<Dimension, string>> & { unitPath?: string[] }
 export type AccessRequest = {
@@ -70,7 +70,7 @@ export function activeDate(timeZone: string, date = new Date()) {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-export function userAccess(state: DemoState, user: User, request: AccessRequest) {
+export function userAccess(state: WorkspaceState, user: User, request: AccessRequest) {
   return evaluateAccess(
     state.profiles.filter(profile => user.profileIds.includes(profile.id)),
     request,

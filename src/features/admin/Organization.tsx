@@ -3,7 +3,7 @@ import { Check, Network, Pencil, Plus, Power } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useSearchParams } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { api, useDemoMutation } from '../../api/client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { projectPath } from '../../app/navigation'
 import { orgAncestors } from '../../domain/access'
@@ -13,7 +13,7 @@ import { Badge, Button, ErrorText, Field, FormFooter, IconButton, Modal, Notice,
 import { DirectoryTable } from './Table'
 
 function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => void; onSaved: (message: string) => void }) {
-  const { user, state, mode } = useApp()
+  const { state } = useApp()
   const { register, control, handleSubmit, setValue, formState: { errors } } = useForm<OrgInput>({
     resolver: zodResolver(orgInputSchema),
     defaultValues: unit ?? { name: '', code: '', type: 'company', parentId: '' },
@@ -21,7 +21,7 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
   const type = useWatch({ control, name: 'type' })
   const options = state.org.filter(item => (item.active || item.id === unit?.parentId) &&
     parentTypes[type].includes(item.type) && !orgAncestors(item.id, state.org).some(parent => parent.id === unit?.id))
-  const mutation = useDemoMutation((input: OrgInput) => api.saveUnit(user.id, input, unit?.id))
+  const mutation = useWorkspaceMutation((input: OrgInput) => api.saveUnit(input, unit?.id))
 
   async function submit(input: OrgInput) {
     try {
@@ -36,7 +36,7 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
         <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} /></Field>
         <Field label="Código" error={errors.code?.message}><input {...register('code')} /></Field>
         <Field label="Tipo"><select {...register('type')} disabled={Boolean(unit)} onChange={event => { setValue('type', event.target.value as OrgType); setValue('parentId', '') }}>
-          {orgTypeList.filter(key => mode !== 'pilot' || key !== 'project').map(key => <option value={key} key={key}>{orgTypes[key]}</option>)}
+          {orgTypeList.filter(key => key !== 'project').map(key => <option value={key} key={key}>{orgTypes[key]}</option>)}
         </select></Field>
         {type !== 'company' && <Field label="Unidade superior"><select {...register('parentId')} required>
           <option value="">Selecione</option>{options.map(item => <option value={item.id} key={item.id}>{item.name} · {orgTypes[item.type]}</option>)}
@@ -48,13 +48,13 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
 }
 
 export function Organization() {
-  const { state, user, can, links, mode } = useApp()
+  const { state, can, links } = useApp()
   const [unit, setUnit] = useState<OrgUnit | 'new'>()
   const [change, setChange] = useState<OrgUnit>()
   const [notice, setNotice] = useState('')
   const [params, setParams] = useSearchParams()
   const listView = params.has('registro') || params.get('exibicao') === 'lista'
-  const mutation = useDemoMutation((target: OrgUnit) => api.setUnitActive(user.id, target.id, !target.active))
+  const mutation = useWorkspaceMutation((target: OrgUnit) => api.setUnitActive(target.id, !target.active))
   const parentName = (item: OrgUnit) => state.org.find(parent => parent.id === item.parentId)?.name ?? '—'
   const projectLinks = links.some(link => link.id === 'projetos')
 
@@ -72,7 +72,7 @@ export function Organization() {
   }
 
   function actions(item: OrgUnit) {
-    if (mode === 'pilot' && item.type === 'project') return null
+    if (item.type === 'project') return null
     return <div className="row-actions">
       {can('organization', 'update') && <IconButton label={`Editar ${item.name}`} onClick={() => { setUnit(item); setNotice('') }}><Pencil size={16} /></IconButton>}
       {can('organization', 'deactivate') && <IconButton label={`${item.active ? 'Desativar' : 'Reativar'} ${item.name}`} onClick={() => { mutation.reset(); setChange(item); setNotice('') }}>{item.active ? <Power size={16} /> : <Check size={16} />}</IconButton>}

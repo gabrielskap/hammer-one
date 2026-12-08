@@ -1,18 +1,31 @@
 import { areas, resources } from '../domain/catalog'
-import type { DemoState } from '../domain/model'
+import type { WorkspaceState, WorkRecord } from '../domain/model'
 import { projectTaskResource } from '../domain/projects'
-import { demoRecords } from './record-fixtures'
 
-export const viewerTools = ['tarefas', 'portal', 'documentos', 'conhecimento'] as const
+/** Estado de workspace usado apenas pelos testes de domínio. Não é carregado pelo aplicativo. */
+const defaults = { projectId: '', ownerId: 'lucas', date: '2026-12-09', reference: '', number: '', status: 'tracking', updatedAt: '2026-12-04T12:00:00Z' } as const
 
-export const demoAccounts = [
-  { id: 'lucas', name: 'Lucas Almeida', label: 'Administrador demo', initials: 'LA', detail: 'Explore cadastros, perfis e configurações.' },
-  { id: 'nina', name: 'Nina Costa', label: 'Consulta demo', initials: 'NC', detail: 'Consulte o workspace e envie suas próprias solicitações demo.' },
-] as const
+const records: WorkRecord[] = [
+  { ...defaults, id: 'record-finance', book: 'financeiro', title: 'Licença demonstrativa de ferramentas', kind: 'Conta a pagar', ownerId: 'marina', number: '180.00', detail: 'Lançamento fictício para acompanhar uma despesa de exemplo.' },
+  { ...defaults, id: 'record-receivable', book: 'financeiro', title: 'Parcela de serviço demonstrativo', kind: 'Conta a receber', ownerId: 'marina', date: '2026-12-18', number: '1200.00', detail: 'Recebimento previsto de um contrato fictício.' },
+  { ...defaults, id: 'record-crm', book: 'comercial', title: 'Proposta para Empresa Exemplo', kind: 'Oportunidade', number: '4500.00', detail: 'Oportunidade fictícia para experimentar a carteira comercial.' },
+  { ...defaults, id: 'record-agreement', book: 'contratos', title: 'Termo de prestação demonstrativo', kind: 'Prestação de serviço', reference: 'CTR-DEMO-01', number: '4500.00', detail: 'Cadastro de exemplo para acompanhamento de vigência.' },
+  { ...defaults, id: 'record-purchase', book: 'compras', title: 'Cotação de material de escritório', kind: 'Cotação', number: '240.00', detail: 'Registro fictício para acompanhar uma cotação.' },
+  { ...defaults, id: 'record-people', book: 'rh-dp', title: 'Planejamento de férias da conta demo', kind: 'Férias', ownerId: 'nina', detail: 'Exemplo de acompanhamento interno sem cálculo de folha.' },
+  { ...defaults, id: 'record-doc', book: 'documentos', title: 'Guia da demonstração', kind: 'Guia', reference: '1.0', detail: 'Bem-vindo ao Hammer One.\n\nUse as contas de demonstração para explorar projetos, solicitações e cadastros fictícios.' },
+  { ...defaults, id: 'record-news', book: 'conhecimento', title: 'Módulo de Projetos disponível', kind: 'Comunicado', detail: 'Consulte suas tarefas no Portal do colaborador ou em Tarefas e calendário.' },
+  { ...defaults, id: 'record-hours', book: 'projetos.horas', projectId: 'project-01', title: 'Revisão dos materiais do projeto', kind: 'Revisão', ownerId: 'nina', number: '2.50', detail: 'Apontamento de horas de exemplo.' },
+  { ...defaults, id: 'record-measure', book: 'projetos.medicoes', projectId: 'project-01', title: 'Revisão da lista de entregas', kind: 'Entrega', reference: 'itens', number: '3', detail: 'Medição demonstrativa da entrega.' },
+  { ...defaults, id: 'record-cost', book: 'projetos.custos', projectId: 'project-01', title: 'Material de referência do projeto', kind: 'Material', number: '120.00', detail: 'Custo fictício associado ao projeto.' },
+  { ...defaults, id: 'record-billing', book: 'projetos.faturamento', projectId: 'project-01', title: 'Previsão de faturamento do projeto', kind: 'Previsão', number: '1200.00', detail: 'Previsão fictícia para conferência do fluxo de tela.' },
+  { ...defaults, id: 'record-goal', book: 'relatorios.metas', title: 'Concluir 75% das tarefas do projeto', kind: 'Conclusão de tarefas', number: '75', detail: 'Meta fictícia para testar o indicador de conclusão.' },
+]
 
-export const seed: DemoState = {
+const viewerTools = ['tarefas', 'portal', 'documentos', 'conhecimento'] as const
+
+export const seed: WorkspaceState = {
   version: 4,
-  workRecords: demoRecords,
+  workRecords: records,
   org: [
     { id: 'hammer', name: 'Hammer Consult · Demo', code: 'HAM', type: 'company', parentId: '', active: true },
     { id: 'sao-paulo', name: 'São Paulo', code: 'SP', type: 'branch', parentId: 'hammer', active: true },
@@ -55,10 +68,10 @@ export const seed: DemoState = {
   ],
   projectPlans: [{
     projectId: 'project-01', ownerId: 'andre', startsOn: '2026-11-30', dueOn: '2026-12-18',
-    description: 'Piloto fictício para organizar entregas e revisar a lista de materiais da Equipe Atlas.',
+    description: 'Projeto de exemplo para organizar entregas e revisar a lista de materiais da Equipe Atlas.',
   }],
   projectTasks: [
-    { id: 'task-01', projectId: 'project-01', title: 'Preparar lista de entregas', description: 'Registrar as entregas de exemplo do piloto.', assigneeId: 'andre', dueOn: '2026-12-02', status: 'done' },
+    { id: 'task-01', projectId: 'project-01', title: 'Preparar lista de entregas', description: 'Registrar as entregas de exemplo.', assigneeId: 'andre', dueOn: '2026-12-02', status: 'done' },
     { id: 'task-02', projectId: 'project-01', title: 'Revisar materiais de referência', description: 'Conferir o material fictício com a equipe.', assigneeId: 'nina', dueOn: '2026-12-09', status: 'inProgress' },
     { id: 'task-03', projectId: 'project-01', title: 'Consolidar as entregas', description: '', assigneeId: 'andre', dueOn: '2026-12-17', status: 'todo' },
   ],
@@ -76,18 +89,3 @@ export const seed: DemoState = {
     { id: 'event-4', title: 'Solicitação aprovada', detail: 'Revisão do cronograma demonstrativo', at: '2026-11-20T12:00:00Z', category: 'approvals' },
   ],
 }
-
-export const financeSeries = [
-  { month: 'Jan', income: 54, costs: 30 },
-  { month: 'Fev', income: 65, costs: 41 },
-  { month: 'Mar', income: 62, costs: 34 },
-  { month: 'Abr', income: 80, costs: 49 },
-  { month: 'Mai', income: 76, costs: 43 },
-  { month: 'Jun', income: 90, costs: 55 },
-  { month: 'Jul', income: 73, costs: 46 },
-  { month: 'Ago', income: 87, costs: 51 },
-  { month: 'Set', income: 78, costs: 50 },
-  { month: 'Out', income: 95, costs: 58 },
-  { month: 'Nov', income: 105, costs: 61 },
-  { month: 'Dez', income: 122, costs: 69 },
-]

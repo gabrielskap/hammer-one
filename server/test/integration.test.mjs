@@ -8,22 +8,22 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { createServer as viteServer } from 'vite'
+import { seedExamples, viewerEmail } from './fixtures.mjs'
 import { testIdentityProvider } from './oidc-provider.mjs'
 
-const adminEmail = 'admin@piloto.hammer.example'
-const viewerEmail = 'consulta@piloto.hammer.example'
-const postgres = process.env.HAMMER_PILOT_TEST_DATABASE_URL
-const adminPassword = process.env.HAMMER_PILOT_ADMIN_PASSWORD
-const viewerPassword = process.env.HAMMER_PILOT_VIEWER_PASSWORD
+const adminEmail = 'admin@teste.hammer.example'
+const postgres = (process.env.HAMMER_TEST_DATABASE_URL ?? process.env.HAMMER_TEST_DATABASE_URL)
+const adminPassword = (process.env.HAMMER_TEST_ADMIN_PASSWORD ?? process.env.HAMMER_ADMIN_PASSWORD)
+const viewerPassword = (process.env.HAMMER_TEST_VIEWER_PASSWORD ?? process.env.HAMMER_VIEWER_PASSWORD)
 const run = promisify(execFile)
 
 if (!postgres || !adminPassword || !viewerPassword) {
-  throw new Error('Configure o banco descartável HAMMER_PILOT_TEST_DATABASE_URL e as duas senhas fictícias do piloto.')
+  throw new Error('Configure o banco descartável HAMMER_TEST_DATABASE_URL e as senhas HAMMER_TEST_ADMIN_PASSWORD e HAMMER_TEST_VIEWER_PASSWORD.')
 }
 
 // O limite de tentativas é persistido no banco; a suíte faz muitos logins seguidos a partir do mesmo endereço.
-const environment = { ...process.env, HAMMER_DATABASE_URL: postgres, HAMMER_PILOT_COOKIE_SECURE: '0', HAMMER_PILOT_AUTH_MODE: 'password',
-  HAMMER_PILOT_LOGIN_LIMIT: '1000' }
+const environment = { ...process.env, HAMMER_DATABASE_URL: postgres, HAMMER_COOKIE_SECURE: '0', HAMMER_AUTH_MODE: 'password',
+  HAMMER_LOGIN_LIMIT: '1000', HAMMER_ADMIN_NAME: 'Lucas Almeida', HAMMER_ADMIN_EMAIL: adminEmail, HAMMER_ADMIN_PASSWORD: adminPassword }
 const built = 'server/dist/server/src'
 const credentials = (role) => role === 'admin'
   ? { email: adminEmail, password: adminPassword } : { email: viewerEmail, password: viewerPassword }
@@ -41,7 +41,7 @@ async function startApi(settings = {}) {
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
   const child = spawn(process.execPath, [`${built}/main.js`], {
-    env: { ...environment, ...settings, HAMMER_PILOT_PORT: String(port) }, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...environment, ...settings, HAMMER_PORT: String(port) }, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
   })
   let errors = ''
   child.stderr.on('data', buffer => { errors += buffer.toString() })
@@ -54,7 +54,7 @@ async function startApi(settings = {}) {
   for (let retry = 0; retry < 120; retry++) {
     if (child.exitCode !== null) throw new Error(`Falha ao iniciar a API. ${errors}`)
     try {
-      const response = await fetch(`${url}/api/pilot/workspace`)
+      const response = await fetch(`${url}/api/workspace`)
       if (response.status === 401) return { url, stop }
     } catch { /* aguarda o processo aceitar conexões */ }
     await delay(100)
@@ -64,7 +64,7 @@ async function startApi(settings = {}) {
 }
 
 function http(origin) {
-  return (path, { method = 'GET', cookie, body } = {}) => fetch(`${origin}/api/pilot/${path}`, {
+  return (path, { method = 'GET', cookie, body } = {}) => fetch(`${origin}/api/${path}`, {
     method, headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(cookie ? { Cookie: cookie } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -79,17 +79,18 @@ async function authenticate(request, role) {
   return header.split(';')[0]
 }
 
-test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, async t => {
+test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 }, async t => {
   await run(process.execPath, [`${built}/migrate.js`], { env: environment })
   await run(process.execPath, [`${built}/migrate.js`], { env: environment })
   await run(process.execPath, [`${built}/seed.js`], { env: environment })
+  await seedExamples(postgres, viewerPassword)
 
   let api = await startApi()
   try {
     await t.test('valida autenticação, escopo, autoria e persistência após reiniciar a API', async () => {
       const request = http(api.url)
       const project = {
-        name: 'Projeto de integração', code: `CI-${randomUUID().slice(0, 8)}`, parentId: 'pilot-team', ownerId: 'pilot-viewer',
+        name: 'Projeto de integração', code: `CI-${randomUUID().slice(0, 8)}`, parentId: 'test-team', ownerId: 'test-viewer',
         startsOn: '2030-01-01', dueOn: '2030-01-20', description: 'Projeto fictício de teste.',
       }
       assert.equal((await request('workspace')).status, 401)
@@ -99,24 +100,24 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       const viewerCookie = await authenticate(request, 'viewer')
       const adminCookie = await authenticate(request, 'admin')
       const view = await (await request('workspace', { cookie: viewerCookie })).json()
-      assert.equal(view.userId, 'pilot-viewer')
-      assert(view.state.org.some(unit => unit.id === 'pilot-horizonte'))
-      assert(!view.state.org.some(unit => unit.id === 'pilot-project-admin'))
-      assert(!view.state.projectTasks.some(task => task.id === 'pilot-task-private'))
+      assert.equal(view.userId, 'test-viewer')
+      assert(view.state.org.some(unit => unit.id === 'test-horizonte'))
+      assert(!view.state.org.some(unit => unit.id === 'test-project-admin'))
+      assert(!view.state.projectTasks.some(task => task.id === 'test-task-private'))
       assert(!view.state.users.some(user => 'password_hash' in user))
-      assert.equal((await request('projects', { method: 'POST', cookie: viewerCookie, body: { ...project, actor: 'pilot-admin' } })).status, 403)
+      assert.equal((await request('projects', { method: 'POST', cookie: viewerCookie, body: { ...project, actor: 'hammer-initial-admin' } })).status, 403)
       assert.equal((await request('projects', { method: 'POST', cookie: adminCookie, body: { ...project, dueOn: '2029-12-31' } })).status, 400)
       assert.equal((await request('projects', { method: 'POST', cookie: adminCookie, body: project })).status, 204)
       assert.equal((await request('projects', { method: 'POST', cookie: adminCookie, body: project })).status, 409)
       const created = await (await request('workspace', { cookie: adminCookie })).json()
       const id = created.state.org.find(unit => unit.code === project.code).id
-      const task = { title: 'Validar o cronograma', description: '', assigneeId: 'pilot-viewer', dueOn: '2030-01-10', status: 'todo' }
+      const task = { title: 'Validar o cronograma', description: '', assigneeId: 'test-viewer', dueOn: '2030-01-10', status: 'todo' }
       assert.equal((await request(`projects/${id}/tasks`, { method: 'POST', cookie: adminCookie, body: task })).status, 204)
       const assigned = await (await request('workspace', { cookie: adminCookie })).json()
       const taskId = assigned.state.projectTasks.find(item => item.projectId === id).id
       const movePath = `projects/${id}/tasks/${taskId}/status`
       assert.equal((await request(movePath, { method: 'PATCH', cookie: viewerCookie, body: { status: 'done' } })).status, 403)
-      assert.equal((await request(`projects/pilot-horizonte/tasks/${taskId}/status`, { method: 'PATCH', cookie: adminCookie, body: { status: 'done' } })).status, 404)
+      assert.equal((await request(`projects/test-horizonte/tasks/${taskId}/status`, { method: 'PATCH', cookie: adminCookie, body: { status: 'done' } })).status, 404)
       assert.equal((await request(movePath, { method: 'PATCH', cookie: adminCookie, body: { status: 'done' } })).status, 204)
       assert.equal((await request('auth/logout', { method: 'POST', cookie: adminCookie, body: {} })).status, 204)
       await api.stop()
@@ -153,15 +154,15 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       const profileId = (await read()).profiles.find(item => item.name === profile.name).id
       await send('directory/profiles/admin', profile, { method: 'PUT', expected: 403 })
       await send(`directory/profiles/${profileId}`, { ...profile, description: 'Escopo em homologação' }, { method: 'PUT' })
-      await setActive('users', 'pilot-admin', false, 409)
+      await setActive('users', 'hammer-initial-admin', false, 409)
       await setActive('profiles', 'admin', false, 403)
       const accounts = []
       for (const label of ['A', 'B']) {
         const code = `UN-${label}-${suffix}`
-        await send('directory/units', { name: `Unidade ${label} ${suffix}`, code, type: 'department', parentId: 'pilot-company' })
+        await send('directory/units', { name: `Unidade ${label} ${suffix}`, code, type: 'department', parentId: 'hammer-company' })
         const unitId = (await read()).org.find(unit => unit.code === code).id
-        await send(`directory/units/${unitId}`, { name: `Área ${label} ${suffix}`, code, type: 'department', parentId: 'pilot-company' }, { method: 'PUT' })
-        const input = { name: `Pessoa ${label} ${suffix}`, email: `${label.toLowerCase()}-${suffix}@piloto.hammer.example`,
+        await send(`directory/units/${unitId}`, { name: `Área ${label} ${suffix}`, code, type: 'department', parentId: 'hammer-company' }, { method: 'PUT' })
+        const input = { name: `Pessoa ${label} ${suffix}`, email: `${label.toLowerCase()}-${suffix}@teste.hammer.example`,
           password: randomUUID(), organizationId: unitId, profileIds: [profileId] }
         await send('directory/users', input)
         const { id } = (await read()).users.find(item => item.email === input.email)
@@ -174,7 +175,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         const taskId = (await read(cookie)).projectTasks.find(item => item.title === task.title).id
         const hours = { title: `Horas ${label} ${suffix}`, kind: 'Reunião', number: '1,25', date: '2030-01-10', detail: 'Registro fictício' }
         const hoursPath = `projects/${projectId}/hours`
-        await send(hoursPath, { ...hours, ownerId: 'pilot-admin' }, { cookie, expected: 400 })
+        await send(hoursPath, { ...hours, ownerId: 'hammer-initial-admin' }, { cookie, expected: 400 })
         await send(hoursPath, { ...hours, date: '' }, { cookie, expected: 400 })
         await send(hoursPath, { ...hours, number: '24,01' }, { cookie, expected: 400 })
         await send(hoursPath, hours, { cookie })
@@ -191,7 +192,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         assert.deepEqual(workspace.workRecords.map(record => record.id), [own.hoursId])
         assert(!workspace.org.some(unit => unit.id === other.unitId || unit.id === other.projectId))
         assert(!workspace.users.some(user => user.id === other.id))
-        await send('directory/users', { ...other, actor: 'pilot-admin' }, { cookie: own.cookie, expected: 403 })
+        await send('directory/users', { ...other, actor: 'hammer-initial-admin' }, { cookie: own.cookie, expected: 403 })
         await send(`projects/${other.projectId}/tasks/${other.taskId}/status`, { status: 'done' }, { method: 'PATCH', cookie: own.cookie, expected: 403 })
         await send(`projects/${own.projectId}`, { ...own.project, parentId: other.unitId }, { method: 'PUT', cookie: own.cookie, expected: 403 })
         await send(`projects/${own.projectId}/tasks/${own.taskId}`, { ...own.task, assigneeId: other.id }, { method: 'PUT', cookie: own.cookie, expected: 403 })
@@ -263,8 +264,8 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         rule('financeiro', ['read']), rule('financeiro.lancamentos', ['read'], scoped),
       ] })
       const profileId = (await read(admin)).profiles.find(item => item.name === profile).id
-      const actorEmail = `corporativo-${unique}@piloto.hammer.example`
-      const account = { name: `Pessoa ${unique}`, email: actorEmail, password: randomUUID(), organizationId: 'pilot-ops', profileIds: [profileId] }
+      const actorEmail = `corporativo-${unique}@teste.hammer.example`
+      const account = { name: `Pessoa ${unique}`, email: actorEmail, password: randomUUID(), organizationId: 'test-ops', profileIds: [profileId] }
       await send('directory/users', account)
       const actorId = (await read(admin)).users.find(user => user.email === account.email).id
       const person = await authenticate(request, account)
@@ -273,16 +274,16 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         date: '2030-02-15', number: '', reference: '', status: 'tracking', detail: '', ...extra,
       })
       const finance = sample('financeiro', 'Conta a receber', { number: '120,50' })
-      const privateFinance = { ...finance, title: `Financeiro de outra unidade ${unique}`, ownerId: 'pilot-admin' }
+      const privateFinance = { ...finance, title: `Financeiro de outra unidade ${unique}`, ownerId: 'hammer-initial-admin' }
       const document = sample('documentos', 'Guia', { detail: 'Conteúdo de homologação', status: 'draft' })
       const books = [
         finance, privateFinance, document, sample('conhecimento', 'Comunicado', { detail: 'Aviso publicado' }),
         sample('comercial', 'Oportunidade', { number: '1250' }), sample('contratos', 'Aditivo', { number: '900' }),
         sample('compras', 'Cotação', { number: '44,90' }), sample('rh-dp', 'Benefício'),
         sample('relatorios.metas', 'Conclusão de tarefas', { number: '80' }),
-        sample('projetos.medicoes', 'Entrega', { projectId: 'pilot-horizonte', number: '2', reference: 'UST' }),
-        sample('projetos.custos', 'Material', { projectId: 'pilot-horizonte', number: '15,90' }),
-        sample('projetos.faturamento', 'Previsão', { projectId: 'pilot-horizonte', number: '250' }),
+        sample('projetos.medicoes', 'Entrega', { projectId: 'test-horizonte', number: '2', reference: 'UST' }),
+        sample('projetos.custos', 'Material', { projectId: 'test-horizonte', number: '15,90' }),
+        sample('projetos.faturamento', 'Previsão', { projectId: 'test-horizonte', number: '250' }),
       ]
       await send('records', finance, 'POST', person, 403)
       for (const record of books) await send('records', record)
@@ -290,7 +291,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       for (const record of books) assert(workspace.workRecords.some(item => item.title === record.title))
       const storedFinance = workspace.workRecords.find(item => item.title === finance.title)
       assert.equal(storedFinance.number, '120.50')
-      assert.equal(storedFinance.scopeUnitId, 'pilot-ops')
+      assert.equal(storedFinance.scopeUnitId, 'test-ops')
       const scopedState = await read(person)
       assert(scopedState.workRecords.some(item => item.id === storedFinance.id))
       assert(!scopedState.workRecords.some(item => item.title === privateFinance.title || item.title === document.title))
@@ -319,7 +320,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       assert.equal((await read(await authenticate(request, account))).notificationsSeenAt, reviewed.reviewedAt)
 
       const unitCode = `IM-${unique}`
-      const importedUnit = { destination: 'units', format: 'csv', unitType: 'department', parentId: 'pilot-company',
+      const importedUnit = { destination: 'units', format: 'csv', unitType: 'department', parentId: 'hammer-company',
         rows: [{ code: unitCode, name: `Unidade ${unique}`, description: 'Importação CSV' },
           { code: unitCode.toLowerCase(), name: 'Duplicada', description: '' }, { code: '', name: 'Inválida', description: '' }] }
       await send('imports', importedUnit, 'POST', person, 403)
@@ -348,8 +349,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
     })
 
     await t.test('opera projetos e administra acessos no navegador em desktop e mobile', async () => {
-      process.env.VITE_HAMMER_PILOT = '1'
-      process.env.HAMMER_PILOT_PROXY_URL = api.url
+      process.env.HAMMER_PROXY_URL = api.url
       const vite = await viteServer({ server: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
       let browser
       try {
@@ -371,7 +371,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await visible(page.getByRole('heading', { name: 'Visão geral', exact: true }))
         await page.goto(`${url}#/modulos/financeiro`)
         const moneyForm = page.getByRole('dialog')
-        // No piloto o Financeiro usa títulos com parcelas (migração 009) em vez do cadastro genérico.
+        // O Financeiro usa títulos com parcelas (migração 009) em vez do cadastro genérico.
         const financeTitle = `Conferência financeira ${randomUUID().slice(0, 6)}`
         await page.getByRole('button', { name: 'Novo título' }).click()
         await moneyForm.getByLabel('Contraparte').fill(financeTitle)
@@ -400,13 +400,13 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         const form = page.getByRole('dialog')
         await form.getByLabel('Nome do projeto').fill(projectName)
         await form.getByLabel('Código', { exact: true }).fill(`UI-${randomUUID().slice(0, 8)}`)
-        await form.getByRole('combobox', { name: 'Unidade superior' }).selectOption('pilot-team')
+        await form.getByRole('combobox', { name: 'Unidade superior' }).selectOption('test-team')
         await form.getByRole('button', { name: 'Cadastrar projeto' }).click()
         await page.getByRole('link', { name: projectName, exact: true }).click()
         const projectUrl = page.url()
         await page.getByRole('button', { name: 'Nova tarefa' }).click()
         await form.getByLabel('Título da tarefa').fill(taskTitle)
-        await form.getByRole('combobox', { name: 'Responsável pela tarefa' }).selectOption('pilot-viewer')
+        await form.getByRole('combobox', { name: 'Responsável pela tarefa' }).selectOption('test-viewer')
         await form.getByRole('button', { name: 'Criar tarefa' }).click()
         await page.getByRole('combobox', { name: `Situação de ${taskTitle}` }).selectOption('done')
         const completed = page.getByRole('region', { name: 'Concluídas', exact: true }).getByText(taskTitle, { exact: true })
@@ -436,7 +436,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await visible(completed)
         assert.equal(await hoursPanel.count(), 0)
         assert.equal(await page.getByRole('button', { name: 'Nova tarefa' }).count(), 0)
-        await page.goto(`${url}#/modulos/projetos?projeto=pilot-project-admin`)
+        await page.goto(`${url}#/modulos/projetos?projeto=test-project-admin`)
         await visible(page.getByRole('heading', { name: 'Projeto indisponível' }))
 
         const adminPage = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -453,7 +453,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await unitForm.getByLabel('Nome', { exact: true }).fill(unitName)
         await unitForm.getByLabel('Código', { exact: true }).fill(`UNI-${randomUUID().slice(0, 8)}`)
         await unitForm.getByLabel('Tipo').selectOption('department')
-        await unitForm.getByLabel('Unidade superior').selectOption('pilot-ops')
+        await unitForm.getByLabel('Unidade superior').selectOption('test-ops')
         await unitForm.getByRole('button', { name: 'Cadastrar unidade' }).click()
         await visible(adminPage.getByText(unitName, { exact: true }))
         await adminPage.goto(`${url}#/perfis`)
@@ -467,12 +467,12 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await adminPage.getByRole('button', { name: 'Novo usuário' }).click()
         const accountForm = adminPage.getByRole('dialog')
         const accountName = `Pessoa navegador ${randomUUID().slice(0, 6)}`
-        const email = `${randomUUID()}@piloto.hammer.example`
+        const email = `${randomUUID()}@teste.hammer.example`
         const password = randomUUID()
         await accountForm.getByLabel('Nome', { exact: true }).fill(accountName)
         await accountForm.getByLabel('E-mail').fill(email)
         await accountForm.getByLabel('Senha inicial').fill(password)
-        await accountForm.getByLabel('Unidade vinculada').selectOption('pilot-ops')
+        await accountForm.getByLabel('Unidade vinculada').selectOption('test-ops')
         await accountForm.getByRole('checkbox', { name: copiedProfile }).check()
         await accountForm.getByRole('button', { name: 'Cadastrar usuário' }).click()
         await visible(adminPage.getByText('Usuário cadastrado.', { exact: true }))
@@ -481,7 +481,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await linkedPage.getByLabel('E-mail').fill(email)
         await linkedPage.getByLabel('Senha').fill(password)
         await linkedPage.getByRole('button', { name: 'Entrar', exact: true }).click()
-        await visible(linkedPage.getByRole('link', { name: 'Projeto Horizonte · Piloto', exact: true }))
+        await visible(linkedPage.getByRole('link', { name: 'Projeto Horizonte', exact: true }))
         assert.equal(await linkedPage.getByRole('link', { name: 'Projeto interno da Administração', exact: true }).count(), 0)
         await adminPage.getByRole('button', { name: `Desativar ${accountName}` }).click()
         await accountForm.getByRole('button', { name: 'Desativar usuário' }).click()
@@ -499,19 +499,19 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       const appOrigin = `http://127.0.0.1:${appPort}`
       const provider = await testIdentityProvider(appOrigin)
       const corporate = {
-        HAMMER_PILOT_AUTH_MODE: 'hybrid', HAMMER_PILOT_OIDC_ALLOW_LOOPBACK_HTTP: '1',
-        HAMMER_PILOT_OIDC_ISSUER: provider.issuer, HAMMER_PILOT_PUBLIC_ORIGIN: appOrigin,
-        HAMMER_PILOT_OIDC_CLIENT_ID: provider.clientId, HAMMER_PILOT_OIDC_CLIENT_SECRET: provider.secret,
-        HAMMER_PILOT_OIDC_CLIENT_AUTH: 'client_secret_basic',
+        HAMMER_AUTH_MODE: 'hybrid', HAMMER_OIDC_ALLOW_LOOPBACK_HTTP: '1',
+        HAMMER_OIDC_ISSUER: provider.issuer, HAMMER_PUBLIC_ORIGIN: appOrigin,
+        HAMMER_OIDC_CLIENT_ID: provider.clientId, HAMMER_OIDC_CLIENT_SECRET: provider.secret,
+        HAMMER_OIDC_CLIENT_AUTH: 'client_secret_basic',
       }
-      const modeOidc = { ...corporate, HAMMER_PILOT_AUTH_MODE: 'oidc' }
+      const modeOidc = { ...corporate, HAMMER_AUTH_MODE: 'oidc' }
       let ssoApi
       let vite
       let browser
       try {
         await assert.rejects(startApi(modeOidc), /Confirme o login corporativo/)
         ssoApi = await startApi(corporate)
-        process.env.HAMMER_PILOT_PROXY_URL = ssoApi.url
+        process.env.HAMMER_PROXY_URL = ssoApi.url
         vite = await viteServer({ server: { host: '127.0.0.1', port: appPort, strictPort: true } })
         await vite.listen()
         const request = http(ssoApi.url)
@@ -524,8 +524,8 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         const accountEmail = `corporativo-${randomUUID().slice(0, 8)}@hammer.example`
         const subject = `viewer-${randomUUID()}`
         assert.deepEqual(await (await request('auth/options')).json(), { password: true, issuer: provider.issuer })
-        await requestWithAdmin('directory/users/pilot-admin', {
-          ...(await workspace()).users.find(user => user.id === 'pilot-admin'), identitySubject: 'sem-primeiro-login',
+        await requestWithAdmin('directory/users/hammer-initial-admin', {
+          ...(await workspace()).users.find(user => user.id === 'hammer-initial-admin'), identitySubject: 'sem-primeiro-login',
         }, 'PUT', 409)
 
         browser = await chromium.launch({ channel: process.env.HAMMER_BROWSER_CHANNEL || undefined })
@@ -541,7 +541,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await form.getByLabel('Forma de entrada').selectOption('corporate')
         await form.getByLabel('Identificador da conta no provedor', { exact: false }).fill(subject)
         assert.equal(await form.getByLabel('Senha inicial').count(), 0)
-        await form.getByLabel('Unidade vinculada').selectOption('pilot-ops')
+        await form.getByLabel('Unidade vinculada').selectOption('test-ops')
         await form.getByRole('checkbox', { name: 'Consulta da unidade' }).check()
         await form.getByRole('button', { name: 'Cadastrar usuário' }).click()
         await admin.getByText('Usuário cadastrado.', { exact: true }).waitFor({ timeout: 10000 })
@@ -549,33 +549,33 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         assert.deepEqual(linked.identity, { issuer: provider.issuer, subject, confirmed: false })
         await requestWithAdmin('directory/users', {
           name: 'Identidade duplicada', email: `duplicada-${accountEmail}`, identitySubject: subject,
-          organizationId: 'pilot-ops', profileIds: ['viewer'],
+          organizationId: 'test-ops', profileIds: ['viewer'],
         }, 'POST', 409)
 
         const member = await browser.newPage()
         await member.goto(appOrigin)
         const corporateButton = member.getByRole('button', { name: 'Entrar com conta corporativa' })
         provider.select({ sub: 'usuario-sem-vinculo', email: accountEmail })
-        const callbackResponse = member.waitForResponse(response => new URL(response.url()).pathname === '/api/pilot/auth/corporate/callback')
+        const callbackResponse = member.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/corporate/callback')
         await corporateButton.click()
         assert.equal(new URL((await callbackResponse).headers().location).searchParams.get('signin'), 'denied')
         await member.getByText('O login corporativo não foi concluído.', { exact: false }).waitFor({ timeout: 10000 })
         assert.equal(new URL(member.url()).search, '')
         provider.select({ sub: subject, email: 'email-alterado@hammer.example' })
-        const validCallback = member.waitForResponse(response => new URL(response.url()).pathname === '/api/pilot/auth/corporate/callback')
+        const validCallback = member.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/corporate/callback')
         await corporateButton.click()
         assert.equal(new URL((await validCallback).headers().location).searchParams.get('signin'), null)
         await member.getByRole('heading', { name: 'Visão geral', exact: true }).waitFor({ timeout: 10000 })
-        const memberState = await (await member.request.get(`${appOrigin}/api/pilot/workspace`)).json()
+        const memberState = await (await member.request.get(`${appOrigin}/api/workspace`)).json()
         assert.equal(memberState.userId, linked.id)
-        assert(memberState.state.projectPlans.some(plan => plan.projectId === 'pilot-horizonte'))
-        assert(!memberState.state.projectPlans.some(plan => plan.projectId === 'pilot-project-admin'))
+        assert(memberState.state.projectPlans.some(plan => plan.projectId === 'test-horizonte'))
+        assert(!memberState.state.projectPlans.some(plan => plan.projectId === 'test-project-admin'))
         assert(memberState.state.users.every(user => !('identity' in user)))
         assert.equal((await workspace()).users.find(user => user.id === linked.id).identity.confirmed, true)
 
         async function openFlow(api, selected) {
           provider.select(selected)
-          const initial = await fetch(`${api.url}/api/pilot/auth/corporate/start`, { redirect: 'manual' })
+          const initial = await fetch(`${api.url}/api/auth/corporate/start`, { redirect: 'manual' })
           assert.equal(initial.status, 302)
           const cookie = initial.headers.get('set-cookie')
           assert.match(cookie, /HttpOnly/i)
@@ -598,25 +598,25 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         const succeeded = await result(bound)
         assert.equal(succeeded.issue, null)
         assert(succeeded.safeHeaders)
-        assert(succeeded.cookies.some(cookie => cookie.startsWith('hammer_pilot=')))
+        assert(succeeded.cookies.some(cookie => cookie.startsWith('hammer_one=')))
         const repeated = await result(bound)
         assert.equal(repeated.issue, 'denied')
-        assert(repeated.cookies.every(cookie => !cookie.startsWith('hammer_pilot=')))
+        assert(repeated.cookies.every(cookie => !cookie.startsWith('hammer_one=')))
         const unexpected = await openFlow(ssoApi, { sub: subject })
         unexpected.url.searchParams.set('state', 'unexpected')
         assert.equal((await result(unexpected)).issue, 'denied')
         assert.equal((await result(await openFlow(ssoApi, { sub: subject, wrongNonce: true }))).issue, 'denied')
         await requestWithAdmin(`directory/users/${linked.id}/active`, { active: false }, 'PATCH')
-        assert.equal((await member.request.get(`${appOrigin}/api/pilot/workspace`)).status(), 401)
+        assert.equal((await member.request.get(`${appOrigin}/api/workspace`)).status(), 401)
         assert.equal((await result(await openFlow(ssoApi, { sub: subject }))).issue, 'denied')
 
         const adminSubject = `administrator-${randomUUID()}`
         const adminAccount = { name: 'Administração corporativa', email: `admin-${accountEmail}`, identitySubject: adminSubject,
-          organizationId: 'pilot-admin-unit', profileIds: ['admin'] }
+          organizationId: 'hammer-admin-unit', profileIds: ['admin'] }
         await requestWithAdmin('directory/users', adminAccount)
         await assert.rejects(startApi(modeOidc), /Confirme o login corporativo/)
         const corporateAdmin = await result(await openFlow(ssoApi, { sub: adminSubject }))
-        const corporateCookie = corporateAdmin.cookies.find(cookie => cookie.startsWith('hammer_pilot=')).split(';')[0]
+        const corporateCookie = corporateAdmin.cookies.find(cookie => cookie.startsWith('hammer_one=')).split(';')[0]
         await ssoApi.stop()
         ssoApi = await startApi(modeOidc)
         const only = http(ssoApi.url)
@@ -624,7 +624,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         assert.equal((await only('workspace', { cookie: localCookie })).status, 401)
         assert.equal((await only('auth/login', { method: 'POST', body: credentials('admin') })).status, 403)
         assert.equal((await only('workspace', { cookie: corporateCookie })).status, 200)
-        const denied = await only('directory/users/pilot-admin/active', { method: 'PATCH', body: { active: false }, cookie: localCookie })
+        const denied = await only('directory/users/hammer-initial-admin/active', { method: 'PATCH', body: { active: false }, cookie: localCookie })
         assert.equal(denied.status, 401)
       } finally {
         await browser?.close()

@@ -1,25 +1,22 @@
 import { lazy, useEffect, useRef, type ComponentType } from 'react'
+import { ServerCrash } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { pilotMode, stateKey, useWorkspace } from '../api/client'
-import { ApiIssue } from '../api/http-demo'
-import { pilotClient } from '../api/pilot-client'
-import { storageKey } from '../api/mock'
+import { stateKey } from '../api/client'
+import { ApiIssue } from '../api/errors'
+import { apiClient } from '../api/http-client'
 import { userAccess } from '../domain/access'
 import { areas, type AreaId } from '../domain/catalog'
 import { workspaceBooks } from '../domain/books'
-import type { DemoState, User } from '../domain/model'
-import type { PilotAuthentication } from '../domain/pilot'
+import type { WorkspaceState, User } from '../domain/model'
+import type { AuthenticationOptions } from '../domain/authorization'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { Approvals, Audit } from '../features/workspace/Activity'
-import { PlannedSector } from '../features/workspace/PlannedSector'
 import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
 import { Workspace, useApp, type WorkspaceContext } from './context'
 import { Login } from './Login'
-import { PilotLogin } from './PilotLogin'
 import { areaPath, visibleLinks } from './navigation'
 import { currentGroup, groupOperations, visibleGroups } from './sectors'
-import { expiredSession, setSession, useSession } from './session'
 import { Shell } from './Shell'
 import { useTheme } from './theme'
 
@@ -38,7 +35,8 @@ const areaPages: Partial<Record<AreaId, ComponentType>> = {
   tarefas: lazy(() => import('../features/workspace/Portal').then(module => ({ default: module.TaskCalendar }))),
 }
 
-const pilotPages: Partial<Record<AreaId, ComponentType<{ kind?: string }>>> = {
+/** Módulos com modelo próprio no servidor; substituem o cadastro genérico de registros. */
+const modulePages: Partial<Record<AreaId, ComponentType<{ kind?: string }>>> = {
   financeiro: lazy(() => import('../features/finance/FinancePage').then(module => ({ default: module.FinancePage }))),
   compras: lazy(() => import('../features/finance/PurchasesPage').then(module => ({ default: module.PurchasesPage }))),
   contratos: lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.ContractsPage }))),
@@ -55,7 +53,7 @@ function AccessDenied() {
 
 function AreaRoute() {
   const { id } = useParams()
-  const { links, navigation, mode } = useApp()
+  const { links, navigation } = useApp()
   const { pathname, search } = useLocation()
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
@@ -63,23 +61,13 @@ function AreaRoute() {
   const operation = currentGroup(navigation, pathname, search)?.operation
   if (new URLSearchParams(search).has('operacao') && !operation) return <AccessDenied />
   if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} title={operation.name} />
-  // No piloto, os módulos com modelo próprio substituem o cadastro genérico da demonstração.
-  const PilotPage = mode === 'pilot' ? pilotPages[area.id] : undefined
-  if (PilotPage) return <PilotPage key={operation?.slug ?? ''} kind={operation?.kind} />
+  const ModulePage = modulePages[area.id]
+  if (ModulePage) return <ModulePage key={operation?.slug ?? ''} kind={operation?.kind} />
   const book = workspaceBooks.find(key => key === area.id)
   if (book) return <RecordPage key={`${book}:${operation?.slug ?? ''}`} book={book} kind={operation?.kind}
     title={operation?.kind ? operation.name : undefined} />
   const Page = areaPages[area.id]
-  if (Page) return <Page />
-  return <PlannedSector title={operation?.name ?? area.name} description={area.description} icon={area.icon} next={area.next} />
-}
-
-function PlannedRoute() {
-  const { navigation } = useApp()
-  const { pathname, search } = useLocation()
-  const operation = currentGroup(navigation, pathname, search)?.operation
-  if (!operation?.scope) return <AccessDenied />
-  return <PlannedSector title={operation.name} description={operation.scope} icon={operation.icon} />
+  return Page ? <Page /> : <AccessDenied />
 }
 
 function LegacyArea() {
@@ -92,41 +80,28 @@ function NotFound() {
   return <Empty title="Página não encontrada" description="Confira o endereço ou volte ao workspace." action={<LinkButton to="/" back>Voltar à visão geral</LinkButton>} />
 }
 
-function DemoApp() {
-  const session = useSession()
-  const expired = session === expiredSession
-  const workspace = useWorkspace(Boolean(session) && !expired)
-  const queryClient = useQueryClient()
-  const state = workspace.data
-  const user = state?.users.find(item => item.id === session && item.active)
-
-  useEffect(() => {
-    function sync(event: StorageEvent) {
-      if (event.key === storageKey || event.key === null) void queryClient.invalidateQueries({ queryKey: stateKey })
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [queryClient])
-
-  if (!session || expired) return <Login error={expired ? 'Sua sessão expirou. Entre novamente para continuar.' : undefined} resume={expired} />
-  if (workspace.isPending) return <Loading />
-  if (workspace.isError && !state) return <main className="main page-stack">
-    <Empty title="Workspace indisponível" description="O carregamento foi interrompido. Você pode tentar novamente." />
-    <ErrorText error={workspace.error} />
-    <div className="row-actions">
-      <Button disabled={workspace.isFetching} onClick={() => void workspace.refetch()}>{workspace.isFetching ? 'Carregando…' : 'Tentar novamente'}</Button>
-      <Button variant="outline" onClick={() => setSession('')}>Voltar à entrada</Button>
-    </div>
+/** Tela exibida quando a API não responde. Em desenvolvimento, indica como iniciar o servidor local. */
+function ServerUnavailable({ error, retrying, retry }: { error: Error | null; retrying: boolean; retry: () => void }) {
+  return <main className="server-unavailable">
+    <section className="panel server-unavailable-card" role="alert">
+      <span className="tile-icon tile-mint"><ServerCrash size={24} aria-hidden="true" /></span>
+      <h1>Hammer One indisponível</h1>
+      <p>Não foi possível carregar o ambiente de trabalho. Verifique a conexão e tente novamente.</p>
+      <ErrorText error={error} />
+      {import.meta.env.DEV && <p className="muted server-unavailable-hint">
+        Ambiente de desenvolvimento: a API não respondeu em <code>/api</code>. Configure o banco em <code>.env.local</code> e
+        inicie tudo com <code>npm run dev</code>, ou apenas a API com <code>npm run dev:api</code>. Veja o README.
+      </p>}
+      <Button disabled={retrying} onClick={retry}>{retrying ? 'Tentando…' : 'Tentar novamente'}</Button>
+    </section>
   </main>
-  if (!user || !state) return <Login error="A conta da sessão está indisponível." />
-  return <WorkspaceView state={state} user={user} error={workspace.error} retry={() => void workspace.refetch()} signOut={() => setSession('')} />
 }
 
-function PilotApp() {
+export function App() {
   const client = useQueryClient()
   const signedIn = useRef(false)
   const workspace = useQuery({
-    queryKey: stateKey, queryFn: pilotClient.workspace, networkMode: 'always', refetchOnWindowFocus: 'always',
+    queryKey: stateKey, queryFn: apiClient.workspace, networkMode: 'always', refetchOnWindowFocus: 'always',
     // O workspace inteiro é recarregado a cada minuto e ao voltar à aba. Escritas já invalidam a consulta, e qualquer chamada
     // com a sessão revogada leva ao login; um intervalo curto multiplicaria a carga do servidor pelo número de abas abertas.
     refetchInterval: query => query.state.data && !(query.state.error instanceof ApiIssue && query.state.error.kind === 'session') ? 60_000 : false,
@@ -135,50 +110,44 @@ function PilotApp() {
     if (workspace.isSuccess) signedIn.current = true
   }, [workspace.isSuccess])
   const logout = useMutation({
-    mutationFn: pilotClient.logout, networkMode: 'always',
+    mutationFn: apiClient.logout, networkMode: 'always',
     onSuccess: async () => {
       signedIn.current = false
       await client.resetQueries({ queryKey: stateKey })
     },
   })
   if (workspace.error instanceof ApiIssue && workspace.error.kind === 'session') {
-    return <PilotLogin expired={signedIn.current} onAuthenticated={workspace.refetch} />
+    return <Login expired={signedIn.current} onAuthenticated={workspace.refetch} />
   }
   if (workspace.isPending) return <Loading label="Carregando o Hammer One…" />
   const state = workspace.data?.state
   const user = state?.users.find(item => item.id === workspace.data?.userId && item.active)
-  if (!state || !user) return <main className="main page-stack">
-    <Empty title="Hammer One indisponível" description="Não foi possível carregar o ambiente de trabalho. Verifique a conexão e tente novamente." />
-    <ErrorText error={workspace.error} />
-    <div className="row-actions"><Button disabled={workspace.isFetching} onClick={() => void workspace.refetch()}>Tentar novamente</Button></div>
-  </main>
+  if (!state || !user) return <ServerUnavailable error={workspace.error} retrying={workspace.isFetching} retry={() => void workspace.refetch()} />
   return <WorkspaceView state={state} user={user} error={logout.error || workspace.error} retry={() => {
     if (logout.error) logout.mutate()
     else void workspace.refetch()
-  }} signOut={() => { if (!logout.isPending) logout.mutate() }} busySigningOut={logout.isPending} pilot pilotAuth={workspace.data?.auth} />
+  }} signOut={() => { if (!logout.isPending) logout.mutate() }} busySigningOut={logout.isPending} authOptions={workspace.data?.auth} />
 }
 
-function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pilot = false, pilotAuth }: {
-  state: DemoState; user: User; error: Error | null; retry: () => void; signOut: () => void; busySigningOut?: boolean; pilot?: boolean
-  pilotAuth?: PilotAuthentication
+function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, authOptions }: {
+  state: WorkspaceState; user: User; error: Error | null; retry: () => void; signOut: () => void; busySigningOut?: boolean
+  authOptions?: AuthenticationOptions
 }) {
   const { theme, toggle } = useTheme()
-  const links = visibleLinks(state, user, pilot ? 'pilot' : 'demo')
+  const links = visibleLinks(state, user)
   const can: WorkspaceContext['can'] = (resource, action, target = {}) => userAccess(state, user, { resource, action, target })
-  const navigation = visibleGroups(links, state, can, pilot)
+  const navigation = visibleGroups(links, state, can)
   const firstOperation = navigation.flatMap(groupOperations)[0]
-  const context: WorkspaceContext = {
-    mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links, can, navigation,
-  }
+  const context: WorkspaceContext = { authOptions, state, user, links, can, navigation }
 
   return <Workspace.Provider value={context}>
     <Routes>
       <Route element={<Shell key={user.id} dark={theme === 'dark'} onTheme={toggle} workspaceError={error}
-        retry={retry} signOut={signOut} busySigningOut={busySigningOut} pilot={pilot} />}>
+        retry={retry} signOut={signOut} busySigningOut={busySigningOut} />}>
         <Route index element={can('dashboard', 'read') ? <Dashboard /> : firstOperation ? <Navigate to={firstOperation.path} replace /> :
           <Empty title="Nenhum setor disponível" description="A administração pode revisar as permissões da sua conta." />} />
         <Route path="setores/:id" element={<AreaRoute />} />
-        <Route path="planejamento/:sector/:topic" element={<PlannedRoute />} />
+        <Route path="planejamento/*" element={<Navigate to="/" replace />} />
         <Route path="modulos" element={<Navigate to="/" replace />} />
         <Route path="modulos/:id" element={<LegacyArea />} />
         <Route path="usuarios" element={context.can('users', 'read') ? <Users /> : <AccessDenied />} />
@@ -192,5 +161,3 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pil
     </Routes>
   </Workspace.Provider>
 }
-
-export function App() { return pilotMode ? <PilotApp /> : <DemoApp /> }

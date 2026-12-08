@@ -2,22 +2,21 @@ import { useState } from 'react'
 import { Pencil, Plus, UserRoundCheck, UserRoundMinus } from 'lucide-react'
 import { useController, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { api, useDemoMutation } from '../../api/client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
-import { pilotAccountInputSchema, userInputSchema } from '../../domain/model'
+import { accountInputSchema } from '../../domain/model'
 import type { AccountInput, User } from '../../domain/model'
 import { Badge, Button, ErrorText, Field, FormFooter, IconButton, initials, Modal, Notice, PageHeading } from '../../ui/components'
 import { DirectoryTable } from './Table'
 
 function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; onSaved: (message: string) => void }) {
-  const { state, user, mode, pilotAuth } = useApp()
-  const pilot = mode === 'pilot'
-  const issuer = pilotAuth?.issuer
-  const [method, setMethod] = useState(() => item?.identity || (issuer && !pilotAuth?.password) ? 'corporate' : 'password')
+  const { state, authOptions } = useApp()
+  const issuer = authOptions?.issuer
+  const [method, setMethod] = useState(() => item?.identity || (issuer && !authOptions?.password) ? 'corporate' : 'password')
   const corporate = method === 'corporate'
   const needsPassword = !item || Boolean(item.identity)
   const { register, control, handleSubmit, setError, clearErrors, formState: { errors } } = useForm<AccountInput>({
-    resolver: zodResolver(pilot ? pilotAccountInputSchema : userInputSchema),
+    resolver: zodResolver(accountInputSchema),
     defaultValues: {
       name: item?.name ?? '', email: item?.email ?? '', organizationId: item?.organizationId ?? '', profileIds: item?.profileIds ?? [],
       identitySubject: item?.identity && item.identity.issuer === issuer ? item.identity.subject : '',
@@ -25,31 +24,31 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
     shouldUnregister: true,
   })
   const { field: profiles } = useController({ name: 'profileIds', control })
-  const mutation = useDemoMutation((input: AccountInput) => api.saveUser(user.id, input, item?.id))
+  const mutation = useWorkspaceMutation((input: AccountInput) => api.saveUser(input, item?.id))
   async function submit(input: AccountInput) {
-    if (pilot && corporate && issuer && !input.identitySubject) {
+    if (corporate && issuer && !input.identitySubject) {
       setError('identitySubject', { message: 'Informe o identificador da conta no provedor.' })
       return
     }
-    if (pilot && !corporate && needsPassword && !input.password) {
+    if (!corporate && needsPassword && !input.password) {
       setError('password', { message: 'Informe uma senha inicial.' })
       return
     }
     try {
-      await mutation.mutateAsync(pilot ? { ...input, password: corporate ? undefined : input.password,
-        identitySubject: issuer ? corporate ? input.identitySubject : item?.identity ? '' : undefined : undefined } : input)
+      await mutation.mutateAsync({ ...input, password: corporate ? undefined : input.password,
+        identitySubject: issuer ? corporate ? input.identitySubject : item?.identity ? '' : undefined : undefined })
       onSaved(item ? 'Usuário atualizado.' : 'Usuário cadastrado.')
     } catch { /* mutation state holds the error */ }
   }
 
   return <Modal title={item ? 'Editar usuário' : 'Novo usuário'}
-    description={pilot ? 'Vincule a conta a uma unidade e aos perfis que ela deve usar.' : 'Use um nome fictício e um e-mail de demonstração.'}
+    description="Vincule a conta a uma unidade e aos perfis que ela deve usar."
     onClose={() => { if (!mutation.isPending) onClose() }}>
     <form className="form-body" onSubmit={handleSubmit(submit)} noValidate>
-      <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} aria-invalid={Boolean(errors.name)} placeholder={pilot ? 'Nome completo' : 'Ex. Pessoa Demo'} /></Field>
+      <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} aria-invalid={Boolean(errors.name)} placeholder="Nome completo" /></Field>
       <Field label="E-mail" error={errors.email?.message}><input type="email" {...register('email')} aria-invalid={Boolean(errors.email)}
-        placeholder={pilot ? 'nome@empresa.com.br' : 'pessoa@hammer.example'} /></Field>
-      {issuer && pilotAuth?.password && <Field label="Forma de entrada"><select value={method} onChange={event => {
+        placeholder="nome@empresa.com.br" /></Field>
+      {issuer && authOptions?.password && <Field label="Forma de entrada"><select value={method} onChange={event => {
         setMethod(event.target.value)
         clearErrors(['identitySubject', 'password', 'email'])
       }}>
@@ -61,10 +60,10 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
           'Copie o valor exato cadastrado no provedor. Atualizar o vínculo encerra as sessões abertas.'}</small>
       </Field>}
       {corporate && !issuer && <p className="muted">O vínculo corporativo está cadastrado. Habilite o provedor para alterá-lo.</p>}
-      {pilot && !corporate && <Field label={needsPassword ? 'Senha inicial' : 'Nova senha (opcional)'} error={errors.password?.message}><input
+      {!corporate && <Field label={needsPassword ? 'Senha inicial' : 'Nova senha (opcional)'} error={errors.password?.message}><input
         type="password" autoComplete="new-password" {...register('password')} placeholder="Pelo menos 12 caracteres" /></Field>}
-      <Field label="Unidade vinculada" error={errors.organizationId?.message}><select {...register('organizationId')}><option value="">{pilot ? 'Selecione a unidade' : 'Sem unidade'}</option>
-        {state.org.filter(unit => (!pilot || unit.type !== 'project') && (unit.active || unit.id === item?.organizationId)).map(unit => <option key={unit.id} value={unit.id}>{unit.name}{unit.active ? '' : ' (inativa)'}</option>)}
+      <Field label="Unidade vinculada" error={errors.organizationId?.message}><select {...register('organizationId')}><option value="">Selecione a unidade</option>
+        {state.org.filter(unit => unit.type !== 'project' && (unit.active || unit.id === item?.organizationId)).map(unit => <option key={unit.id} value={unit.id}>{unit.name}{unit.active ? '' : ' (inativa)'}</option>)}
       </select></Field>
       <fieldset className="checklist"><legend>Perfis</legend>
         {state.profiles.filter(profile => profile.active || item?.profileIds.includes(profile.id)).map(profile => <label key={profile.id}>
@@ -80,11 +79,11 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
 }
 
 export function Users() {
-  const { state, user, can, mode } = useApp()
+  const { state, user, can } = useApp()
   const [editor, setEditor] = useState<User | 'new'>()
   const [change, setChange] = useState<User>()
   const [notice, setNotice] = useState('')
-  const mutation = useDemoMutation((target: User) => api.setUserActive(user.id, target.id, !target.active))
+  const mutation = useWorkspaceMutation((target: User) => api.setUserActive(target.id, !target.active))
   const unitName = (item: User) => state.org.find(unit => unit.id === item.organizationId)?.name ?? 'Sem vínculo'
   const profileNames = (item: User) => state.profiles.filter(profile => item.profileIds.includes(profile.id)).map(profile => profile.name).join(', ')
 
@@ -97,8 +96,7 @@ export function Users() {
   }
 
   return <div className="page-stack">
-    <PageHeading title="Usuários" description={mode === 'pilot' ? 'Gerencie as contas, os vínculos com unidades e os perfis de acesso.' :
-      'Cadastre contas fictícias, vincule unidades e atribua perfis de acesso.'}
+    <PageHeading title="Usuários" description='Gerencie as contas, os vínculos com unidades e os perfis de acesso.'
       action={can('users', 'create') && <Button onClick={() => { setEditor('new'); setNotice('') }}><Plus size={17} /> Novo usuário</Button>} />
     {notice && <Notice>{notice}</Notice>}
     <DirectoryTable items={state.users} label="usuários" searchable={item => `${item.name} ${item.email} ${unitName(item)} ${profileNames(item)}`}
@@ -113,7 +111,7 @@ export function Users() {
       </>} />
     {editor && <Editor item={editor === 'new' ? undefined : editor} onClose={() => setEditor(undefined)} onSaved={message => { setEditor(undefined); setNotice(message) }} />}
     {change && <Modal title={change.active ? 'Desativar usuário?' : 'Reativar usuário?'} description={`${change.name} · ${change.email}`} onClose={() => { if (!mutation.isPending) setChange(undefined) }}>
-      <div className="form-body"><p>{change.active ? mode === 'pilot' ? 'As sessões abertas serão encerradas. O cadastro e os vínculos serão preservados.' : 'A conta perderá o acesso à demonstração. O cadastro e os vínculos serão preservados.' : 'O acesso voltará a seguir as regras dos perfis ativos vinculados.'}</p>
+      <div className="form-body"><p>{change.active ? 'As sessões abertas serão encerradas. O cadastro e os vínculos serão preservados.' : 'O acesso voltará a seguir as regras dos perfis ativos vinculados.'}</p>
         <ErrorText error={mutation.error} /><Button variant={change.active ? 'danger' : 'primary'} disabled={mutation.isPending} onClick={() => void changeStatus(change)}>{change.active ? 'Desativar usuário' : 'Reativar usuário'}</Button></div>
     </Modal>}
   </div>

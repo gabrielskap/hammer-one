@@ -5,8 +5,8 @@ import type { Action } from '../../domain/catalog'
 import { actions, resourceById, resources } from '../../domain/catalog'
 import { dimensions, grantSchema, profileInputSchema, scopeLabels } from '../../domain/model'
 import type { Dimension, Grant, Profile, ProfileInput, ScopeCondition } from '../../domain/model'
-import { pilotProfileActions, pilotScopeAllowed } from '../../domain/pilot'
-import { api, useDemoMutation } from '../../api/client'
+import { profileActions, scopableResource } from '../../domain/authorization'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { Badge, Button, ErrorText, Field, FormFooter, IconButton, Modal } from '../../ui/components'
 
@@ -25,13 +25,12 @@ function ResourceOptions({ available = resources }: { available?: typeof resourc
 function RuleFields({ rule, onChange, onRemove, error }: {
   rule: DraftRule; onChange: (grant: Grant) => void; onRemove: () => void; error?: string
 }) {
-  const { state, mode } = useApp()
+  const { state } = useApp()
   const { grant } = rule
   const resource = resourceById.get(grant.resource)
-  const pilot = mode === 'pilot'
-  const canScope = !pilot || pilotScopeAllowed(grant.resource)
-  const available = pilot ? resources.filter(item => pilotProfileActions[item.id]) : resources
-  const availableActions = pilot ? pilotProfileActions[grant.resource] : resource?.actions
+  const canScope = scopableResource(grant.resource)
+  const available = resources.filter(item => profileActions[item.id])
+  const availableActions = profileActions[grant.resource]
   const nextDimension = dimensions.find(dimension => !grant.scope.some(item => item.dimension === dimension))
 
   function updateCondition(index: number, condition: ScopeCondition) {
@@ -48,7 +47,7 @@ function RuleFields({ rule, onChange, onRemove, error }: {
       <div className="form-grid">
         <Field label="Recurso"><select value={grant.resource} onChange={event => {
           const resource = event.target.value
-          onChange({ ...grant, resource, actions: [], scope: !pilot || pilotScopeAllowed(resource) ? grant.scope : [] })
+          onChange({ ...grant, resource, actions: [], scope: scopableResource(resource) ? grant.scope : [] })
         }}><ResourceOptions available={available} /></select></Field>
         <Field label="Expira em (opcional)"><input type="date" value={grant.expiresOn} onChange={event => onChange({ ...grant, expiresOn: event.target.value })} /></Field>
       </div>
@@ -135,14 +134,13 @@ export function Preview({ profile }: { profile: Profile }) {
 export function ProfileEditor({ source, duplicateName, onClose, onSaved }: {
   source?: Profile; duplicateName?: string; onClose: () => void; onSaved: (message: string) => void
 }) {
-  const { user } = useApp()
   const id = duplicateName ? undefined : source?.id
   const [name, setName] = useState(duplicateName ?? source?.name ?? '')
   const [description, setDescription] = useState(source?.description ?? '')
   const [rules, setRules] = useState<DraftRule[]>(() => (source?.grants ?? []).map(grant => ({ key: crypto.randomUUID(), grant, initiallyOpen: false })))
   const [validation, setValidation] = useState<DraftValues>({})
   const [preview, setPreview] = useState(false)
-  const mutation = useDemoMutation((value: ProfileInput) => api.saveProfile(user.id, value, id))
+  const mutation = useWorkspaceMutation((value: ProfileInput) => api.saveProfile(value, id))
   const values = { name, description, grants: rules.map(rule => rule.grant) }
 
   async function submit(event: React.FormEvent) {

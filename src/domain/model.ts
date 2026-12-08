@@ -37,15 +37,8 @@ const assignment = z.object({
 })
 const periodEnd = z.union([z.literal(''), z.iso.date('Informe uma data válida.')])
 const accountEmail = z.string().trim().toLowerCase().max(254).pipe(z.email('Informe um e-mail válido.'))
-export const isDemoEmail = (email: string) => email.endsWith('.example') || email.endsWith('@example.com')
 export const corporateSubjectSchema = z.string().regex(/^[\x21-\x7E]{1,255}$/, 'Informe o identificador sub exato do provedor, sem espaços.')
 
-export const userInputSchema = assignment.extend({
-  name,
-  email: accountEmail.refine(isDemoEmail, 'Use um e-mail fictício, como nome@hammer.example.'),
-}).extend({
-  profileIds: z.array(id).min(1, 'Selecione pelo menos um perfil.'),
-})
 
 export const accountPasswordSchema = z.string().min(12, 'Use pelo menos 12 caracteres.').max(128, 'Use até 128 caracteres.')
 /** Troca da própria senha local. A senha atual é conferida no servidor. */
@@ -54,8 +47,10 @@ export const passwordChangeSchema = z.object({
   newPassword: accountPasswordSchema,
 }).refine(input => input.newPassword !== input.currentPassword, { path: ['newPassword'], message: 'Escolha uma senha diferente da atual.' })
 export type PasswordChange = z.infer<typeof passwordChangeSchema>
-export const pilotAccountInputSchema = userInputSchema.extend({
+export const accountInputSchema = assignment.extend({
+  name,
   email: accountEmail,
+  profileIds: z.array(id).min(1, 'Selecione pelo menos um perfil.'),
   organizationId: z.string().min(1, 'Selecione a unidade vinculada.'),
   password: accountPasswordSchema.or(z.literal('')).optional(),
   identitySubject: corporateSubjectSchema.or(z.literal('')).optional(),
@@ -128,9 +123,8 @@ export const settingsSchema = z.object({
   enabledAreas: z.array(z.enum(areas.map(area => area.id))),
 })
 
-const userSchema = userInputSchema.extend({ id, active: z.boolean() })
-const pilotUserSchema = userSchema.extend({
-  email: accountEmail,
+const userSchema = assignment.extend({
+  id, name, email: accountEmail, active: z.boolean(),
   identity: z.object({ issuer: z.url(), subject: corporateSubjectSchema, confirmed: z.boolean() }).optional(),
 })
 const profileSchema = profileInputSchema.extend({ id, active: z.boolean() })
@@ -202,19 +196,14 @@ export const projectStateSchema = z.object({
 })
 
 export const stateSchema = projectStateSchema.extend({ version: z.literal(4), workRecords: z.array(workRecordSchema) })
-export const pilotStateSchema = stateSchema.extend({
-  users: z.array(pilotUserSchema),
+export const workspaceStateSchema = stateSchema.extend({
+  users: z.array(userSchema),
   importHistory: z.array(importHistorySchema).optional(),
   serviceCatalog: z.array(z.object({ code: z.string(), name: z.string(), description: z.string() })).optional(),
   notificationsSeenAt: z.iso.datetime().optional(),
 })
 
-export const legacyStateSchema = projectStateSchema.omit({ projectPlans: true, projectTasks: true }).extend({
-  version: z.union([z.literal(1), z.literal(2)]),
-})
-
-export type UserInput = z.infer<typeof userInputSchema>
-export type AccountInput = z.infer<typeof pilotAccountInputSchema>
+export type AccountInput = z.infer<typeof accountInputSchema>
 export type ProfileInput = z.infer<typeof profileInputSchema>
 export type OrgInput = z.infer<typeof orgInputSchema>
 export type Settings = z.infer<typeof settingsSchema>
@@ -227,11 +216,11 @@ export type WorkRecord = z.infer<typeof workRecordSchema>
 export type TaskInput = z.infer<typeof taskInputSchema>
 export type TaskStatus = z.infer<typeof taskStatusSchema>
 export type ScopeCondition = z.infer<typeof conditionSchema>
-export type User = z.infer<typeof pilotUserSchema>
+export type User = z.infer<typeof userSchema>
 export type Profile = z.infer<typeof profileSchema>
 export type OrgUnit = z.infer<typeof orgSchema>
 export type Approval = z.infer<typeof approvalSchema>
 export type RequestInput = z.infer<typeof requestInputSchema>
 export type RequestDecision = z.infer<typeof requestDecisionSchema>
 export type Activity = z.infer<typeof eventSchema>
-export type DemoState = z.infer<typeof pilotStateSchema>
+export type WorkspaceState = z.infer<typeof workspaceStateSchema>

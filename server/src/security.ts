@@ -6,27 +6,29 @@ import type { PoolClient } from 'pg'
 import { AuthConfig, hasUsableAdmin } from './auth-config'
 import { Database, transaction } from './database'
 import { audit, lockAccess, requireSession } from './directory'
+import { setting } from './settings'
 
 export type Actor = { id: string; sessionHash: string }
-export type PilotRequest = Request & { actor: Actor }
-const cookieName = 'hammer_pilot'
+export type AuthenticatedRequest = Request & { actor: Actor }
+/** Cookie da sessão. Sessões abertas com o cookie antigo (hammer_pilot) precisam entrar de novo. */
+const cookieName = 'hammer_session'
 const sessionTime = 8 * 60 * 60 * 1000
 const cookieOptions = (secure: boolean) => ({
   httpOnly: true, sameSite: 'strict' as const, secure,
-  path: '/api/pilot',
+  path: '/api',
 })
 export const digest = (token: string) => createHash('sha256').update(token).digest('hex')
 export const sessionSecret = () => randomBytes(32).toString('base64url')
 const passwordOptions = { memoryCost: 19456, timeCost: 2, parallelism: 1 }
 export const hashPassword = (password: string) => hash(password, passwordOptions)
 export function loginAttemptLimit() {
-  const limit = Number(process.env.HAMMER_PILOT_LOGIN_LIMIT ?? '30')
+  const limit = Number(setting('LOGIN_LIMIT') ?? '30')
   return Number.isInteger(limit) && limit > 0 ? limit : 30
 }
 const usableAccount = `
-  u.active AND EXISTS (SELECT 1 FROM hammer_pilot.units n WHERE n.id = u.unit_id AND n.active)
+  u.active AND EXISTS (SELECT 1 FROM hammer_one.units n WHERE n.id = u.unit_id AND n.active)
   AND EXISTS (
-    SELECT 1 FROM hammer_pilot.user_profiles up JOIN hammer_pilot.profiles p ON p.id = up.profile_id
+    SELECT 1 FROM hammer_one.user_profiles up JOIN hammer_one.profiles p ON p.id = up.profile_id
     WHERE up.user_id = u.id AND p.active
   )
 `
@@ -55,8 +57,8 @@ export class AuthService implements OnModuleInit {
   async limitAttempts(request: Request) {
     const client = request.ip ?? request.socket.remoteAddress ?? 'local'
     const { rows: [bucket] } = await this.database.pool.query<{ attempts: number }>(`
-      WITH expired AS (DELETE FROM hammer_pilot.login_attempts WHERE window_ends < now() - interval '1 day' AND client <> $1)
-      INSERT INTO hammer_pilot.login_attempts (client, attempts, window_ends) VALUES ($1, 1, now() + interval '10 minutes')
+      WITH expired AS (DELETE FROM hammer_one.login_attempts WHERE window_ends < now() - interval '1 day' AND client <> $1)
+      INSERT INTO hammer_one.login_attempts (client, attempts, window_ends) VALUES ($1, 1, now() + interval '10 minutes')
       ON CONFLICT (client) DO UPDATE SET
         attempts = CASE WHEN login_attempts.window_ends <= now() THEN 1 ELSE login_attempts.attempts + 1 END,
         window_ends = CASE WHEN login_attempts.window_ends <= now() THEN now() + interval '10 minutes' ELSE login_attempts.window_ends END
@@ -69,7 +71,7 @@ export class AuthService implements OnModuleInit {
     if (!this.config.password) throw new ForbiddenException('O login deste ambiente é corporativo.')
     await this.limitAttempts(request)
     const result = await this.database.pool.query<{ id: string; hash: string }>(
-      `SELECT id, password_hash AS hash FROM hammer_pilot.users u
+      `SELECT id, password_hash AS hash FROM hammer_one.users u
         WHERE lower(email) = $1 AND u.password_hash IS NOT NULL AND ${usableAccount}`, [email],
     )
     const account = result.rows[0]
@@ -78,7 +80,7 @@ export class AuthService implements OnModuleInit {
 
     await this.openSession(request, response, 'password', async db => {
       const current = await db.query(`
-        SELECT 1 FROM hammer_pilot.users u WHERE id = $1 AND password_hash = $2 AND lower(email) = $3 AND ${usableAccount}
+        SELECT 1 FROM hammer_one.users u WHERE id = $1 AND password_hash = $2 AND lower(email) = $3 AND ${usableAccount}
       `, [account.id, account.hash, email])
       if (!current.rowCount) throw new UnauthorizedException('E-mail ou senha inválidos.')
       return account.id
@@ -90,11 +92,11 @@ export class AuthService implements OnModuleInit {
     if (!identityIssuer) throw new ForbiddenException('Login corporativo indisponível.')
     await this.openSession(request, response, 'oidc', async db => {
       const current = await db.query<{ id: string }>(`
-        SELECT id FROM hammer_pilot.users u WHERE oidc_issuer = $1 AND oidc_subject = $2 AND ${usableAccount}
+        SELECT id FROM hammer_one.users u WHERE oidc_issuer = $1 AND oidc_subject = $2 AND ${usableAccount}
       `, [identityIssuer, subject])
       const account = current.rows[0]
       if (!account) throw new UnauthorizedException('Acesso corporativo indisponível.')
-      await db.query('UPDATE hammer_pilot.users SET oidc_confirmed_at = now() WHERE id = $1 AND oidc_confirmed_at IS NULL', [account.id])
+      await db.query('UPDATE hammer_one.users SET oidc_confirmed_at = now() WHERE id = $1 AND oidc_confirmed_at IS NULL', [account.id])
       return account.id
     })
   }
@@ -105,9 +107,9 @@ export class AuthService implements OnModuleInit {
     await transaction(this.database.pool, async db => {
       await lockAccess(db)
       const userId = await account(db)
-      await db.query('DELETE FROM hammer_pilot.sessions WHERE expires_at <= now()')
-      if (previous) await db.query('DELETE FROM hammer_pilot.sessions WHERE token_hash = $1', [digest(previous)])
-      await db.query('INSERT INTO hammer_pilot.sessions (token_hash, user_id, expires_at, method) VALUES ($1, $2, $3, $4)',
+      await db.query('DELETE FROM hammer_one.sessions WHERE expires_at <= now()')
+      if (previous) await db.query('DELETE FROM hammer_one.sessions WHERE token_hash = $1', [digest(previous)])
+      await db.query('INSERT INTO hammer_one.sessions (token_hash, user_id, expires_at, method) VALUES ($1, $2, $3, $4)',
         [digest(token), userId, new Date(Date.now() + sessionTime), method])
     })
     response.cookie(cookieName, token, { ...cookieOptions(this.config.secure), maxAge: sessionTime })
@@ -115,10 +117,10 @@ export class AuthService implements OnModuleInit {
 
   async authenticate(request: Request): Promise<Actor> {
     const token = tokenFrom(request)
-    if (!token) throw new UnauthorizedException('Entre para acessar o piloto.')
+    if (!token) throw new UnauthorizedException('Entre para acessar o Hammer One.')
     const result = await this.database.pool.query<Actor>(`
       SELECT u.id, s.token_hash AS "sessionHash"
-      FROM hammer_pilot.sessions s JOIN hammer_pilot.users u ON u.id = s.user_id
+      FROM hammer_one.sessions s JOIN hammer_one.users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND ${usableAccount}
         AND ((s.method = 'password' AND $2::boolean AND u.password_hash IS NOT NULL)
           OR (s.method = 'oidc' AND u.oidc_issuer = $3))
@@ -135,7 +137,7 @@ export class AuthService implements OnModuleInit {
     if (!this.config.password) throw new ForbiddenException('A senha deste ambiente é gerenciada pelo provedor corporativo.')
     await this.limitAttempts(request)
     const { rows: [account] } = await this.database.pool.query<{ hash: string | null; name: string }>(
-      'SELECT password_hash AS hash, name FROM hammer_pilot.users WHERE id = $1', [actor.id],
+      'SELECT password_hash AS hash, name FROM hammer_one.users WHERE id = $1', [actor.id],
     )
     if (!account?.hash) throw new BadRequestException('Esta conta entra pelo provedor corporativo. Altere a senha por lá.')
     if (!await verify(account.hash, currentPassword)) throw new BadRequestException('A senha atual não confere.')
@@ -143,17 +145,17 @@ export class AuthService implements OnModuleInit {
     await transaction(this.database.pool, async db => {
       await lockAccess(db)
       await requireSession(db, actor)
-      const updated = await db.query('UPDATE hammer_pilot.users SET password_hash = $1 WHERE id = $2 AND password_hash = $3',
+      const updated = await db.query('UPDATE hammer_one.users SET password_hash = $1 WHERE id = $2 AND password_hash = $3',
         [passwordHash, actor.id, account.hash])
       if (!updated.rowCount) throw new BadRequestException('A senha foi alterada em outra sessão. Entre novamente.')
-      await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id = $1 AND token_hash <> $2', [actor.id, actor.sessionHash])
+      await db.query('DELETE FROM hammer_one.sessions WHERE user_id = $1 AND token_hash <> $2', [actor.id, actor.sessionHash])
       await audit(db, actor, 'users', 'Senha alterada pela própria conta', account.name)
     })
   }
 
   async logout(request: Request, response: Response) {
     const token = tokenFrom(request)
-    if (token) await this.database.pool.query('DELETE FROM hammer_pilot.sessions WHERE token_hash = $1', [digest(token)])
+    if (token) await this.database.pool.query('DELETE FROM hammer_one.sessions WHERE token_hash = $1', [digest(token)])
     response.clearCookie(cookieName, cookieOptions(this.config.secure))
   }
 }
@@ -162,7 +164,7 @@ export class AuthService implements OnModuleInit {
 export class SessionGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
   async canActivate(context: ExecutionContext) {
-    const request = context.switchToHttp().getRequest<PilotRequest>()
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>()
     request.actor = await this.auth.authenticate(request)
     return true
   }

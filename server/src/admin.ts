@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAncestors } from '../../src/domain/access'
 import { parentTypes, type AccountInput, type OrgInput, type ProfileInput, type User } from '../../src/domain/model'
-import { pilotAdminId, pilotProfileActions, pilotScopeAllowed } from '../../src/domain/pilot'
+import { adminProfileId, profileActions, scopableResource } from '../../src/domain/authorization'
 import { Database } from './database'
 import { AuthConfig, hasUsableAdmin } from './auth-config'
 import { audit, requireAccess, writeWithAccess } from './directory'
@@ -53,24 +53,24 @@ export class AdminService {
       const passwordHash = input.password ? await hashPassword(input.password) : null
       if (user) {
         await db.query(`
-          UPDATE hammer_pilot.users SET name = $1, email = $2, unit_id = $3,
+          UPDATE hammer_one.users SET name = $1, email = $2, unit_id = $3,
             password_hash = CASE WHEN $5::text IS NULL THEN COALESCE($4, password_hash) END,
             oidc_confirmed_at = CASE WHEN NOT $8::boolean THEN oidc_confirmed_at END,
             oidc_issuer = $5, oidc_subject = $6 WHERE id = $7
         `, [input.name, input.email, input.organizationId, passwordHash, identity?.issuer ?? null, identity?.subject ?? null, userId, identityChanged])
       } else {
         await db.query(`
-          INSERT INTO hammer_pilot.users (name,email,unit_id,password_hash,oidc_issuer,oidc_subject,id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+          INSERT INTO hammer_one.users (name,email,unit_id,password_hash,oidc_issuer,oidc_subject,id) VALUES ($1,$2,$3,$4,$5,$6,$7)
         `, [input.name, input.email, input.organizationId, passwordHash, identity?.issuer ?? null, identity?.subject ?? null, userId])
       }
       const profilesChanged = !user || profileIds.join(',') !== user.profileIds.join(',')
       if (profilesChanged) {
-        await db.query('DELETE FROM hammer_pilot.user_profiles WHERE user_id = $1', [userId])
-        await db.query('INSERT INTO hammer_pilot.user_profiles (user_id, profile_id) SELECT $1, unnest($2::text[])', [userId, profileIds])
+        await db.query('DELETE FROM hammer_one.user_profiles WHERE user_id = $1', [userId])
+        await db.query('INSERT INTO hammer_one.user_profiles (user_id, profile_id) SELECT $1, unnest($2::text[])', [userId, profileIds])
       }
       if (profilesChanged || identityChanged) await this.keepAdministrator(db)
       if (user && (profilesChanged || identityChanged || passwordHash || user.email !== input.email || user.organizationId !== input.organizationId)) {
-        await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id = $1', [userId])
+        await db.query('DELETE FROM hammer_one.sessions WHERE user_id = $1', [userId])
       }
       await audit(db, actor, 'users', user ? 'Usuário atualizado' : 'Usuário cadastrado', input.name)
       if (identityChanged) await audit(db, actor, 'users', identity ? 'Identidade corporativa vinculada' : 'Identidade corporativa removida', input.name)
@@ -90,10 +90,10 @@ export class AdminService {
       if (active && (user.identity ? user.identity.issuer !== this.auth.options.issuer : !this.auth.password)) {
         throw new ConflictException('Configure um login habilitado para a conta antes de reativá-la.')
       }
-      await db.query('UPDATE hammer_pilot.users SET active = $1 WHERE id = $2', [active, id])
+      await db.query('UPDATE hammer_one.users SET active = $1 WHERE id = $2', [active, id])
       if (!active) {
         await this.keepAdministrator(db)
-        await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id = $1', [id])
+        await db.query('DELETE FROM hammer_one.sessions WHERE user_id = $1', [id])
       }
       await audit(db, actor, 'users', active ? 'Usuário reativado' : 'Usuário desativado', user.name)
     })
@@ -101,13 +101,13 @@ export class AdminService {
 
   async saveProfile(actor: Actor, input: ProfileInput, id?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      requireAccess(access.can('profiles', id ? 'update' : 'create') && id !== pilotAdminId)
+      requireAccess(access.can('profiles', id ? 'update' : 'create') && id !== adminProfileId)
       if (id && !access.profiles.some(item => item.id === id)) throw new NotFoundException('Perfil não encontrado.')
       for (const grant of input.grants) {
-        const allowedActions = pilotProfileActions[grant.resource]
+        const allowedActions = profileActions[grant.resource]
         if (!allowedActions || grant.actions.some(action => !allowedActions.includes(action)) ||
-            (!pilotScopeAllowed(grant.resource) && grant.scope.length)) {
-          throw new BadRequestException('Selecione um recurso, uma ação e um escopo disponíveis no piloto.')
+            (!scopableResource(grant.resource) && grant.scope.length)) {
+          throw new BadRequestException('Selecione um recurso, uma ação e um escopo disponíveis.')
         }
         for (const condition of grant.scope) {
           if (condition.mode !== 'value') continue
@@ -116,9 +116,9 @@ export class AdminService {
           if (!valid) throw new BadRequestException('O valor escolhido não corresponde ao atributo.')
         }
       }
-      if (id) await db.query('UPDATE hammer_pilot.profiles SET name = $1, description = $2, grants = $3 WHERE id = $4',
+      if (id) await db.query('UPDATE hammer_one.profiles SET name = $1, description = $2, grants = $3 WHERE id = $4',
         [input.name, input.description, JSON.stringify(input.grants), id])
-      else await db.query('INSERT INTO hammer_pilot.profiles (name, description, grants, id) VALUES ($1,$2,$3,$4)',
+      else await db.query('INSERT INTO hammer_one.profiles (name, description, grants, id) VALUES ($1,$2,$3,$4)',
         [input.name, input.description, JSON.stringify(input.grants), randomUUID()])
       await audit(db, actor, 'profiles', id ? 'Perfil atualizado' : 'Perfil cadastrado', input.name)
     })
@@ -126,16 +126,16 @@ export class AdminService {
 
   async setProfileActive(actor: Actor, id: string, active: boolean) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      requireAccess(access.can('profiles', 'deactivate') && id !== pilotAdminId)
+      requireAccess(access.can('profiles', 'deactivate') && id !== adminProfileId)
       const profile = access.profiles.find(item => item.id === id)
       if (!profile) throw new NotFoundException('Perfil não encontrado.')
       if (profile.active === active) return
-      await db.query('UPDATE hammer_pilot.profiles SET active = $1 WHERE id = $2', [active, id])
+      await db.query('UPDATE hammer_one.profiles SET active = $1 WHERE id = $2', [active, id])
       if (!active) await db.query(`
-        DELETE FROM hammer_pilot.sessions s
-        WHERE EXISTS (SELECT 1 FROM hammer_pilot.user_profiles up WHERE up.user_id = s.user_id AND up.profile_id = $1)
+        DELETE FROM hammer_one.sessions s
+        WHERE EXISTS (SELECT 1 FROM hammer_one.user_profiles up WHERE up.user_id = s.user_id AND up.profile_id = $1)
           AND NOT EXISTS (
-            SELECT 1 FROM hammer_pilot.user_profiles up JOIN hammer_pilot.profiles p ON up.profile_id = p.id
+            SELECT 1 FROM hammer_one.user_profiles up JOIN hammer_one.profiles p ON up.profile_id = p.id
             WHERE up.user_id = s.user_id AND p.active
           )
       `, [id])
@@ -157,9 +157,9 @@ export class AdminService {
       if (id && orgAncestors(input.parentId, access.org).some(item => item.id === id)) {
         throw new BadRequestException('A unidade não pode ficar subordinada a ela mesma.')
       }
-      if (id) await db.query('UPDATE hammer_pilot.units SET name = $1, code = $2, parent_id = $3 WHERE id = $4',
+      if (id) await db.query('UPDATE hammer_one.units SET name = $1, code = $2, parent_id = $3 WHERE id = $4',
         [input.name, input.code, input.parentId || null, id])
-      else await db.query('INSERT INTO hammer_pilot.units (name, code, parent_id, id, type) VALUES ($1,$2,$3,$4,$5)',
+      else await db.query('INSERT INTO hammer_one.units (name, code, parent_id, id, type) VALUES ($1,$2,$3,$4,$5)',
         [input.name, input.code, input.parentId || null, randomUUID(), input.type])
       await audit(db, actor, 'organization', id ? 'Unidade atualizada' : 'Unidade cadastrada', input.name)
     })
@@ -179,7 +179,7 @@ export class AdminService {
         access.users.some(item => item.active && item.organizationId === id))) {
         throw new ConflictException('A unidade ainda possui contas ou unidades subordinadas ativas.')
       }
-      await db.query('UPDATE hammer_pilot.units SET active = $1 WHERE id = $2', [active, id])
+      await db.query('UPDATE hammer_one.units SET active = $1 WHERE id = $2', [active, id])
       await audit(db, actor, 'organization', active ? 'Unidade reativada' : 'Unidade desativada', unit.name)
     })
   }

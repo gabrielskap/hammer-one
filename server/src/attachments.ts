@@ -19,7 +19,7 @@ export function storageDir() {
 async function recordAccess(db: PoolClient, access: DirectoryAccess, recordId: string) {
   const { rows: [row] } = await db.query<{ book: BookId; projectId: string; ownerId: string; scopeUnitId: string; title: string; status: string }>(`
     SELECT book, COALESCE(project_id, '') AS "projectId", owner_id AS "ownerId", unit_id AS "scopeUnitId", title, status
-    FROM hammer_pilot.work_records WHERE id = $1 AND archived_at IS NULL
+    FROM hammer_one.work_records WHERE id = $1 AND archived_at IS NULL
   `, [recordId])
   if (!row) {
     requireAccess(access.admin)
@@ -49,7 +49,7 @@ export class AttachmentsService {
       const { rows } = await db.query<{ id: string; fileName: string; contentType: string; sizeBytes: number; uploadedAt: Date; uploadedBy: string }>(`
         SELECT a.id, a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes", a.uploaded_at AS "uploadedAt",
           u.name AS "uploadedBy"
-        FROM hammer_pilot.attachments a JOIN hammer_pilot.users u ON u.id = a.uploaded_by
+        FROM hammer_one.attachments a JOIN hammer_one.users u ON u.id = a.uploaded_by
         WHERE a.record_id = $1 AND a.archived_at IS NULL ORDER BY a.uploaded_at DESC
       `, [recordId])
       return { attachments: rows.map(row => ({ ...row, uploadedAt: row.uploadedAt.toISOString() })), canUpload: record.canUpdate }
@@ -70,7 +70,7 @@ export class AttachmentsService {
         requireAccess(record.canUpdate)
         const sha256 = createHash('sha256').update(content).digest('hex')
         await db.query(`
-          INSERT INTO hammer_pilot.attachments (id, record_id, file_name, content_type, size_bytes, sha256, uploaded_by)
+          INSERT INTO hammer_one.attachments (id, record_id, file_name, content_type, size_bytes, sha256, uploaded_by)
           VALUES ($1,$2,$3,$4,$5,$6,$7)
         `, [id, recordId, file.fileName, file.contentType, content.length, sha256, actor.id])
         await audit(db, actor, 'records', 'Anexo incluído', `${record.row.title} · ${file.fileName}`, { recordId })
@@ -88,7 +88,7 @@ export class AttachmentsService {
       const access = authorize(await readDirectory(db), actor)
       const { rows: [file] } = await db.query<{ recordId: string; fileName: string; contentType: string; sha256: string }>(`
         SELECT record_id AS "recordId", file_name AS "fileName", content_type AS "contentType", sha256
-        FROM hammer_pilot.attachments WHERE id = $1 AND archived_at IS NULL
+        FROM hammer_one.attachments WHERE id = $1 AND archived_at IS NULL
       `, [attachmentId])
       if (!file) throw new NotFoundException('Anexo não encontrado.')
       requireAccess((await recordAccess(db, access, file.recordId)).canRead)
@@ -101,12 +101,12 @@ export class AttachmentsService {
   async archive(actor: Actor, attachmentId: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       const { rows: [file] } = await db.query<{ recordId: string; fileName: string }>(`
-        SELECT record_id AS "recordId", file_name AS "fileName" FROM hammer_pilot.attachments WHERE id = $1 AND archived_at IS NULL FOR UPDATE
+        SELECT record_id AS "recordId", file_name AS "fileName" FROM hammer_one.attachments WHERE id = $1 AND archived_at IS NULL FOR UPDATE
       `, [attachmentId])
       if (!file) throw new NotFoundException('Anexo não encontrado.')
       const record = await recordAccess(db, access, file.recordId)
       requireAccess(record.canUpdate)
-      await db.query('UPDATE hammer_pilot.attachments SET archived_at = now() WHERE id = $1', [attachmentId])
+      await db.query('UPDATE hammer_one.attachments SET archived_at = now() WHERE id = $1', [attachmentId])
       await audit(db, actor, 'records', 'Anexo removido', `${record.row.title} · ${file.fileName}`, { recordId: file.recordId })
     })
   }

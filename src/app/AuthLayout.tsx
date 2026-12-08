@@ -16,12 +16,12 @@ import {
   Sun,
 } from 'lucide-react'
 import { Modal } from '../ui/components'
+import { Brand } from './Brand'
 import { useTheme } from './theme'
 
 type TrustTab = 'security' | 'company'
 
 type AuthLayoutProps = {
-  mode: 'pilot' | 'demo'
   /** Rótulo do ambiente exibido no cartão (ex.: Homologação). Sem rótulo, o chip não aparece. */
   environment?: string
   headline: string
@@ -74,14 +74,6 @@ const companyPillars = [
   },
 ] as const
 
-function BrandLogo({ adaptive = false }: { adaptive?: boolean }) {
-  const base = import.meta.env.BASE_URL
-  return <div className={`brand ${adaptive ? 'brand-adaptive' : ''}`}>
-    {adaptive && <img className="brand-color" src={`${base}hammer-consult-color.png`} alt="Hammer Consult" />}
-    <img className="brand-white" src={`${base}hammer-consult-white.png`} alt="Hammer Consult" />
-  </div>
-}
-
 function HexagonPattern() {
   return <svg className="auth-hex-art" viewBox="0 0 680 820" fill="none" aria-hidden="true">
     <defs>
@@ -121,7 +113,6 @@ function HexagonPattern() {
 }
 
 export function AuthLayout({
-  mode,
   environment,
   headline,
   subtitle,
@@ -140,7 +131,7 @@ export function AuthLayout({
     <section className="login-brand-panel" aria-label="Credibilidade institucional Hammer Consult">
       <HexagonPattern />
       <header className="auth-brand-top">
-        <BrandLogo />
+        <Brand />
         <span className="auth-status-pill">
           <span className="auth-status-dot" aria-hidden="true" />
           {badgeText}
@@ -211,7 +202,7 @@ export function AuthLayout({
     <section className="login-main">
       <div className="auth-main-topbar">
         <div className="auth-mobile-header">
-          <div className="login-form-brand"><BrandLogo adaptive /></div>
+          <div className="login-form-brand"><Brand adaptive /></div>
           <span className="auth-mobile-trust">Desde 2015 · Porto Alegre/RS</span>
         </div>
         <div className="auth-main-utilities">
@@ -235,7 +226,7 @@ export function AuthLayout({
               <Lock size={13} aria-hidden="true" />
               {cardEyebrow}
             </span>
-            {environment && <span className={`auth-env-chip ${mode === 'pilot' ? 'is-pilot' : 'is-demo'}`}>
+            {environment && <span className="auth-env-chip">
               {environment}
             </span>}
           </div>
@@ -277,9 +268,7 @@ export function AuthLayout({
           <div className="auth-support-block">
             <h3>Postura de segurança</h3>
             <p>
-              {mode === 'pilot'
-                ? 'O Hammer One protege sessões com cookies HttpOnly revogáveis, hashing Argon2id para credenciais locais, autenticação corporativa OpenID Connect (PKCE S256) e controle de acesso RBAC/ABAC com registro em auditoria.'
-                : 'O modo de demonstração executa localmente no navegador com dados fictícios para avaliação funcional de módulos, permissões e fluxos corporativos.'}
+              {'O Hammer One protege sessões com cookies HttpOnly revogáveis, hashing Argon2id para credenciais locais, autenticação corporativa OpenID Connect (PKCE S256) e controle de acesso RBAC/ABAC com registro em auditoria.'}
             </p>
           </div>
 

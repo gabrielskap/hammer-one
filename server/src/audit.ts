@@ -33,7 +33,7 @@ export class AuditService {
       const zone = access.settings.timeZone
       const { rows } = await db.query<Omit<Activity, 'at'> & { at: Date }>(`
         SELECT e.id::text, e.title, e.detail || ' · ' || u.name AS detail, e.category, e.at
-        FROM hammer_pilot.audit_events e JOIN hammer_pilot.users u ON e.actor_id = u.id
+        FROM hammer_one.audit_events e JOIN hammer_one.users u ON e.actor_id = u.id
         WHERE ($1::text IS NULL OR e.category = $1)
           AND ($2::date IS NULL OR e.at >= ($2::date::timestamp AT TIME ZONE $5))
           AND ($3::date IS NULL OR e.at < (($3::date + 1)::timestamp AT TIME ZONE $5))

@@ -1,14 +1,46 @@
 import { describe, expect, it } from 'vitest'
-import { importHistoryStorageKey, readImportHistory, recordImportSimulation } from '../../api/import-history'
-import { importSources, previewImport } from './preview'
+import { previewImport, type ImportSource } from './preview'
 
-describe('simulação de importação', () => {
+// Origens de teste para a validação da prévia.
+const importSources: ImportSource[] = [
+  {
+    id: 'unidades-csv',
+    label: 'Unidades fictícias (CSV)',
+    detail: 'Exemplo de uma planilha de unidades e centros de custo.',
+    columns: ['codigo_unidade', 'nome_unidade', 'observacao'],
+    defaultMapping: { code: 'codigo_unidade', name: 'nome_unidade', description: 'observacao' },
+    rows: [
+      { codigo_unidade: 'UNI-101', nome_unidade: 'Núcleo Primavera', observacao: 'Unidade demonstrativa' },
+      { codigo_unidade: 'CC-150', nome_unidade: 'Apoio Regional', observacao: 'Centro de custo de exemplo' },
+      { codigo_unidade: ' cc-150 ', nome_unidade: 'Apoio Regional II', observacao: 'Código repetido no exemplo' },
+      { codigo_unidade: 'UNI-020', nome_unidade: 'Núcleo Horizonte', observacao: 'Outra unidade demonstrativa' },
+      { codigo_unidade: 'UNI-251', nome_unidade: '', observacao: 'Linha com campo obrigatório vazio' },
+    ],
+    destinationCodes: ['UNI-020'],
+  },
+  {
+    id: 'servicos-json',
+    label: 'Serviços fictícios (JSON)',
+    detail: 'Exemplo de um catálogo de serviços com campos em JSON.',
+    columns: ['reference', 'title', 'summary'],
+    defaultMapping: { code: 'reference', name: 'title', description: 'summary' },
+    rows: [
+      { reference: 'SERV-101', title: 'Inventário demonstrativo', summary: 'Serviço de exemplo' },
+      { reference: 'SERV-005', title: 'Acompanhamento de chamados', summary: 'Serviço fictício já conhecido' },
+      { reference: '', title: 'Organização documental', summary: 'Linha sem código de referência' },
+      { reference: 'SERV-110', title: 'Revisão de materiais', summary: 'Serviço de exemplo' },
+    ],
+    destinationCodes: ['SERV-005'],
+  },
+]
+
+describe('prévia de importação', () => {
   it('contabiliza linhas válidas, duplicadas na origem e no destino e campos obrigatórios vazios', () => {
     const source = importSources[0]
     const result = previewImport(source, source.defaultMapping)
     expect(result.summary).toEqual({ valid: 2, duplicate: 2, invalid: 1 })
     expect(result.rows[2]).toMatchObject({ status: 'duplicate', note: 'Código repetido na origem.' })
-    expect(result.rows[3]).toMatchObject({ status: 'duplicate', note: 'Código presente no destino fictício.' })
+    expect(result.rows[3]).toMatchObject({ status: 'duplicate', note: 'Código já cadastrado no destino.' })
     expect(result.rows[4]).toMatchObject({ status: 'invalid', note: expect.stringContaining('Nome') })
   })
 
@@ -21,20 +53,4 @@ describe('simulação de importação', () => {
     expect(() => previewImport(source, { ...mapping, description: mapping.name })).toThrow('Use cada coluna de origem em apenas um campo')
   })
 
-  it('registra apenas metadados da simulação e recupera o histórico local', async () => {
-    const values = new Map<string, string>([[importHistoryStorageKey, '{registro incompleto']])
-    const storage = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => { values.set(key, value) },
-    }
-    expect(readImportHistory(storage)).toEqual([])
-
-    const summary = { valid: 2, duplicate: 1, invalid: 1 }
-    await recordImportSimulation(storage, { sourceLabel: 'Origem A', actorName: 'Conta demo', summary })
-    await recordImportSimulation(storage, { sourceLabel: 'Origem B', actorName: 'Conta demo', summary })
-    expect(readImportHistory(storage)).toEqual([
-      { id: expect.any(String), createdAt: expect.any(String), sourceLabel: 'Origem B', actorName: 'Conta demo', summary },
-      { id: expect.any(String), createdAt: expect.any(String), sourceLabel: 'Origem A', actorName: 'Conta demo', summary },
-    ])
-  })
 })

@@ -20,37 +20,11 @@ export type ImportSource = {
   destinationCodes: string[]
 }
 
-export const importSources: ImportSource[] = [
-  {
-    id: 'unidades-csv',
-    label: 'Unidades fictícias (CSV)',
-    detail: 'Exemplo de uma planilha de unidades e centros de custo.',
-    columns: ['codigo_unidade', 'nome_unidade', 'observacao'],
-    defaultMapping: { code: 'codigo_unidade', name: 'nome_unidade', description: 'observacao' },
-    rows: [
-      { codigo_unidade: 'UNI-101', nome_unidade: 'Núcleo Primavera', observacao: 'Unidade demonstrativa' },
-      { codigo_unidade: 'CC-150', nome_unidade: 'Apoio Regional', observacao: 'Centro de custo de exemplo' },
-      { codigo_unidade: ' cc-150 ', nome_unidade: 'Apoio Regional II', observacao: 'Código repetido no exemplo' },
-      { codigo_unidade: 'UNI-020', nome_unidade: 'Núcleo Horizonte', observacao: 'Outra unidade demonstrativa' },
-      { codigo_unidade: 'UNI-251', nome_unidade: '', observacao: 'Linha com campo obrigatório vazio' },
-    ],
-    destinationCodes: ['UNI-020'],
-  },
-  {
-    id: 'servicos-json',
-    label: 'Serviços fictícios (JSON)',
-    detail: 'Exemplo de um catálogo de serviços com campos em JSON.',
-    columns: ['reference', 'title', 'summary'],
-    defaultMapping: { code: 'reference', name: 'title', description: 'summary' },
-    rows: [
-      { reference: 'SERV-101', title: 'Inventário demonstrativo', summary: 'Serviço de exemplo' },
-      { reference: 'SERV-005', title: 'Acompanhamento de chamados', summary: 'Serviço fictício já conhecido' },
-      { reference: '', title: 'Organização documental', summary: 'Linha sem código de referência' },
-      { reference: 'SERV-110', title: 'Revisão de materiais', summary: 'Serviço de exemplo' },
-    ],
-    destinationCodes: ['SERV-005'],
-  },
-]
+/** Origem vazia, antes de o usuário abrir um arquivo. */
+export const emptyImportSource: ImportSource = {
+  id: 'none', label: 'Nenhum arquivo', detail: '', columns: [], rows: [], destinationCodes: [],
+  defaultMapping: { code: '', name: '', description: '' },
+}
 
 export const importStatuses = {
   valid: 'Válida',
@@ -116,7 +90,7 @@ export function previewImport(source: ImportSource, mapping: ImportMapping, limi
     }
     if (destination.has(code) || seen.has(code)) {
       summary.duplicate += 1
-      const note = destination.has(code) ? limits ? 'Código já cadastrado no destino.' : 'Código presente no destino fictício.' : 'Código repetido na origem.'
+      const note = destination.has(code) ? 'Código já cadastrado no destino.' : 'Código repetido na origem.'
       return { ...row, status: 'duplicate', note }
     }
     seen.add(code)

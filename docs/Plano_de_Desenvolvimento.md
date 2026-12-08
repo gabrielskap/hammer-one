@@ -9,7 +9,7 @@ A análise do repositório (commit `e0828c4`, documento "Hammer One — O que fa
 3. **API**: módulo NestJS `server/src/<dominio>/` com rotas paginadas. Escritas passam por `writeWithAccess`, `requireAccess` e `audit` (`server/src/directory.ts`).
 4. **Permissão**: recurso e ações em `src/domain/catalog.ts`, com escopo via `orgAttributes`/`projectTarget` (`src/domain/access.ts`, `src/domain/projects.ts`).
 5. **Interface**: `src/features/<dominio>/`, reutilizando `src/ui/components.tsx` e `src/features/admin/Table.tsx`, com consultas próprias no `src/api/pilot-client.ts`.
-6. **Testes**: unitários no domínio (Vitest), cenário em `server/test/pilot.integration.test.mjs` e fluxo E2E em `e2e/`.
+6. **Testes**: unitários no domínio (Vitest), cenário de API e navegador em `server/test/pilot.integration.test.mjs`.
 7. **Migração de dados**: registros do `book` correspondente em `work_records` → tabela nova. Depois, remover o `book` de `src/domain/books.ts`.
 
 ---
@@ -79,7 +79,7 @@ Cada área entra só depois que a Hammer confirmar o escopo, seguindo o padrão 
 
 ## Contínuo
 - Atualizar `docs/Documentacao_Hammer_One.md` e o README a cada fase.
-- Concentrar regras em `src/domain` para reduzir a duplicação com `src/api/mock.ts`. Avaliar aposentar o demo local após a Fase 1.
+- Concentrar regras em `src/domain`, compartilhadas entre interface e API. (A demonstração local foi aposentada.)
 
 ## Decisões da Hammer que bloqueiam fases
 | Bloqueia | Decisão |
@@ -92,7 +92,7 @@ Cada área entra só depois que a Hammer confirmar o escopo, seguindo o padrão 
 | F6 | Quais áreas permanecem no escopo |
 
 ## Verificação (em toda entrega)
-- `npm run typecheck`, `npm test`, `npm run api:build`, `npm run test:e2e`, `npm run test:pilot` (com `HAMMER_PILOT_TEST_DATABASE_URL`), verdes no CI.
+- `npm run typecheck`, `npm test`, `npm run api:build`, `npm run build`, `npm run test:pilot` (com `HAMMER_PILOT_TEST_DATABASE_URL`), verdes no CI.
 - Cenário de integração novo cobrindo escopo por unidade, permissão negada (403), conflito de versão (409) e auditoria.
 - Roteiro manual de homologação (como os do README) executado pelo responsável da área antes de fechar o portão.
 

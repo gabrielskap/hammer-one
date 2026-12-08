@@ -1,8 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { useState } from 'react'
-import { api, auditKey, useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { api, auditKey, useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import { useApp } from '../../app/context'
 import { requestTarget } from '../../domain/requests'
 import type { Activity, Approval, RequestDecision } from '../../domain/model'
@@ -36,14 +36,14 @@ const auditLabels = {
   payroll: 'Folha',
 }
 
-/** No piloto a auditoria é paginada no servidor, com período e exportação; na demonstração usa o histórico local. */
-function PilotAuditList({ filter, timeZone }: { filter: string; timeZone: string }) {
+/** Auditoria paginada no servidor, com período e exportação. */
+function AuditList({ filter, timeZone }: { filter: string; timeZone: string }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const query = { category: filter === 'all' ? undefined : filter, from: from || undefined, to: to || undefined }
   const pages = useInfiniteQuery({
     queryKey: [...auditKey, query],
-    queryFn: ({ pageParam }) => pilotClient.auditPage({ ...query, before: pageParam }),
+    queryFn: ({ pageParam }) => apiClient.auditPage({ ...query, before: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: page => page.next,
     networkMode: 'always',
@@ -53,7 +53,7 @@ function PilotAuditList({ filter, timeZone }: { filter: string; timeZone: string
     <div className="filter-line">
       <Field label="De"><input type="date" max={to || undefined} value={from} onChange={event => setFrom(event.target.value)} /></Field>
       <Field label="Até"><input type="date" min={from || undefined} value={to} onChange={event => setTo(event.target.value)} /></Field>
-      <a className="button button-outline self-end" href={pilotClient.auditExportUrl(query)} download>
+      <a className="button button-outline self-end" href={apiClient.auditExportUrl(query)} download>
         <Download size={16} /> Exportar CSV
       </a>
     </div>
@@ -68,39 +68,35 @@ function PilotAuditList({ filter, timeZone }: { filter: string; timeZone: string
 }
 
 export function Audit() {
-  const { state, mode } = useApp()
+  const { state } = useApp()
   const [filter, setFilter] = useState('all')
   return <div className="page-stack">
-    <PageHeading title={mode === 'pilot' ? 'Auditoria' : 'Auditoria local'} description={mode === 'pilot' ?
-      'Consulte quem realizou as operações registradas pela API, filtre por período e exporte o resultado.' :
-      'Veja as últimas alterações da demonstração armazenadas neste navegador.'} />
-    <div className="tabs" aria-label="Filtrar atividade">{Object.entries(auditLabels).filter(([key]) => mode === 'pilot' || !['imports', 'hours', 'finance', 'purchases', 'contracts', 'people', 'payroll'].includes(key))
+    <PageHeading title="Auditoria" description="Consulte quem realizou cada operação, filtre por período e exporte o resultado." />
+    <div className="tabs" aria-label="Filtrar atividade">{Object.entries(auditLabels)
       .map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
-    {mode === 'pilot' ? <PilotAuditList filter={filter} timeZone={state.settings.timeZone} /> :
-      <section className="panel"><ActivityList timeZone={state.settings.timeZone} events={state.activity.filter(event => filter === 'all' || event.category === filter)} /></section>}
+    <AuditList filter={filter} timeZone={state.settings.timeZone} />
   </div>
 }
 
 export function Approvals() {
-  const { state, user, can, mode } = useApp()
-  const list = useRequestList(state.approvals.filter(item => mode === 'demo' || can('approvals', 'read', requestTarget(state, item))))
+  const { state, user, can } = useApp()
+  const list = useRequestList(state.approvals.filter(item => can('approvals', 'read', requestTarget(state, item))))
   const [selected, setSelected] = useState<Approval>()
   const [notice, setNotice] = useState('')
-  const mutation = useDemoMutation(async (status: RequestDecision) => {
-    if (selected) await api.reviewApproval(user.id, selected.id, status)
+  const mutation = useWorkspaceMutation(async (status: RequestDecision) => {
+    if (selected) await api.reviewApproval(selected.id, status)
   })
   async function review(status: RequestDecision) {
     try {
       await mutation.mutateAsync(status)
       const outcome = status === 'approved' ? 'aprovada' : 'devolvida'
-      setNotice(`Solicitação ${outcome}${mode === 'demo' ? ' na demonstração' : ''}.`)
+      setNotice(`Solicitação ${outcome}.`)
       setSelected(undefined)
     } catch { /* mutation state holds the error */ }
   }
 
   return <div className="page-stack">
-    <PageHeading title="Aprovações" description={mode === 'pilot' ? 'Analise as solicitações permitidas para sua conta.' :
-      'Exercite a análise de solicitações fictícias e a restrição de autoaprovação.'} />
+    <PageHeading title="Aprovações" description='Analise as solicitações permitidas para sua conta.' />
     {notice && <Notice>{notice}</Notice>}
     <RequestListTools {...list} />
     <section className="panel table-panel">
@@ -117,7 +113,7 @@ export function Approvals() {
         })}</tbody></table></div> : <Empty title={list.selectedId ? 'Solicitação indisponível' : 'Sem solicitações'}
           description={list.selectedId ? 'Confira as solicitações disponíveis na lista de aprovações.' : 'Selecione outro status para consultar a lista.'} />}
     </section>
-    {selected && <Modal title={mode === 'pilot' ? 'Analisar solicitação' : 'Analisar solicitação demo'} description={selected.title} onClose={() => { if (!mutation.isPending) setSelected(undefined) }}>
+    {selected && <Modal title="Analisar solicitação" description={selected.title} onClose={() => { if (!mutation.isPending) setSelected(undefined) }}>
       <div className="form-body">
         {selected.description && <p className="request-description">{selected.description}</p>}
         <ErrorText error={mutation.error} />

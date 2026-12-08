@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, CircleDollarSign, Pencil, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import { billingModes, billingTermsSchema, costRateSchema, type BillingTerms, type CostRate, type ProjectFinance as Finance } from '../../domain/billing'
 import type { OrgUnit } from '../../domain/model'
 import { useApp } from '../../app/context'
@@ -22,7 +22,7 @@ function TermsEditor({ project, terms, onClose, onSaved }: { project: OrgUnit; t
     resolver: zodResolver(billingTermsSchema),
     defaultValues: terms ?? { clientName: '', contractRef: '', billingMode: 'ust', unitPrice: '', startsOn: '', endsOn: '' },
   })
-  const save = useDemoMutation((values: BillingTerms) => pilotClient.saveBillingTerms(project.id, values), [financeKey(project.id)])
+  const save = useWorkspaceMutation((values: BillingTerms) => apiClient.saveBillingTerms(project.id, values), [financeKey(project.id)])
   return <Modal title="Condições de cobrança" description={`${project.name} · base para valorar as medições aprovadas.`} onClose={() => { if (!save.isPending) onClose() }}>
     <form className="form-body" noValidate onSubmit={handleSubmit(values => save.mutate(values, { onSuccess: onSaved }))}>
       <div className="form-grid">
@@ -45,7 +45,7 @@ function CostRateEditor({ people, onClose }: { people: { id: string; name: strin
   const { register, handleSubmit, formState: { errors } } = useForm<CostRate>({
     resolver: zodResolver(costRateSchema), defaultValues: { userId: people[0]?.id ?? '', validFrom: '', hourlyCost: '' },
   })
-  const save = useDemoMutation((rate: CostRate) => pilotClient.saveCostRate(rate), [costRatesKey, ['project-finance']])
+  const save = useWorkspaceMutation((rate: CostRate) => apiClient.saveCostRate(rate), [costRatesKey, ['project-finance']])
   return <Modal title="Custo-hora" description="Vale a partir da data informada, até a próxima vigência cadastrada para a pessoa." onClose={() => { if (!save.isPending) onClose() }}>
     <form className="form-body" noValidate onSubmit={handleSubmit(rate => save.mutate(rate, { onSuccess: onClose }))}>
       <div className="form-grid">
@@ -78,18 +78,18 @@ function Summary({ summary, names }: { summary: NonNullable<Finance['summary']>;
   </>
 }
 
-/** Fase 1 (regras provisórias): condições de cobrança, aprovação de horas e medições, e margem do projeto. Disponível no piloto. */
+/** Fase 1 (regras provisórias): condições de cobrança, aprovação de horas e medições, e margem do projeto. */
 export function ProjectFinance({ project }: { project: OrgUnit }) {
   const { state } = useApp()
-  const finance = useQuery({ queryKey: financeKey(project.id), queryFn: () => pilotClient.projectFinance(project.id), networkMode: 'always' })
-  const rates = useQuery({ queryKey: costRatesKey, queryFn: pilotClient.costRates, networkMode: 'always', retry: false })
+  const finance = useQuery({ queryKey: financeKey(project.id), queryFn: () => apiClient.projectFinance(project.id), networkMode: 'always' })
+  const rates = useQuery({ queryKey: costRatesKey, queryFn: apiClient.costRates, networkMode: 'always', retry: false })
   const [editingTerms, setEditingTerms] = useState(false)
   const [editingRate, setEditingRate] = useState(false)
   const [notice, setNotice] = useState('')
   const related = [financeKey(project.id)]
-  const review = useDemoMutation((input: { id: string; status: 'approved' | 'returned' }) =>
-    pilotClient.reviewHours(project.id, input.id, input.status), related)
-  const approve = useDemoMutation((id: string) => pilotClient.approveMeasurement(id), related)
+  const review = useWorkspaceMutation((input: { id: string; status: 'approved' | 'returned' }) =>
+    apiClient.reviewHours(project.id, input.id, input.status), related)
+  const approve = useWorkspaceMutation((id: string) => apiClient.approveMeasurement(id), related)
   const names = new Map(state.users.map(user => [user.id, user.name]))
   const data = finance.data
 

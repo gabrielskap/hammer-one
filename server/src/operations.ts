@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { activeDate } from '../../src/domain/access'
 import { bookArea, bookDefinition, bookResource, projectHoursBook, workspaceBooks, projectBooks } from '../../src/domain/books'
-import type { Approval, DemoState, RequestDecision, RequestInput, Settings, WorkRecord, WorkRecordInput } from '../../src/domain/model'
+import type { Approval, WorkspaceState, RequestDecision, RequestInput, Settings, WorkRecord, WorkRecordInput } from '../../src/domain/model'
 import { requestTarget } from '../../src/domain/requests'
 import { canReadWorkRecord, workRecordTarget } from '../../src/domain/work-records'
 import { projectTarget } from '../../src/domain/projects'
@@ -16,7 +16,7 @@ import type { Actor } from './security'
 
 const books = [...workspaceBooks, ...projectBooks.filter(book => book !== projectHoursBook), 'relatorios.metas' as const]
 
-export async function readOperations(db: PoolClient, access: DirectoryAccess, projectPlans: DemoState['projectPlans']) {
+export async function readOperations(db: PoolClient, access: DirectoryAccess, projectPlans: WorkspaceState['projectPlans']) {
   const scope = { users: access.users, org: access.org, projectPlans, settings: access.settings }
   const visibleBooks = books.filter(book => access.settings.enabledAreas.includes(bookArea(book)) &&
     access.hasAction(bookArea(book), 'read') && access.hasAction(bookResource(book), 'read'))
@@ -24,11 +24,11 @@ export async function readOperations(db: PoolClient, access: DirectoryAccess, pr
     SELECT id, book, COALESCE(project_id, '') AS "projectId", unit_id AS "scopeUnitId", owner_id AS "ownerId", title, kind,
       reference, COALESCE(to_char(record_date, 'YYYY-MM-DD'), '') AS date, COALESCE(amount::text, '') AS number, status,
       detail, updated_at AS "updatedAt"
-    FROM hammer_pilot.work_records WHERE book = ANY($1::text[]) AND (project_id IS NULL OR project_id = ANY($2::text[]))
+    FROM hammer_one.work_records WHERE book = ANY($1::text[]) AND (project_id IS NULL OR project_id = ANY($2::text[]))
       AND archived_at IS NULL
     ORDER BY updated_at DESC, id
   `, [visibleBooks, projectPlans.map(plan => plan.projectId)]) : { rows: [] }
-  const records = rows.filter(row => canReadWorkRecord(scope, access.can, row, 'pilot'))
+  const records = rows.filter(row => canReadWorkRecord(scope, access.can, row))
     .map(row => ({ ...row, updatedAt: row.updatedAt.toISOString() }))
   const writable = visibleBooks.filter(book => access.hasAction(bookResource(book), 'create') || access.hasAction(bookResource(book), 'update'))
   const activeProjects = projectPlans.filter(plan => access.org.some(unit => unit.id === plan.projectId && unit.active))
@@ -51,13 +51,13 @@ export async function readOperations(db: PoolClient, access: DirectoryAccess, pr
     await db.query<Omit<Approval, 'reviewedAt'> & { reviewedAt: Date | null }>(`
       SELECT r.id, r.title, r.description, r.owner_id AS "ownerId", r.unit_id AS "organizationId", u.name AS team,
         to_char(r.opened_on, 'YYYY-MM-DD') AS date, r.status, r.reviewed_at AS "reviewedAt"
-      FROM hammer_pilot.internal_requests r JOIN hammer_pilot.units u ON u.id = r.unit_id
+      FROM hammer_one.internal_requests r JOIN hammer_one.units u ON u.id = r.unit_id
       WHERE $1::boolean OR r.owner_id = $2
       ORDER BY r.created_at DESC, r.id
     `, [seeApprovals, access.user.id]) : { rows: [] }
   const approvals = requests.filter(row => (seeOwnRequests && row.ownerId === access.user.id) || access.can('approvals', 'read', requestTarget(scope, row)))
     .map(row => ({ ...row, reviewedAt: row.reviewedAt?.toISOString() }))
-  const { rows: [seen] } = await db.query<{ at: Date }>('SELECT last_seen AS at FROM hammer_pilot.notification_reads WHERE user_id=$1',
+  const { rows: [seen] } = await db.query<{ at: Date }>('SELECT last_seen AS at FROM hammer_one.notification_reads WHERE user_id=$1',
     [access.user.id])
   return { records, approvals, selectable, notificationsSeenAt: seen?.at.toISOString() }
 }
@@ -69,7 +69,7 @@ export class OperationsService {
   async saveSettings(actor: Actor, settings: Settings) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       requireAccess(access.can('settings', 'read') && access.can('settings', 'update'))
-      await db.query('UPDATE hammer_pilot.workspace_settings SET workspace_name=$1,time_zone=$2,enabled_areas=$3 WHERE singleton',
+      await db.query('UPDATE hammer_one.workspace_settings SET workspace_name=$1,time_zone=$2,enabled_areas=$3 WHERE singleton',
         [settings.workspaceName, settings.timeZone, [...new Set(settings.enabledAreas)]])
       await audit(db, actor, 'settings', 'Configurações atualizadas', settings.workspaceName)
     })
@@ -80,7 +80,7 @@ export class OperationsService {
       const { rows: [current] } = await db.query<{ book: WorkRecord['book']; projectId: string; ownerId: string; scopeUnitId: string; title: string; approved: boolean }>(`
         SELECT book, COALESCE(project_id, '') AS "projectId", owner_id AS "ownerId", unit_id AS "scopeUnitId", title,
           coalesce(measurement_status = 'approved', false) AS approved
-        FROM hammer_pilot.work_records WHERE id=$1 AND archived_at IS NULL FOR UPDATE
+        FROM hammer_one.work_records WHERE id=$1 AND archived_at IS NULL FOR UPDATE
       `, [id])
       if (!current || !books.some(book => book === current.book)) {
         requireAccess(access.admin)
@@ -93,7 +93,7 @@ export class OperationsService {
       const target = workRecordTarget(accessWithProjects(access), current)
       requireArea(access, area, project?.target ?? target)
       requireAccess(access.can(resource, 'read', target) && access.can(resource, 'update', target))
-      await db.query('UPDATE hammer_pilot.work_records SET archived_at=now(), updated_at=now() WHERE id=$1', [id])
+      await db.query('UPDATE hammer_one.work_records SET archived_at=now(), updated_at=now() WHERE id=$1', [id])
       await audit(db, actor, 'records', 'Registro arquivado', `${bookDefinition(current.book).title} · ${current.title}`,
         { projectId: current.projectId || undefined, recordId: id })
     })
@@ -111,7 +111,7 @@ export class OperationsService {
       const current = id ? (await db.query<{ ownerId: string; scopeUnitId: string; updatedAt: Date; approved: boolean }>(`
         SELECT owner_id AS "ownerId", unit_id AS "scopeUnitId", updated_at AS "updatedAt",
           coalesce(measurement_status = 'approved', false) AS approved
-        FROM hammer_pilot.work_records
+        FROM hammer_one.work_records
         WHERE id=$1 AND book=$2 AND project_id IS NOT DISTINCT FROM $3::text AND archived_at IS NULL FOR UPDATE
       `, [id, input.book, input.projectId || null])).rows[0] : undefined
       if (id && !current) {
@@ -138,11 +138,11 @@ export class OperationsService {
       const values = [input.title, input.kind, input.reference, input.date || null,
         bookDefinition(input.book).number ? input.number : null, input.status, input.detail, ownerId, scopeUnitId, recordId]
       if (id) await db.query(`
-        UPDATE hammer_pilot.work_records SET title=$1, kind=$2, reference=$3, record_date=$4, amount=$5,
+        UPDATE hammer_one.work_records SET title=$1, kind=$2, reference=$3, record_date=$4, amount=$5,
           status=$6, detail=$7, owner_id=$8, unit_id=$9, updated_at=now() WHERE id=$10
       `, values)
       else await db.query(`
-        INSERT INTO hammer_pilot.work_records (title,kind,reference,record_date,amount,status,detail,owner_id,unit_id,id,book,project_id,
+        INSERT INTO hammer_one.work_records (title,kind,reference,record_date,amount,status,detail,owner_id,unit_id,id,book,project_id,
           measurement_status)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
       `, [...values, input.book, input.projectId || null, input.book === 'projetos.medicoes' ? 'draft' : null])
@@ -158,7 +158,7 @@ export class OperationsService {
       const requestId = randomUUID()
       const date = activeDate(access.settings.timeZone)
       await db.query(`
-        INSERT INTO hammer_pilot.internal_requests (id,title,description,owner_id,unit_id,opened_on) VALUES ($1,$2,$3,$4,$5,$6)
+        INSERT INTO hammer_one.internal_requests (id,title,description,owner_id,unit_id,opened_on) VALUES ($1,$2,$3,$4,$5,$6)
       `, [requestId, input.title, input.description, actor.id, access.user.organizationId, date])
       await audit(db, actor, 'requests', 'Solicitação enviada', input.title, { requestId })
     })
@@ -168,7 +168,7 @@ export class OperationsService {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       const { rows: [request] } = await db.query<Pick<Approval, 'title' | 'ownerId' | 'organizationId' | 'status'>>(`
         SELECT title, owner_id AS "ownerId", unit_id AS "organizationId", status
-        FROM hammer_pilot.internal_requests WHERE id=$1 FOR UPDATE
+        FROM hammer_one.internal_requests WHERE id=$1 FOR UPDATE
       `, [requestId])
       if (!request) {
         requireAccess(access.admin)
@@ -177,7 +177,7 @@ export class OperationsService {
       const target = requestTarget(access, request)
       requireAccess(access.can('approvals', 'read', target) && access.can('approvals', 'approve', target))
       if (request.status !== 'pending') throw new ConflictException('Esta solicitação já foi analisada.')
-      await db.query('UPDATE hammer_pilot.internal_requests SET status=$1, reviewed_at=now(), reviewed_by=$2 WHERE id=$3',
+      await db.query('UPDATE hammer_one.internal_requests SET status=$1, reviewed_at=now(), reviewed_by=$2 WHERE id=$3',
         [decision, actor.id, requestId])
       await audit(db, actor, 'approvals', decision === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title, { requestId })
       const owner = access.users.find(user => user.id === request.ownerId)
@@ -191,8 +191,8 @@ export class OperationsService {
   async markNotifications(actor: Actor, seenThrough: string) {
     await writeWithAccess(this.database.pool, actor, async db => {
       await db.query(`
-        INSERT INTO hammer_pilot.notification_reads (user_id,last_seen) VALUES ($1,least($2::timestamptz, now()))
-        ON CONFLICT (user_id) DO UPDATE SET last_seen=greatest(hammer_pilot.notification_reads.last_seen, excluded.last_seen)
+        INSERT INTO hammer_one.notification_reads (user_id,last_seen) VALUES ($1,least($2::timestamptz, now()))
+        ON CONFLICT (user_id) DO UPDATE SET last_seen=greatest(hammer_one.notification_reads.last_seen, excluded.last_seen)
       `, [actor.id, seenThrough])
     })
   }

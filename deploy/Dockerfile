@@ -12,7 +12,7 @@ COPY server ./server
 RUN npm run api:build && npm run build
 
 FROM node:22-alpine AS runtime
-ENV NODE_ENV=production HAMMER_PILOT_HOST=0.0.0.0 HAMMER_PILOT_PORT=4301 HAMMER_LOG_FORMAT=json
+ENV NODE_ENV=production HAMMER_HOST=0.0.0.0 HAMMER_PORT=4301 HAMMER_LOG_FORMAT=json
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -26,6 +26,6 @@ RUN mkdir -p /var/lib/hammer-one/storage && chown -R node:node /var/lib/hammer-o
 USER node
 EXPOSE 4301
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:4301/api/pilot/health || exit 1
+  CMD wget -qO- http://127.0.0.1:4301/api/health || exit 1
 # As verificações de produção (TLS do banco, cookie seguro) ativam sozinhas quando o banco é hammer_one_producao.
 CMD ["node", "server/dist/server/src/main.js"]

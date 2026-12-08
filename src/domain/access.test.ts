@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { seed } from '../api/fixtures'
+import { seed } from '../test/fixtures'
 import { activeDate, evaluateAccess, orgAttributes, subjectAttributes } from './access'
 import type { AccessRequest } from './access'
 import type { Profile } from './model'
@@ -10,7 +10,7 @@ const user = seed.users.find(person => person.id === 'marina')!
 const subject = subjectAttributes(user, seed.org)
 const baseRequest: AccessRequest = { resource: 'financeiro.lancamentos', action: 'read', target: { department: 'finance' } }
 
-describe('política RBAC e ABAC de demonstração', () => {
+describe('política RBAC e ABAC', () => {
   it('deriva atributos da hierarquia', () => {
     expect(orgAttributes('project-01', seed.org)).toEqual({
       project: 'project-01', team: 'team-01', department: 'operations', branch: 'sao-paulo', company: 'hammer',

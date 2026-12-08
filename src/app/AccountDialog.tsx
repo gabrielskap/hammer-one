@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { pilotClient } from '../api/pilot-client'
+import { apiClient } from '../api/http-client'
 import { passwordChangeSchema } from '../domain/model'
 import { Button, ErrorText, Field, Modal, Notice } from '../ui/components'
 import { useApp } from './context'
@@ -14,13 +14,13 @@ type FormInput = z.infer<typeof formSchema>
 
 /** Dados da própria conta e troca da senha local. Contas corporativas alteram a senha no provedor. */
 export function AccountDialog({ onClose }: { onClose: () => void }) {
-  const { user, state, pilotAuth } = useApp()
+  const { user, state, authOptions } = useApp()
   const [done, setDone] = useState(false)
   const unit = state.org.find(item => item.id === user.organizationId)
   const profiles = state.profiles.filter(profile => user.profileIds.includes(profile.id)).map(profile => profile.name).join(', ')
   const { register, handleSubmit, reset, formState: { errors } } = useForm<FormInput>({ resolver: zodResolver(formSchema) })
   const change = useMutation({
-    mutationFn: (input: FormInput) => pilotClient.changePassword(input.currentPassword, input.newPassword),
+    mutationFn: (input: FormInput) => apiClient.changePassword(input.currentPassword, input.newPassword),
     networkMode: 'always',
     onSuccess: () => { reset(); setDone(true) },
   })
@@ -31,7 +31,7 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         <div><dt>Unidade</dt><dd>{unit?.name ?? '—'}</dd></div>
         {profiles && <div><dt>Perfis</dt><dd>{profiles}</dd></div>}
       </dl>
-      {pilotAuth?.password ? <form className="form-body account-password" noValidate
+      {authOptions?.password ? <form className="form-body account-password" noValidate
         onSubmit={handleSubmit(input => { setDone(false); change.mutate(input) })}>
         <h3>Alterar senha</h3>
         <p className="muted">As outras sessões abertas desta conta serão encerradas. Contas com login corporativo alteram a senha no provedor.</p>

@@ -1,4 +1,4 @@
-# Backup lógico do schema hammer_pilot para servidores Windows. Agende no Agendador de Tarefas:
+# Backup lógico do schema hammer_one para servidores Windows. Agende no Agendador de Tarefas:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File C:\hammer-one\deploy\backup\backup.ps1
 # Requer pg_dump e pg_restore no PATH. Use a conta de manutenção em HAMMER_BACKUP_URL (senha via pgpass.conf).
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $file = Join-Path $dir "hammer-one-$stamp.dump"
 
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-& pg_dump --format=custom --compress=9 --no-owner --schema=hammer_pilot --file="$file.partial" $env:HAMMER_BACKUP_URL
+& pg_dump --format=custom --compress=9 --no-owner --schema=hammer_one --file="$file.partial" $env:HAMMER_BACKUP_URL
 if ($LASTEXITCODE -ne 0) { throw 'pg_dump falhou.' }
 & pg_restore --list "$file.partial" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'O arquivo gerado não pôde ser lido pelo pg_restore.' }

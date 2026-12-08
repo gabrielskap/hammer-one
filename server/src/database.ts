@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { resolve } from 'node:path'
+import { setting } from './settings'
 
 export function databasePool() {
   const configured = process.env.HAMMER_DATABASE_URL?.trim()
@@ -33,7 +34,7 @@ export function validateProductionRuntime(required = process.argv.includes('--pr
   const vpn = process.env.HAMMER_PRODUCTION_VPN === '1' && isIP(url.hostname) === 4 &&
     /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(url.hostname)
   if (!tls && !tunnel && !vpn) throw new Error('Configure TLS verificado ou uma rota privada para o PostgreSQL de produção.')
-  if (process.env.HAMMER_PILOT_COOKIE_SECURE !== '1') throw new Error('A API de produção exige cookies seguros e acesso por HTTPS.')
+  if (setting('COOKIE_SECURE') !== '1') throw new Error('A API de produção exige cookies seguros e acesso por HTTPS.')
 }
 
 export async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>, readOnly = false) {
@@ -72,13 +73,22 @@ export function migrationFiles(names: string[]) {
 export async function migrate(pool: Pool) {
   await transaction(pool, async client => {
     await client.query('SELECT pg_advisory_xact_lock(24507001)')
-    await client.query('CREATE SCHEMA IF NOT EXISTS hammer_pilot')
-    await client.query('CREATE TABLE IF NOT EXISTS hammer_pilot.migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')
+    // Bancos criados na fase piloto usavam o schema hammer_pilot. A renomeação preserva tabelas, dados, gatilhos e permissões.
+    await client.query(`
+      DO $rename$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'hammer_pilot')
+          AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'hammer_one') THEN
+          ALTER SCHEMA hammer_pilot RENAME TO hammer_one;
+        END IF;
+      END $rename$
+    `)
+    await client.query('CREATE SCHEMA IF NOT EXISTS hammer_one')
+    await client.query('CREATE TABLE IF NOT EXISTS hammer_one.migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')
     const directory = resolve(__dirname, '../../../migrations')
     for (const { version, name } of migrationFiles(await readdir(directory))) {
-      if ((await client.query('SELECT 1 FROM hammer_pilot.migrations WHERE version = $1', [version])).rowCount) continue
+      if ((await client.query('SELECT 1 FROM hammer_one.migrations WHERE version = $1', [version])).rowCount) continue
       await client.query(await readFile(resolve(directory, name), 'utf8'))
-      await client.query('INSERT INTO hammer_pilot.migrations (version) VALUES ($1)', [version])
+      await client.query('INSERT INTO hammer_one.migrations (version) VALUES ($1)', [version])
     }
   })
 }

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download, Paperclip, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import { attachmentListSchema, attachmentMaxBytes, attachmentTypes, type AttachmentUpload } from '../../domain/attachments'
 import { Button, ErrorText, IconButton } from '../../ui/components'
 
@@ -17,18 +17,18 @@ function toBase64(file: File) {
   })
 }
 
-/** Anexos de um registro no piloto. As permissões vêm do próprio registro. */
+/** Anexos de um registro. As permissões vêm do próprio registro. */
 export function RecordAttachments({ recordId }: { recordId: string }) {
   const key = ['attachments', recordId] as const
   const input = useRef<HTMLInputElement>(null)
   const [issue, setIssue] = useState('')
   const list = useQuery({
     queryKey: key, networkMode: 'always',
-    queryFn: () => pilotClient.readJson(`records/${encodeURIComponent(recordId)}/attachments`, attachmentListSchema, 'os anexos'),
+    queryFn: () => apiClient.readJson(`records/${encodeURIComponent(recordId)}/attachments`, attachmentListSchema, 'os anexos'),
   })
-  const upload = useDemoMutation((file: AttachmentUpload) =>
-    pilotClient.write(`records/${encodeURIComponent(recordId)}/attachments`, 'POST', file), [key])
-  const remove = useDemoMutation((id: string) => pilotClient.write(`attachments/${encodeURIComponent(id)}`, 'DELETE', undefined), [key])
+  const upload = useWorkspaceMutation((file: AttachmentUpload) =>
+    apiClient.write(`records/${encodeURIComponent(recordId)}/attachments`, 'POST', file), [key])
+  const remove = useWorkspaceMutation((id: string) => apiClient.write(`attachments/${encodeURIComponent(id)}`, 'DELETE', undefined), [key])
 
   async function choose(file?: File) {
     setIssue('')
@@ -45,7 +45,7 @@ export function RecordAttachments({ recordId }: { recordId: string }) {
     {list.data.attachments.length ? <ul className="activity-list">{list.data.attachments.map(file => <li key={file.id}>
       <span><strong>{file.fileName}</strong><small>{size(file.sizeBytes)} · {file.uploadedBy}</small></span>
       <span className="row-actions">
-        <a className="icon-button" href={`/api/pilot/attachments/${encodeURIComponent(file.id)}`} aria-label={`Baixar ${file.fileName}`}
+        <a className="icon-button" href={`/api/attachments/${encodeURIComponent(file.id)}`} aria-label={`Baixar ${file.fileName}`}
           title={`Baixar ${file.fileName}`}><Download size={16} /></a>
         {list.data.canUpload && <IconButton label={`Remover ${file.fileName}`} disabled={remove.isPending}
           onClick={() => remove.mutate(file.id)}><Trash2 size={16} /></IconButton>}

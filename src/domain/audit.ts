@@ -3,7 +3,7 @@ import { eventSchema } from './model'
 
 export const auditCategories = eventSchema.shape.category.options
 
-/** Filtros da auditoria do piloto. Datas no fuso do workspace, intervalo inclusivo. */
+/** Filtros da auditoria. Datas no fuso do workspace, intervalo inclusivo. */
 export const auditQuerySchema = z.object({
   category: z.enum(auditCategories).optional(),
   from: z.iso.date().optional(),

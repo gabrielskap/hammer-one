@@ -6,10 +6,10 @@ const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 export async function testIdentityProvider(appOrigin) {
   const secret = randomUUID()
-  const clientId = 'hammer-pilot-integration'
+  const clientId = 'hammer-one-integration'
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const jwk = { ...publicKey.export({ format: 'jwk' }), use: 'sig', alg: 'RS256', kid: 'hammer-test' }
-  const callback = `${appOrigin}/api/pilot/auth/corporate/callback`
+  const callback = `${appOrigin}/api/auth/corporate/callback`
   const codes = new Map()
   let account = { sub: 'viewer-federated' }
   let issuer

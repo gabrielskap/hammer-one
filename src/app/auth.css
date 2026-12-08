@@ -383,7 +383,7 @@
   gap: 14px;
 }
 
-.pilot-password-form {
+.password-form {
   display: grid;
   gap: 14px;
 }
@@ -518,100 +518,6 @@
 .button-primary.login-submit:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--brand-green) 65%, transparent);
-}
-
-.accounts {
-  display: grid;
-  gap: 8px;
-  padding: 4px 0 0;
-}
-
-.accounts legend {
-  font-size: 12px;
-  font-weight: 680;
-  margin-bottom: 6px;
-}
-
-.account {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--surface);
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-}
-
-.account:hover {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--line));
-  background: var(--soft);
-}
-
-.account:has(input:checked) {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--mint) 48%, var(--surface));
-  box-shadow: 0 0 0 1px var(--primary);
-}
-
-.account-meta {
-  display: grid;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.account-title-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.account strong {
-  font-size: 13px;
-}
-
-.account small {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.account-role-pill {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--blue);
-  color: var(--blue-ink);
-}
-
-.account-check {
-  margin-left: auto;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--brand-green);
-  color: var(--brand-blue);
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.15s, transform 0.15s;
-  flex-shrink: 0;
-}
-
-.account:has(input:checked) .account-check {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.auth-demo-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
 }
 
 .auth-trust-strip {

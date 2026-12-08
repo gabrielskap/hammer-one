@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Circle, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
-import { useDemoMutation } from '../../api/client'
-import { pilotClient } from '../../api/pilot-client'
+import { useWorkspaceMutation } from '../../api/client'
+import { apiClient } from '../../api/http-client'
 import { contractTypes, type ContractType, type EmployeeInput } from '../../domain/people'
 import { Badge, Button, Empty, ErrorText, Field, Loading, Modal, Notice, PageHeading } from '../../ui/components'
 import { dateLabel } from '../records/Records'
@@ -35,7 +35,7 @@ function EmployeeEditor({ data, employee, onClose }: { data: Overview; employee?
     weeklyHours: employee?.weeklyHours ?? 40, pay: employee?.pay ?? '', pjCnpj: employee?.pjCnpj ?? '',
   })
   const set = (patch: Partial<typeof form>) => setForm(current => ({ ...current, ...patch }))
-  const save = useDemoMutation(() => pilotClient.write(employee ? `people/${encodeURIComponent(employee.id)}` : 'people', employee ? 'PUT' : 'POST', form), [peopleKey])
+  const save = useWorkspaceMutation(() => apiClient.write(employee ? `people/${encodeURIComponent(employee.id)}` : 'people', employee ? 'PUT' : 'POST', form), [peopleKey])
   return <Modal wide title={employee ? 'Editar cadastro funcional' : 'Nova admissão'} description="Dados de vínculo do colaborador." onClose={() => { if (!save.isPending) onClose() }}>
     <div className="form-body"><div className="form-grid">
       <Field label="Nome completo"><input maxLength={120} value={form.name} onChange={event => set({ name: event.target.value })} /></Field>
@@ -61,7 +61,7 @@ function Action({ title, fields, path, method = 'POST', onClose }: {
   title: string; fields: { name: string; label: string; type?: string }[]; path: string; method?: string; onClose: () => void
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
-  const save = useDemoMutation(() => pilotClient.write(path, method, values), [peopleKey, ['finance']])
+  const save = useWorkspaceMutation(() => apiClient.write(path, method, values), [peopleKey, ['finance']])
   return <Modal title={title} description="A operação fica registrada na auditoria." onClose={() => { if (!save.isPending) onClose() }}>
     <div className="form-body"><div className="form-grid">{fields.map(field => <Field key={field.name} label={field.label}>
       <input type={field.type ?? 'text'} value={values[field.name] ?? ''} onChange={event => setValues({ ...values, [field.name]: event.target.value })} /></Field>)}</div>
@@ -73,9 +73,9 @@ function Action({ title, fields, path, method = 'POST', onClose }: {
 
 function EmployeeCard({ data, employee }: { data: Overview; employee: Employee }) {
   const [dialog, setDialog] = useState<'edit' | 'vacation' | 'termination' | 'invoice'>()
-  const step = useDemoMutation((position: number) => pilotClient.write(`people/${encodeURIComponent(employee.id)}/admission/${position}`, 'PATCH', {}), [peopleKey])
-  const decide = useDemoMutation((input: { id: string; decision: 'approved' | 'rejected' }) =>
-    pilotClient.write(`vacations/${encodeURIComponent(input.id)}/decision`, 'PATCH', { decision: input.decision }), [peopleKey])
+  const step = useWorkspaceMutation((position: number) => apiClient.write(`people/${encodeURIComponent(employee.id)}/admission/${position}`, 'PATCH', {}), [peopleKey])
+  const decide = useWorkspaceMutation((input: { id: string; decision: 'approved' | 'rejected' }) =>
+    apiClient.write(`vacations/${encodeURIComponent(input.id)}/decision`, 'PATCH', { decision: input.decision }), [peopleKey])
   const base = `people/${encodeURIComponent(employee.id)}`
   const pendingSteps = employee.steps.filter(item => !item.done).length
   return <article className="panel page-stack">
@@ -116,7 +116,7 @@ function EmployeeCard({ data, employee }: { data: Overview; employee: Employee }
 
 /** Fase 4 (regras provisórias): cadastro CLT/PJ, admissão, férias, desligamento e NF de PJ. */
 export function PeoplePage() {
-  const overview = useQuery({ queryKey: peopleKey, networkMode: 'always', queryFn: () => pilotClient.readJson('people', overviewSchema, 'o cadastro de pessoas') })
+  const overview = useQuery({ queryKey: peopleKey, networkMode: 'always', queryFn: () => apiClient.readJson('people', overviewSchema, 'o cadastro de pessoas') })
   const [creating, setCreating] = useState(false)
   const [showTerminated, setShowTerminated] = useState(false)
   if (overview.isPending) return <Loading label="Carregando pessoas…" />
@@ -142,10 +142,10 @@ const mineSchema = z.union([
 /** Autoatendimento no portal: saldo e pedido de férias da própria pessoa (CLT com cadastro funcional vinculado à conta). */
 export function MyVacations() {
   const key = ['me', 'vacations'] as const
-  const mine = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => pilotClient.readJson('me/vacations', mineSchema, 'suas férias') })
+  const mine = useQuery({ queryKey: key, networkMode: 'always', queryFn: () => apiClient.readJson('me/vacations', mineSchema, 'suas férias') })
   const [startsOn, setStartsOn] = useState('')
   const [days, setDays] = useState('30')
-  const request = useDemoMutation(() => pilotClient.write('me/vacations', 'POST', { startsOn, days }), [key, peopleKey])
+  const request = useWorkspaceMutation(() => apiClient.write('me/vacations', 'POST', { startsOn, days }), [key, peopleKey])
   if (!mine.data?.eligible) return null
   return <section className="panel page-stack" aria-label="Minhas férias">
     <h2>Minhas férias</h2>

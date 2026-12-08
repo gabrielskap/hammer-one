@@ -3,7 +3,7 @@ import { Layers3, Save, Settings2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link, useSearchParams } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { api, useDemoMutation } from '../../api/client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { configurableAreas } from '../../app/sectors'
 import { settingsSchema } from '../../domain/model'
@@ -20,14 +20,14 @@ export function Settings() {
 }
 
 function SettingsForm({ availability }: { availability: boolean }) {
-  const { state, user, can } = useApp()
+  const { state, can } = useApp()
   const editable = can('settings', 'update')
   const [saved, setSaved] = useState(false)
   const { register, handleSubmit, formState: { errors } } = useForm<SettingsInput>({
     resolver: zodResolver(settingsSchema),
     values: state.settings,
   })
-  const mutation = useDemoMutation((input: SettingsInput) => api.saveSettings(user.id, input))
+  const mutation = useWorkspaceMutation((input: SettingsInput) => api.saveSettings(input))
 
   async function submit(input: SettingsInput) {
     setSaved(false)
