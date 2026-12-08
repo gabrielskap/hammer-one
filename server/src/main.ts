@@ -4,6 +4,8 @@ import { NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import type { NextFunction, Request, Response } from 'express'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { join, resolve, sep } from 'node:path'
 import { AdminService } from './admin'
 import { AuditService } from './audit'
 import { AttachmentsService } from './attachments'
@@ -69,31 +71,70 @@ function requestContext(request: Request, response: Response, next: NextFunction
   next()
 }
 
-/** A API só responde JSON ou CSV; nada dela deve ser exibido em frame nem interpretado como página. */
-function securityHeaders(secure: boolean) {
-  return (_request: Request, response: Response, next: NextFunction) => {
+/** A API só responde JSON ou CSV; a interface estática (quando servida pelo mesmo processo) usa a CSP do SPA. */
+function securityHeaders(secure: boolean, serveStatic: boolean) {
+  return (request: Request, response: Response, next: NextFunction) => {
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('X-Frame-Options', 'DENY')
     response.setHeader('Referrer-Policy', 'same-origin')
-    response.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
-    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    if (serveStatic && request.path !== '/api' && !request.path.startsWith('/api/')) {
+      response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+      response.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      )
+    } else {
+      response.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
+      response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    }
     if (secure) response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     next()
   }
 }
 
+function configureStaticFrontend(app: NestExpressApplication) {
+  const distDir = resolve(__dirname, '../../../../dist')
+  const indexHtml = join(distDir, 'index.html')
+  if (!existsSync(indexHtml)) {
+    throw new Error('Build do frontend não encontrado em dist/index.html para HAMMER_SERVE_STATIC=1.')
+  }
+  app.useStaticAssets(distDir, {
+    index: false,
+    setHeaders: (response: Response, filePath: string) => {
+      if (filePath.includes(`${sep}assets${sep}`)) {
+        response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      }
+    },
+  })
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      request.path !== '/api' &&
+      !request.path.startsWith('/api/') &&
+      !request.path.startsWith('/assets/')
+    ) {
+      response.setHeader('Cache-Control', 'no-cache')
+      response.sendFile(indexHtml)
+      return
+    }
+    next()
+  })
+}
+
 async function bootstrap() {
   validateProductionRuntime()
-  const port = Number(setting('PORT') ?? '4300')
+  const port = Number(setting('PORT') ?? process.env.PORT ?? '4300')
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('HAMMER_PORT inválida.')
   // Por padrão só o proxy local alcança a API. Em contêiner, HAMMER_HOST=0.0.0.0 expõe a porta à rede interna.
   const host = setting('HOST')?.trim() || '127.0.0.1'
+  const serveStatic = setting('SERVE_STATIC') === '1'
   const json = process.env.HAMMER_LOG_FORMAT === 'json' || process.argv.includes('--production')
   const logger = new ConsoleLogger({ json, logLevels: ['log', 'warn', 'error'] })
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger })
   app.disable('x-powered-by')
   if (setting('TRUST_PROXY') === '1') app.set('trust proxy', 'loopback, linklocal, uniquelocal')
-  app.use(legacyPrefix, requestContext, securityHeaders(setting('COOKIE_SECURE') === '1'))
+  app.use(legacyPrefix, requestContext, securityHeaders(setting('COOKIE_SECURE') === '1', serveStatic))
+  if (serveStatic) configureStaticFrontend(app)
   app.useBodyParser('json', { limit: '2mb' })
   app.setGlobalPrefix('api')
   app.enableShutdownHooks()
