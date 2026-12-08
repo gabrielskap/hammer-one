@@ -10,6 +10,7 @@ import { Database, transaction } from './database'
 import { assignable, audit, authorize, readDirectory, requireAccess, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
 import { readImports } from './imports'
 import { readOperations } from './operations'
+import { readCompanyProfile, readLgpdPrompt } from './settings-modules'
 import { dailyHoursLimit, hoursRecordStatus, type HoursReviewStatus } from '../../src/domain/billing'
 import { requireCurrentVersion } from './concurrency'
 import { activeProject } from './project-access'
@@ -50,6 +51,8 @@ export class ProjectsService {
           updatedAt: row.updatedAt.toISOString() }))
       const { records, approvals, selectable, notificationsSeenAt } = await readOperations(db, access, projectPlans)
       const imports = await readImports(db, access)
+      const companyProfile = await readCompanyProfile(db)
+      const lgpdPrompt = await readLgpdPrompt(db, access)
 
       const ownChain = orgAncestors(access.user.organizationId, access.org)
       const assignableUsers = access.users.filter(user => user.active && assignable(access, user))
@@ -108,7 +111,7 @@ export class ProjectsService {
         userId: actor.id,
         state: {
           version: 4, users, profiles: access.admin ? access.profiles : access.assignedProfiles, org, approvals,
-          settings: access.settings,
+          settings: access.settings, companyProfile, lgpdPrompt,
           activity, projectPlans, projectTasks, workRecords: [...workRecords, ...records], notificationsSeenAt, ...imports,
         },
       }

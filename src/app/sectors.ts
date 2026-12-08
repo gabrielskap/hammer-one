@@ -5,7 +5,7 @@ import { canReadProjectBook } from '../domain/work-records'
 import type { WorkspaceContext } from './context'
 import type { NavItem } from './navigation'
 
-type Operation = { id: string; name?: string; slug?: string; kind?: string; projectBook?: BookId }
+type Operation = { id: string; name?: string; slug?: string; kind?: string; projectBook?: BookId; icon?: NavItem['icon'] }
 type Subdivision = { name?: string; operations: Operation[] }
 type Group = { id: string; name: string; icon: NavItem['icon']; subdivisions: Subdivision[] }
 export type SectorOperation = NavItem & Operation
@@ -55,8 +55,17 @@ const groupOrder: Group[] = [
       projectRecord('projetos.medicoes'), projectRecord('projetos.custos')),
   ] },
   { id: settingsGroupId, name: 'Configurações', icon: 'settings', subdivisions: [
-    subdivision('Workspace', page('settings', 'Preferências gerais'), { id: 'settings', slug: 'disponibilidade', name: 'Disponibilidade das operações' }),
-    subdivision('Acessos e governança', page('users'), page('profiles'), page('organization'), page('audit')),
+    { operations: [
+      { id: 'settings', name: 'Preferências gerais', icon: 'sliders' },
+      { id: 'settings', slug: 'empresa', name: 'Empresa', icon: 'company' },
+      { id: 'settings', slug: 'integracoes', name: 'Integrações', icon: 'plug' },
+      { id: 'settings', slug: 'lgpd', name: 'LGPD', icon: 'lgpd' },
+      { id: 'settings', slug: 'disponibilidade', name: 'Áreas e operações', icon: 'layers' },
+      page('organization'),
+      page('users'),
+      page('profiles'),
+      page('audit'),
+    ] },
   ] },
 ]
 
@@ -91,7 +100,7 @@ export function visibleGroups(links: NavItem[], state: WorkspaceState, can: Work
         const book = operation.projectBook
         if (book && !can(book, 'read') && !projects.some(project => canReadProjectBook(state, can, project.id, book))) return []
         const path = operation.slug ? `${link.path}?${new URLSearchParams({ operacao: operation.slug })}` : link.path
-        return [{ ...link, ...operation, name: operation.name ?? link.name, path }]
+        return [{ ...link, ...operation, name: operation.name ?? link.name, icon: operation.icon ?? link.icon, path }]
       })
       return operations.length ? [{ ...subdivision, operations }] : []
     })

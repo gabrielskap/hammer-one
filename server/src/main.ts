@@ -33,6 +33,7 @@ import { CorporateLogin } from './oidc'
 import { OperationsService } from './operations'
 import { ProjectsService } from './projects'
 import { AuthService, SessionGuard } from './security'
+import { SettingsModulesService } from './settings-modules'
 import { setting } from './settings'
 
 @Module({
@@ -43,7 +44,7 @@ import { setting } from './settings'
   providers: [
     Database, AuthConfig, AuthService, CorporateLogin, SessionGuard, ProjectsService, AdminService, OperationsService, ImportsService,
     AuditService, BillingService, AttachmentsService, OutboxWorker, FinanceService, PurchasingService,
-    ContractsService, PeopleService,
+    ContractsService, PeopleService, SettingsModulesService,
   ],
 })
 class AppModule {}

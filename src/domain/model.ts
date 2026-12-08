@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { actions, areas, resourceById } from './catalog'
 import { bookDefinition, bookIds, recordStatuses } from './books'
 import { importHistorySchema } from './imports'
+import { companyProfileSchema, lgpdPromptSchema } from './settings-modules'
 
 export const orgTypes = {
   company: 'Empresa',
@@ -201,6 +202,8 @@ export const workspaceStateSchema = stateSchema.extend({
   importHistory: z.array(importHistorySchema).optional(),
   serviceCatalog: z.array(z.object({ code: z.string(), name: z.string(), description: z.string() })).optional(),
   notificationsSeenAt: z.iso.datetime().optional(),
+  companyProfile: companyProfileSchema.optional(),
+  lgpdPrompt: lgpdPromptSchema.optional(),
 })
 
 export type AccountInput = z.infer<typeof accountInputSchema>

@@ -317,7 +317,7 @@ export const permissionGroups: readonly PermissionGroup[] = [
         id: 'settings',
         resource: 'settings',
         title: 'Configurações do workspace',
-        description: 'Preferências gerais, fuso horário e disponibilidade das operações.',
+        description: 'Preferências gerais, empresa, integrações, LGPD e disponibilidade das operações.',
         icon: 'settings',
         actions: profileActions.settings ?? ['read', 'update'],
         scopable: false,

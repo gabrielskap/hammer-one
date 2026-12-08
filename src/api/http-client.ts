@@ -6,6 +6,10 @@ import { importSummarySchema, type ImportBatchInput } from '../domain/imports'
 import { workspaceStateSchema } from '../domain/model'
 import { authenticationOptionsSchema } from '../domain/authorization'
 import { projectHoursData } from '../domain/project-hours'
+import {
+  integrationTestResultSchema, integrationViewSchema, lgpdOverviewSchema,
+  type CompanyProfile, type IntegrationId, type IntegrationInput, type LgpdPolicy,
+} from '../domain/settings-modules'
 import type { HammerApi } from './contract'
 import { ApiIssue } from './errors'
 
@@ -108,6 +112,18 @@ export const apiClient = {
   approveMeasurement: (recordId: string) => write(`records/${encodeURIComponent(recordId)}/approve`, 'PATCH', {}),
   costRates: () => readJson('cost-rates', costRatesSchema, 'o custo-hora'),
   saveCostRate: (rate: CostRate) => write('cost-rates', 'PUT', rate),
+  saveCompanyProfile: (input: CompanyProfile) => write('settings/company', 'PUT', input),
+  integrations: () => readJson('settings/integrations', z.array(integrationViewSchema), 'as integrações'),
+  saveIntegration: (input: IntegrationInput) => write(`settings/integrations/${encodeURIComponent(input.id)}`, 'PUT', input),
+  testIntegration: async (id: IntegrationId) => {
+    const response = await request(`settings/integrations/${encodeURIComponent(id)}/test`, 'POST', {})
+    const data = integrationTestResultSchema.safeParse(await response.json().catch(() => undefined))
+    if (!data.success) throw new ApiIssue('response', 'O servidor retornou o resultado do teste em formato inválido.')
+    return data.data
+  },
+  lgpdOverview: () => readJson('settings/lgpd', lgpdOverviewSchema, 'a política LGPD'),
+  saveLgpdPolicy: (input: LgpdPolicy) => write('settings/lgpd', 'PUT', input),
+  acceptLgpd: () => write('lgpd/accept', 'POST', {}),
   auditExportUrl: (query: Parameters<typeof auditSearch>[0]) => `/api/audit/export?${auditSearch({ ...query, before: undefined })}`,
   authentication,
   corporateStart: '/api/auth/corporate/start',

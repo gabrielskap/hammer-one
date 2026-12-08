@@ -64,10 +64,15 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
         </button>
         <div id={navId} className="side-operations" hidden={!settingsOpen}>{settings.subdivisions.map((subdivision, index) => <div key={subdivision.name ?? index}>
           {subdivision.name && <div className="side-subdivision">{subdivision.name}</div>}
-          <ul>{subdivision.operations.map(item => <li key={item.path}>
-            <Link to={item.path} onClick={onNavigate} className="side-operation"
-              aria-current={active?.operation?.path === item.path ? 'page' : undefined}>{item.name}</Link>
-          </li>)}</ul>
+          <ul>{subdivision.operations.map(item => {
+            const Icon = icons[item.icon]
+            return <li key={item.path}>
+              <Link to={item.path} onClick={onNavigate} className="side-operation"
+                aria-current={active?.operation?.path === item.path ? 'page' : undefined}>
+                <Icon size={15} aria-hidden="true" /><span>{item.name}</span>
+              </Link>
+            </li>
+          })}</ul>
         </div>)}</div>
       </div>}
     </nav>

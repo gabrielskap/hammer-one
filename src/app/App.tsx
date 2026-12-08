@@ -14,6 +14,7 @@ import { Dashboard } from '../features/dashboard/Dashboard'
 import { Approvals, Audit } from '../features/workspace/Activity'
 import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
 import { Workspace, useApp, type WorkspaceContext } from './context'
+import { LgpdGate } from './LgpdGate'
 import { Login } from './Login'
 import { areaPath, visibleLinks } from './navigation'
 import { currentGroup, groupOperations, visibleGroups } from './sectors'
@@ -140,6 +141,12 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, aut
   const navigation = visibleGroups(links, state, can)
   const firstOperation = navigation.flatMap(groupOperations)[0]
   const context: WorkspaceContext = { authOptions, state, user, links, can, navigation }
+
+  if (state.lgpdPrompt?.pending) {
+    return <Workspace.Provider value={context}>
+      <LgpdGate prompt={state.lgpdPrompt} userName={user.name} signOut={signOut} busySigningOut={busySigningOut} />
+    </Workspace.Provider>
+  }
 
   return <Workspace.Provider value={context}>
     <Routes>

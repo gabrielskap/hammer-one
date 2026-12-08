@@ -5,10 +5,12 @@ import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { useWorkspaceMutation } from '../../api/client'
 import { apiClient } from '../../api/http-client'
+import { useApp } from '../../app/context'
 import {
   contractKinds, contractStatuses, expiryAlertDays, templateVariables, type ContractInput, type ContractKind,
 } from '../../domain/contracts'
 import { documentHtml, variableLabel } from '../../domain/contractTemplate'
+import { companyToContractValues } from '../../domain/settings-modules'
 import { Badge, Button, Empty, ErrorText, Field, Loading, Modal, Notice, PageHeading } from '../../ui/components'
 import { dateLabel } from '../records/Records'
 import { ContractDocument } from './ContractDocument'
@@ -33,15 +35,29 @@ type Overview = z.infer<typeof overviewSchema>
 type Contract = Overview['contracts'][number]
 
 function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void }) {
+  const { state } = useApp()
   const active = data.templates.filter(item => item.active)
   const issued = data.contracts.filter(item => item.status === 'issued' || item.status === 'signed')
   const [form, setForm] = useState<ContractInput>({ templateId: active[0]?.id ?? '', title: '', counterparty: '', unitId: data.units[0]?.id ?? '',
     startsOn: '', endsOn: '', adjustmentIndex: '', values: {} })
   const template = active.find(item => item.id === form.templateId)
+  const companyValues = companyToContractValues(state.companyProfile)
+  const templateVars = template ? templateVariables(template.body) : []
+  const canImportCompany = Boolean(template && templateVars.some(name => Boolean(companyValues[name])))
   const save = useWorkspaceMutation(() => apiClient.write('contracts', 'POST', { ...form, parentId: form.parentId || undefined }), [key])
   const set = (patch: Partial<ContractInput>) => setForm(current => ({ ...current, ...patch }))
+  function importCompany() {
+    const imported: Record<string, string> = {}
+    for (const name of templateVars) {
+      if (companyValues[name]) imported[name] = companyValues[name]
+    }
+    set({ values: { ...form.values, ...imported } })
+  }
   return <Modal wide title="Redigir contrato" description="O texto é preenchido a partir do modelo; após a emissão ele não muda mais." onClose={() => { if (!save.isPending) onClose() }}>
     <div className="form-body">
+      {canImportCompany && <div className="settings-actions">
+        <Button variant="outline" onClick={importCompany}>Importar dados da empresa</Button>
+      </div>}
       <div className="form-grid">
         <Field label="Modelo"><select value={form.templateId} onChange={event => set({ templateId: event.target.value, values: {} })}>
           {active.map(item => <option key={item.id} value={item.id}>{item.name} · v{item.version}</option>)}</select></Field>
