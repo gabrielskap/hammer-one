@@ -369,7 +369,7 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         await page.goto(url)
         await signIn('admin')
         await visible(page.getByRole('heading', { name: 'Visão geral', exact: true }))
-        await page.goto(`${url}#/modulos/financeiro`)
+        await page.goto(`${url}#/setores/financeiro?operacao=todos-os-lancamentos`)
         const moneyForm = page.getByRole('dialog')
         // O Financeiro usa títulos com parcelas (migração 009) em vez do cadastro genérico.
         const financeTitle = `Conferência financeira ${randomUUID().slice(0, 6)}`

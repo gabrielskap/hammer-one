@@ -122,7 +122,7 @@ export const financeOverviewSchema = z.object({
     approval: z.enum(['pending', 'approved', 'rejected', 'notRequired']), requiredApprovals: z.number(), purchaseId: z.string().nullable(),
     installments: z.array(installmentSchema),
     approvals: z.array(z.object({ titleId: z.string(), approverId: z.string(), approverName: z.string(), decision: z.string() })),
-    canApprove: z.boolean(), canSettle: z.boolean(),
+    canApprove: z.boolean(), canSettle: z.boolean(), canUpdate: z.boolean().default(false),
   })),
   categories: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.enum(['income', 'expense']), active: z.boolean() })),
   bankAccounts: z.array(z.object({ id: z.string(), name: z.string(), bank: z.string(), active: z.boolean() })),

@@ -100,6 +100,7 @@ export class FinanceService {
           canApprove: title.approval === 'pending' && access.can(financeResource, 'approve', titleTarget(access, title.unitId, title.createdBy)) &&
             !approvalBlock({ actorId: actor.id, createdBy: title.createdBy, approvers: approvals.filter(item => item.titleId === title.id).map(item => item.approverId) }),
           canSettle: access.can(financeResource, 'execute', titleTarget(access, title.unitId, title.createdBy)),
+          canUpdate: title.status === 'open' && access.can(financeResource, 'update', titleTarget(access, title.unitId, title.createdBy)),
         })),
         categories, bankAccounts, units,
         canCreate: units.length > 0,
@@ -122,9 +123,61 @@ export class FinanceService {
     })
   }
 
+  async updateTitle(actor: Actor, id: string, input: FinanceTitleInput) {
+    return writeWithAccess(this.database.pool, actor, async (db, access) => {
+      requireArea(access, 'financeiro')
+      const title = await this.lockedTitle(db, access, id)
+      requireAccess(access.can(financeResource, 'update', title.target))
+      const nextTarget = titleTarget(access, input.unitId, title.createdBy)
+      requireAccess(access.can(financeResource, 'read', nextTarget) && access.can(financeResource, 'update', nextTarget))
+      if (title.status !== 'open') throw new ConflictException('Só títulos em aberto e sem baixa podem ser editados.')
+      const { rows: [stats] } = await db.query<{ count: number; paid: number; firstDue: string | null }>(`
+        SELECT count(*)::int AS count, count(*) FILTER (WHERE paid_on IS NOT NULL)::int AS paid,
+          min(to_char(due_date, 'YYYY-MM-DD')) AS "firstDue"
+        FROM hammer_one.finance_installments WHERE title_id = $1
+      `, [id])
+      if (stats.paid > 0) throw new ConflictException('Títulos com parcelas baixadas não podem ser editados.')
+      const unit = access.org.find(item => item.id === input.unitId && item.active && item.type !== 'project' && item.type !== 'position')
+      if (!unit) throw new BadRequestException('Selecione uma unidade ativa.')
+      const { rows: [category] } = await db.query<{ kind: string }>('SELECT kind FROM hammer_one.finance_categories WHERE id=$1 AND active', [input.categoryId])
+      if (!category || (category.kind === 'income') !== (input.kind === 'receivable')) throw new BadRequestException('Selecione uma categoria compatível com o tipo do título.')
+      const nextCents = toCents(input.total)
+      const prevCents = toCents(title.total)
+      if (title.purchaseId && (input.kind !== title.kind || nextCents !== prevCents)) {
+        throw new BadRequestException('Títulos originados de compras não permitem alterar tipo ou valor total.')
+      }
+      const termsChanged = input.kind !== title.kind || nextCents !== prevCents ||
+        input.installments !== stats.count || input.firstDueDate !== stats.firstDue
+      const required = requiredApprovals(input.kind, nextCents)
+      const resetApproval = termsChanged || title.approval === 'rejected'
+      const nextApproval: ApprovalStatus = resetApproval ? (required === 0 ? 'notRequired' : 'pending') : title.approval
+      const nextRequired = resetApproval ? required : title.required
+      if (resetApproval) await db.query('DELETE FROM hammer_one.finance_approvals WHERE title_id=$1', [id])
+      if (termsChanged) {
+        await db.query('DELETE FROM hammer_one.finance_installments WHERE title_id=$1', [id])
+        for (const part of splitInstallments(nextCents, input.installments, input.firstDueDate)) {
+          await db.query('INSERT INTO hammer_one.finance_installments (id, title_id, number, due_date, amount) VALUES ($1,$2,$3,$4,$5)',
+            [randomUUID(), id, part.number, part.dueDate, money(part.cents)])
+        }
+      }
+      await db.query(`
+        UPDATE hammer_one.finance_titles
+        SET kind=$1, counterparty=$2, category_id=$3, unit_id=$4, document_ref=$5, description=$6, total=$7, issue_date=$8,
+          approval_status=$9, required_approvals=$10, updated_at=now()
+        WHERE id=$11
+      `, [input.kind, input.counterparty, input.categoryId, input.unitId, input.documentRef, input.description, input.total,
+        input.issueDate, nextApproval, nextRequired, id])
+      await audit(db, actor, 'finance', 'Título atualizado', `${input.counterparty} · R$ ${input.total}`, { financeTitleId: id })
+    })
+  }
+
   private async lockedTitle(db: PoolClient, access: DirectoryAccess, id: string) {
-    const { rows: [title] } = await db.query<{ kind: TitleKind; unitId: string; createdBy: string; counterparty: string; status: TitleStatus; approval: ApprovalStatus; required: number }>(`
-      SELECT kind, unit_id AS "unitId", created_by AS "createdBy", counterparty, status, approval_status AS approval, required_approvals AS required
+    const { rows: [title] } = await db.query<{
+      kind: TitleKind; unitId: string; createdBy: string; counterparty: string; status: TitleStatus;
+      approval: ApprovalStatus; required: number; total: string; purchaseId: string | null
+    }>(`
+      SELECT kind, unit_id AS "unitId", created_by AS "createdBy", counterparty, status, approval_status AS approval,
+        required_approvals AS required, total::text AS total, purchase_id AS "purchaseId"
       FROM hammer_one.finance_titles WHERE id = $1 FOR UPDATE
     `, [id])
     if (!title) {

@@ -19,6 +19,7 @@ const projectRecord = (book: BookId, name = bookDefinition(book).title): Operati
 const subdivision = (name: string, ...operations: Operation[]): Subdivision => ({ name, operations })
 
 export const settingsGroupId = 'configuracoes'
+export const financeGroupId = 'financeiro'
 export const rhDpGroupId = 'recursos-humanos-dp'
 
 /** Operações por setor. Só entram áreas com funcionalidade real; as que dependem de levantamento ficam fora do menu. */
@@ -32,10 +33,15 @@ const groupOrder: Group[] = [
       record('comercial', 'oportunidades', 'Oportunidades', 'Oportunidade')),
     subdivision('Closers', record('comercial', 'propostas', 'Propostas', 'Proposta')),
   ] },
-  { id: 'financeiro', name: 'Financeiro', icon: 'wallet', subdivisions: [
-    subdivision('Contas a pagar e receber', page('financeiro', 'Todos os lançamentos'),
-      record('financeiro', 'contas-a-pagar', 'Contas a pagar', 'Conta a pagar'),
-      record('financeiro', 'contas-a-receber', 'Contas a receber', 'Conta a receber')),
+  { id: financeGroupId, name: 'Financeiro', icon: 'wallet', subdivisions: [
+    subdivision('Gestão financeira',
+      { id: 'financeiro', name: 'Visão geral (Fluxo de caixa)', icon: 'home' },
+      { id: 'financeiro', slug: 'todos-os-lancamentos', name: 'Todos os lançamentos', kind: 'todos-os-lancamentos', icon: 'receipt' },
+      { id: 'financeiro', slug: 'contas-a-pagar', name: 'Contas a pagar', kind: 'contas-a-pagar', icon: 'outflow' },
+      { id: 'financeiro', slug: 'contas-a-receber', name: 'Contas a receber', kind: 'contas-a-receber', icon: 'inflow' },
+      { id: 'financeiro', slug: 'conciliacao-bancaria', name: 'Conciliação bancária', kind: 'conciliacao-bancaria', icon: 'bank' },
+      { id: 'financeiro', slug: 'centros-custo-categorias', name: 'Centros de custo e categorias', kind: 'centros-custo-categorias', icon: 'tags' },
+    ),
     subdivision('Faturamento', projectRecord('projetos.faturamento', 'Previsões de faturamento')),
     subdivision('Controladoria (FP&A)', page('relatorios')),
   ] },

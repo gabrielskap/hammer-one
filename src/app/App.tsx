@@ -64,6 +64,9 @@ function AreaRoute() {
   if (area.id === 'rh-dp' && params.get('operacao') === 'visao-geral') {
     return <Navigate to={areaPath('rh-dp')} replace />
   }
+  if (area.id === 'financeiro' && params.get('operacao') === 'visao-geral') {
+    return <Navigate to={areaPath('financeiro')} replace />
+  }
   const operation = currentGroup(navigation, pathname, search)?.operation
   if (params.has('operacao') && !operation) return <AccessDenied />
   if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} title={operation.name} />

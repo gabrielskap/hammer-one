@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Req, UseGuards } from '@nestjs/common'
 import { z } from 'zod'
 import { approvalDecisionSchema, bankAccountInputSchema, categoryInputSchema, financeTitleInputSchema, settleInputSchema } from '../../../src/domain/finance-titles'
 import { FinanceService } from '../finance'
@@ -21,6 +21,13 @@ export class FinanceController {
   create(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     requireJson(request)
     return this.finance.createTitle(request.actor, parse(financeTitleInputSchema, body))
+  }
+
+  @Put('titles/:id')
+  @HttpCode(204)
+  update(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) {
+    requireJson(request)
+    return this.finance.updateTitle(request.actor, parseId(id), parse(financeTitleInputSchema, body))
   }
 
   @Patch('titles/:id/decision')

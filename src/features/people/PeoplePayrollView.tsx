@@ -184,7 +184,7 @@ export function PeoplePayrollView({
                                   <ReceiptText size={14} /> Lançar NF
                                 </Button>
                               ) : (
-                                <Link className="text-link" to="/setores/financeiro">Ver título</Link>
+                                <Link className="text-link" to="/setores/financeiro?operacao=contas-a-pagar">Ver título</Link>
                               )}
                             </td>
                           </tr>
