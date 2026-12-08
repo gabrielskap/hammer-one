@@ -22,12 +22,12 @@ async function request(path: string, method = 'GET', body?: unknown) {
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiIssue('connection', 'Não foi possível comunicar com a API do piloto. Tente novamente.')
+    throw new ApiIssue('connection', 'Não foi possível comunicar com o servidor do Hammer One. Verifique a conexão e tente novamente.')
   }
   if (response.status === 401) throw new ApiIssue('session', path === 'auth/login' ? 'E-mail ou senha inválidos.' : 'Sua sessão expirou.')
   if (response.status === 403) throw new ApiIssue('forbidden', 'A sua conta não pode executar esta operação.')
   if (!response.ok) {
-    if (response.status >= 500) throw new ApiIssue('connection', 'A API do piloto está indisponível. Tente novamente.')
+    if (response.status >= 500) throw new ApiIssue('connection', 'O servidor do Hammer One está indisponível no momento. Tente novamente em instantes.')
     const body = messageSchema.safeParse(await response.json().catch(() => undefined))
     throw new ApiIssue('request', body.success ? body.data.message : 'Revise os dados e tente novamente.')
   }
@@ -116,6 +116,7 @@ export const pilotClient = {
   markNotifications: (seenThrough: string) => write('notifications/read', 'PUT', { seenThrough }),
   login: (email: string, password: string) => write('auth/login', 'POST', { email, password }),
   logout: () => write('auth/logout', 'POST', {}),
+  changePassword: (currentPassword: string, newPassword: string) => write('auth/password', 'POST', { currentPassword, newPassword }),
 }
 
 export const pilotWorkspaceApi: HammerApi = {

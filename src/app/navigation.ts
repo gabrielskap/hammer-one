@@ -1,4 +1,4 @@
-import { areas } from '../domain/catalog'
+import { areas, isDemoArea, type AreaId } from '../domain/catalog'
 import { activeDate, userAccess } from '../domain/access'
 import type { DemoState, User } from '../domain/model'
 import { pilotScopeAllowed } from '../domain/pilot'
@@ -25,7 +25,9 @@ export function projectPath(id: string) {
 }
 
 export function visibleLinks(state: DemoState, user: User, mode: 'demo' | 'pilot' = 'demo') {
-  const enabled = areaLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id))
+  // No produto conectado só aparecem as áreas já implementadas; as telas de planejamento ficam restritas à demonstração.
+  const enabled = areaLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id) &&
+    (mode === 'demo' || isDemoArea(item.id as AreaId)))
   const date = mode === 'pilot' ? activeDate(state.settings.timeZone) : ''
   const scopedReads = new Set(mode === 'pilot' ? state.profiles.filter(profile => profile.active && user.profileIds.includes(profile.id))
     .flatMap(profile => profile.grants.filter(grant => pilotScopeAllowed(grant.resource) && grant.actions.includes('read') &&

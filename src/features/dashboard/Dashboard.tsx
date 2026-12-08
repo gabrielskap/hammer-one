@@ -102,7 +102,7 @@ export function Dashboard() {
   return <div className="dashboard page-stack">
     <header className="dashboard-heading">
       <div><h1>Visão geral</h1><p>Acompanhe os indicadores e acesse as áreas do workspace.</p></div>
-      <Badge tone="green">{mode === 'pilot' ? 'Piloto com API' : 'Ambiente demo'}</Badge>
+      {mode === 'demo' && <Badge tone="green">Ambiente demo</Badge>}
     </header>
     <section className="welcome">
       <div className="welcome-art" aria-hidden="true"><i /><i /><i /><i /><i /></div>

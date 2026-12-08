@@ -46,7 +46,7 @@ export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & {
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title={project ? 'Editar projeto' : 'Novo projeto'} description="Preencha o cadastro fictício e vincule o projeto à estrutura organizacional." onClose={close}>
+  return <Modal title={project ? 'Editar projeto' : 'Novo projeto'} description="Preencha o cadastro e vincule o projeto à estrutura organizacional." onClose={close}>
     <form className="form-body" noValidate onSubmit={handleSubmit(submit)}>
       <div className="form-grid">
         <Field label="Nome do projeto" error={errors.name?.message}><input autoFocus maxLength={80} {...register('name')} /></Field>
@@ -110,7 +110,7 @@ export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks 
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title={task ? 'Editar tarefa' : 'Nova tarefa'} description={`Atividade de demonstração vinculada a ${project.name}.`} onClose={close}>
+  return <Modal title={task ? 'Editar tarefa' : 'Nova tarefa'} description={`Atividade vinculada a ${project.name}.`} onClose={close}>
     <form className="form-body" noValidate onSubmit={handleSubmit(submit)}>
       <Field label="Título da tarefa" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
       <div className="form-grid">

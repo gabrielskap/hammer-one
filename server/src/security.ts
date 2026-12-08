@@ -1,11 +1,11 @@
-import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Injectable, type OnModuleInit, UnauthorizedException } from '@nestjs/common'
+import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, HttpException, Injectable, type OnModuleInit, UnauthorizedException } from '@nestjs/common'
 import { hash, verify } from '@node-rs/argon2'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Request, Response } from 'express'
 import type { PoolClient } from 'pg'
 import { AuthConfig, hasUsableAdmin } from './auth-config'
 import { Database, transaction } from './database'
-import { lockAccess } from './directory'
+import { audit, lockAccess, requireSession } from './directory'
 
 export type Actor = { id: string; sessionHash: string }
 export type PilotRequest = Request & { actor: Actor }
@@ -125,6 +125,30 @@ export class AuthService implements OnModuleInit {
     `, [digest(token), this.config.password, this.config.options.issuer])
     if (!result.rows[0]) throw new UnauthorizedException('Sua sessão expirou.')
     return result.rows[0]
+  }
+
+  /**
+   * Troca a própria senha local. Confere a senha atual (com o mesmo limite de tentativas do login), grava o novo hash,
+   * encerra as demais sessões da conta e registra a alteração na auditoria. A sessão atual continua válida.
+   */
+  async changePassword(actor: Actor, currentPassword: string, newPassword: string, request: Request) {
+    if (!this.config.password) throw new ForbiddenException('A senha deste ambiente é gerenciada pelo provedor corporativo.')
+    await this.limitAttempts(request)
+    const { rows: [account] } = await this.database.pool.query<{ hash: string | null; name: string }>(
+      'SELECT password_hash AS hash, name FROM hammer_pilot.users WHERE id = $1', [actor.id],
+    )
+    if (!account?.hash) throw new BadRequestException('Esta conta entra pelo provedor corporativo. Altere a senha por lá.')
+    if (!await verify(account.hash, currentPassword)) throw new BadRequestException('A senha atual não confere.')
+    const passwordHash = await hashPassword(newPassword)
+    await transaction(this.database.pool, async db => {
+      await lockAccess(db)
+      await requireSession(db, actor)
+      const updated = await db.query('UPDATE hammer_pilot.users SET password_hash = $1 WHERE id = $2 AND password_hash = $3',
+        [passwordHash, actor.id, account.hash])
+      if (!updated.rowCount) throw new BadRequestException('A senha foi alterada em outra sessão. Entre novamente.')
+      await db.query('DELETE FROM hammer_pilot.sessions WHERE user_id = $1 AND token_hash <> $2', [actor.id, actor.sessionHash])
+      await audit(db, actor, 'users', 'Senha alterada pela própria conta', account.name)
+    })
   }
 
   async logout(request: Request, response: Response) {

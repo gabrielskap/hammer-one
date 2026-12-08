@@ -6,7 +6,12 @@ import { pilotWorkspaceApi } from './pilot-client'
 import { expireSession } from '../app/session'
 
 const demoUrl = String(import.meta.env.VITE_HAMMER_DEMO_API_URL ?? '').trim()
-export const pilotMode = import.meta.env.VITE_HAMMER_PILOT === '1'
+/**
+ * O produto usa a API conectada por padrão. A demonstração local (dados fictícios no navegador) só entra no build
+ * gerado com `--mode demo` ou `VITE_HAMMER_DEMO=1`. A constante é resolvida na compilação, então o build conectado
+ * não inclui o código nem os dados da demonstração.
+ */
+export const pilotMode = !__HAMMER_DEMO__
 export const api: HammerApi = pilotMode ? pilotWorkspaceApi : demoUrl ? createHttpDemoApi(demoUrl, fetch, expireSession) : createMockApi(window.localStorage)
 export const stateKey = ['workspace'] as const
 export const auditKey = ['audit'] as const

@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Req, Res } from '@nestjs/common'
+import { Body, Controller, Get, Header, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { AuthConfig } from '../auth-config'
 import { CorporateLogin } from '../oidc'
-import { AuthService } from '../security'
+import { passwordChangeSchema } from '../../../src/domain/model'
+import { AuthService, SessionGuard, type PilotRequest } from '../security'
 import { parse, requireJson } from './common'
 
 const credentials = z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()), password: z.string().min(1).max(128) })
@@ -33,6 +34,16 @@ export class AuthController {
     requireJson(request)
     const input = parse(credentials, body)
     await this.auth.login(input.email, input.password, request, response)
+  }
+
+  @Post('password')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(SessionGuard)
+  async changePassword(@Req() request: PilotRequest, @Body() body: unknown) {
+    requireJson(request)
+    const input = parse(passwordChangeSchema, body)
+    await this.auth.changePassword(request.actor, input.currentPassword, input.newPassword, request)
   }
 
   @Post('logout')

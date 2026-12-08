@@ -9,7 +9,7 @@ COPY tsconfig.json vite.config.ts index.html ./
 COPY public ./public
 COPY src ./src
 COPY server ./server
-RUN npm run api:build && VITE_HAMMER_PILOT=1 npm run build
+RUN npm run api:build && npm run build
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production HAMMER_PILOT_HOST=0.0.0.0 HAMMER_PILOT_PORT=4301 HAMMER_LOG_FORMAT=json

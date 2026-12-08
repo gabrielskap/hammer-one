@@ -112,7 +112,8 @@ export function configurableAreas() {
   return additional.length ? [...groups, { name: 'Outras áreas', areas: additional }] : groups
 }
 
-export function visibleGroups(links: NavItem[], state: DemoState, can: WorkspaceContext['can']): VisibleGroup[] {
+/** `hidePlanned` retira os tópicos ainda sem funcionalidade (telas "Planejado"), usado no produto conectado. */
+export function visibleGroups(links: NavItem[], state: DemoState, can: WorkspaceContext['can'], hidePlanned = false): VisibleGroup[] {
   const allowed = new Map(links.map(link => [link.id, link]))
   const projects = state.org.filter(unit => unit.type === 'project')
   return groupOrder.flatMap(group => {
@@ -127,6 +128,7 @@ export function visibleGroups(links: NavItem[], state: DemoState, can: Workspace
           operation.slug ? `${link.path}?${new URLSearchParams({ operacao: operation.slug })}` : link.path
         return [{ ...link, ...operation, name: operation.name ?? link.name, path,
           icon: operation.scope ? group.icon : link.icon, planned: Boolean(operation.scope || (area && !isDemoArea(area.id))) }]
+          .filter(item => !hidePlanned || !item.planned)
       })
       return operations.length ? [{ ...subdivision, operations }] : []
     })

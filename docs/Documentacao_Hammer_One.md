@@ -34,7 +34,7 @@ O desenvolvimento está a cargo de um único desenvolvedor. A Hammer ainda preci
 | --- | --- | --- |
 | Demonstração local | Dados fictícios armazenados no navegador | Avaliar navegação, perfis e fluxos de negócio. **Restaurar dados demo** reinicia os cadastros e o histórico local. |
 | Demonstração HTTP | Serviço de teste configurado por `VITE_HAMMER_DEMO_API_URL` | Validar o consumo de um contrato HTTP fictício pela interface. O contrato está no [README](../README.md#contrato-http-de-demonstração). |
-| Piloto PostgreSQL | API NestJS e schema `hammer_pilot` | Homologar com contas e dados de teste, persistência e autorização no servidor. Ativado com `VITE_HAMMER_PILOT=1`. |
+| Piloto PostgreSQL | API NestJS e schema `hammer_pilot` | Homologar com contas e dados de teste, persistência e autorização no servidor. Modo padrão de `npm run dev` e `npm run build`. A demonstração local exige `--mode demo` ou `VITE_HAMMER_DEMO=1`. |
 
 | Área | Disponível na demonstração | Disponível no piloto PostgreSQL |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ Abra a URL indicada pelo Vite e escolha **Administrador demo** ou **Consulta dem
 
 ### Piloto PostgreSQL
 
-Prepare um banco de homologação. Configure `HAMMER_DATABASE_URL`, `HAMMER_PILOT_ADMIN_PASSWORD`, `HAMMER_PILOT_VIEWER_PASSWORD` e `VITE_HAMMER_PILOT=1` em `.env.pilot`. Use senhas fictícias distintas entre 12 e 128 caracteres. O arquivo de configuração local contém a conexão do banco e deve permanecer fora do Git.
+Prepare um banco de homologação. Configure `HAMMER_DATABASE_URL`, `HAMMER_PILOT_ADMIN_PASSWORD`, `HAMMER_PILOT_VIEWER_PASSWORD` em `.env.pilot`. Use senhas fictícias distintas entre 12 e 128 caracteres. O arquivo de configuração local contém a conexão do banco e deve permanecer fora do Git.
 
 ```bash
 npm ci

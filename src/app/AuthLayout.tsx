@@ -22,6 +22,8 @@ type TrustTab = 'security' | 'company'
 
 type AuthLayoutProps = {
   mode: 'pilot' | 'demo'
+  /** Rótulo do ambiente exibido no cartão (ex.: Homologação). Sem rótulo, o chip não aparece. */
+  environment?: string
   headline: string
   subtitle: string
   footerTag: string
@@ -120,6 +122,7 @@ function HexagonPattern() {
 
 export function AuthLayout({
   mode,
+  environment,
   headline,
   subtitle,
   footerTag,
@@ -232,9 +235,9 @@ export function AuthLayout({
               <Lock size={13} aria-hidden="true" />
               {cardEyebrow}
             </span>
-            <span className={`auth-env-chip ${mode === 'pilot' ? 'is-pilot' : 'is-demo'}`}>
-              {mode === 'pilot' ? 'Homologação' : 'Demo local'}
-            </span>
+            {environment && <span className={`auth-env-chip ${mode === 'pilot' ? 'is-pilot' : 'is-demo'}`}>
+              {environment}
+            </span>}
           </div>
 
           <div className="login-form">
@@ -275,7 +278,7 @@ export function AuthLayout({
             <h3>Postura de segurança</h3>
             <p>
               {mode === 'pilot'
-                ? 'O ambiente conectado protege sessões com cookies HttpOnly revogáveis, hashing Argon2id para credenciais locais, autenticação corporativa OpenID Connect (PKCE S256) e controle de acesso RBAC/ABAC com registro em auditoria.'
+                ? 'O Hammer One protege sessões com cookies HttpOnly revogáveis, hashing Argon2id para credenciais locais, autenticação corporativa OpenID Connect (PKCE S256) e controle de acesso RBAC/ABAC com registro em auditoria.'
                 : 'O modo de demonstração executa localmente no navegador com dados fictícios para avaliação funcional de módulos, permissões e fluxos corporativos.'}
             </p>
           </div>

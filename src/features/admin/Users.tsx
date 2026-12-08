@@ -4,7 +4,7 @@ import { useController, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { api, useDemoMutation } from '../../api/client'
 import { useApp } from '../../app/context'
-import { isDemoEmail, pilotAccountInputSchema, userInputSchema } from '../../domain/model'
+import { pilotAccountInputSchema, userInputSchema } from '../../domain/model'
 import type { AccountInput, User } from '../../domain/model'
 import { Badge, Button, ErrorText, Field, FormFooter, IconButton, initials, Modal, Notice, PageHeading } from '../../ui/components'
 import { DirectoryTable } from './Table'
@@ -31,9 +31,8 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
       setError('identitySubject', { message: 'Informe o identificador da conta no provedor.' })
       return
     }
-    if (pilot && !corporate && (!isDemoEmail(input.email) || (needsPassword && !input.password))) {
-      if (!isDemoEmail(input.email)) setError('email', { message: 'Use um e-mail fictício em contas com senha local.' })
-      if (needsPassword && !input.password) setError('password', { message: 'Informe uma senha inicial.' })
+    if (pilot && !corporate && needsPassword && !input.password) {
+      setError('password', { message: 'Informe uma senha inicial.' })
       return
     }
     try {
@@ -44,17 +43,17 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
   }
 
   return <Modal title={item ? 'Editar usuário' : 'Novo usuário'}
-    description={issuer ? 'Vincule a conta a uma unidade e aos perfis que ela deve usar.' : 'Use um nome fictício e um e-mail de demonstração.'}
+    description={pilot ? 'Vincule a conta a uma unidade e aos perfis que ela deve usar.' : 'Use um nome fictício e um e-mail de demonstração.'}
     onClose={() => { if (!mutation.isPending) onClose() }}>
     <form className="form-body" onSubmit={handleSubmit(submit)} noValidate>
-      <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} aria-invalid={Boolean(errors.name)} placeholder="Ex. Pessoa Demo" /></Field>
+      <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} aria-invalid={Boolean(errors.name)} placeholder={pilot ? 'Nome completo' : 'Ex. Pessoa Demo'} /></Field>
       <Field label="E-mail" error={errors.email?.message}><input type="email" {...register('email')} aria-invalid={Boolean(errors.email)}
-        placeholder={corporate ? undefined : 'pessoa@hammer.example'} /></Field>
+        placeholder={pilot ? 'nome@empresa.com.br' : 'pessoa@hammer.example'} /></Field>
       {issuer && pilotAuth?.password && <Field label="Forma de entrada"><select value={method} onChange={event => {
         setMethod(event.target.value)
         clearErrors(['identitySubject', 'password', 'email'])
       }}>
-        <option value="password">Senha local de teste</option><option value="corporate">Conta corporativa</option>
+        <option value="password">Senha local</option><option value="corporate">Conta corporativa</option>
       </select></Field>}
       {corporate && issuer && <Field label="Identificador da conta no provedor (sub)" error={errors.identitySubject?.message}>
         <input autoComplete="off" maxLength={255} {...register('identitySubject')} />
@@ -81,7 +80,7 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
 }
 
 export function Users() {
-  const { state, user, can, mode, pilotAuth } = useApp()
+  const { state, user, can, mode } = useApp()
   const [editor, setEditor] = useState<User | 'new'>()
   const [change, setChange] = useState<User>()
   const [notice, setNotice] = useState('')
@@ -98,7 +97,7 @@ export function Users() {
   }
 
   return <div className="page-stack">
-    <PageHeading title="Usuários" description={pilotAuth?.issuer ? 'Gerencie as contas, os vínculos com unidades e os perfis de acesso.' :
+    <PageHeading title="Usuários" description={mode === 'pilot' ? 'Gerencie as contas, os vínculos com unidades e os perfis de acesso.' :
       'Cadastre contas fictícias, vincule unidades e atribua perfis de acesso.'}
       action={can('users', 'create') && <Button onClick={() => { setEditor('new'); setNotice('') }}><Plus size={17} /> Novo usuário</Button>} />
     {notice && <Notice>{notice}</Notice>}

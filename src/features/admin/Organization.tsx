@@ -30,7 +30,7 @@ function Editor({ unit, onClose, onSaved }: { unit?: OrgUnit; onClose: () => voi
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title={unit ? 'Editar unidade' : 'Nova unidade'} description="Organize empresas, filiais e outras entidades da hierarquia fictícia." onClose={() => { if (!mutation.isPending) onClose() }}>
+  return <Modal title={unit ? 'Editar unidade' : 'Nova unidade'} description="Organize empresas, filiais, departamentos e outras entidades da hierarquia." onClose={() => { if (!mutation.isPending) onClose() }}>
     <form className="form-body" onSubmit={handleSubmit(submit)} noValidate>
       <div className="form-grid">
         <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} /></Field>

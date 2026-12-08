@@ -58,6 +58,7 @@ export function Login({ error: workspaceError, resume = false }: { error?: strin
   return <>
     <AuthLayout
       mode="demo"
+      environment="Demo local"
       headline="O espaço de trabalho da Hammer."
       subtitle="Visão executiva, gestão de acessos e estrutura corporativa em um só ambiente."
       footerTag="Hammer One · V0.1"

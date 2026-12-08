@@ -135,6 +135,12 @@ svg { flex-shrink: 0; }
 .side-account-text strong { color: var(--brand-white); font-size: 12px; }
 .side-account-text small { font-size: 10px; color: var(--rail-text); }
 .side-account .icon-button { color: var(--rail-text); width: 32px; }
+.account-summary { display: grid; gap: 8px; margin: 0; }
+.account-summary div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
+.account-summary dt { color: var(--muted, inherit); font-size: 13px; }
+.account-summary dd { margin: 0; font-size: 13px; }
+.account-password { padding: 0; }
+.account-password h3 { margin: 6px 0 0; font-size: 15px; }
 .shell-collapsed .side-brand { padding: 0 20px; }
 .shell-collapsed .side-brand .brand { width: 30px; }
 .shell-collapsed .side-brand img { height: 32px; }

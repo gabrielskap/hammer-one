@@ -1,6 +1,6 @@
 # Hammer One · V0.1
 
-Base do sistema interno da Hammer Consult em português do Brasil. A demonstração local permite revisar os módulos com dados fictícios. O ambiente conectado usa API NestJS e PostgreSQL para operar projetos, registros de trabalho, solicitações, importações e administração do workspace. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
+Sistema interno da Hammer Consult em português do Brasil. O aplicativo usa por padrão a API NestJS com PostgreSQL. A demonstração local, com dados fictícios no navegador, continua disponível como modo opcional. O ambiente conectado usa a API para operar projetos, registros de trabalho, solicitações, importações e administração do workspace. A interface usa as versões oficiais colorida e branca da marca e a paleta `#04cd6c`, `#083c6b` e `#ffffff`.
 
 Consulte a [documentação funcional e técnica do Hammer One](docs/Documentacao_Hammer_One.md) para conhecer o escopo, os requisitos confirmados e o estado de cada módulo. O [plano de desenvolvimento](docs/Plano_de_Desenvolvimento.md) organiza o que falta em fases, com entregas, portões de homologação e decisões pendentes.
 
@@ -8,10 +8,14 @@ Consulte a [documentação funcional e técnica do Hammer One](docs/Documentacao
 
 Requisitos: Node.js 22.12 ou superior e npm.
 
+`npm run dev` e `npm run build` geram o **produto conectado**, que exige a API (veja a próxima seção). Para revisar a demonstração local sem servidor:
+
 ```bash
 npm ci
-npm run dev
+npm run dev:demo
 ```
+
+O build da demonstração é `npm run build:demo` (ou `VITE_HAMMER_DEMO=1`). O build padrão não inclui o código nem os dados da demonstração.
 
 Abra o endereço local informado pelo Vite. Selecione **Administrador demo** para administrar o ambiente ou **Consulta demo** para experimentar a navegação restrita. As contas de demonstração entram sem senha. A tela de entrada oferece **Restaurar dados demo** para recuperar a configuração inicial e apagar as alterações locais, inclusive quando uma conta ou seu perfil estiver desativado.
 
@@ -24,7 +28,7 @@ Crie um banco PostgreSQL para homologação e configure as variáveis em um arqu
 | `HAMMER_DATABASE_URL` | URL de conexão do banco PostgreSQL de homologação, gravada no ambiente local |
 | `HAMMER_PILOT_ADMIN_PASSWORD` | Senha fictícia para `admin@piloto.hammer.example` |
 | `HAMMER_PILOT_VIEWER_PASSWORD` | Outra senha fictícia para `consulta@piloto.hammer.example` |
-| `VITE_HAMMER_PILOT` | `1` para habilitar o login do piloto |
+| `VITE_HAMMER_ENV_LABEL` | Opcional. Rótulo do ambiente no login, como `Homologação`. Deixe vazio em produção |
 | `HAMMER_PILOT_PORT` | Opcional. Porta da API em `127.0.0.1`, com padrão `4300` |
 | `HAMMER_PILOT_PROXY_URL` | Opcional. URL da API para o Vite quando a porta for alterada |
 | `HAMMER_PILOT_COOKIE_SECURE` | Use `1` em homologação com HTTPS |
@@ -41,7 +45,7 @@ npm run api:seed
 npm run api:start
 ```
 
-Em outro terminal, execute `npm run dev -- --mode pilot`. O Vite encaminha `/api/pilot` à API local. Na publicação de um build do piloto, sirva a interface e encaminhe esse caminho para a API na mesma origem.
+Em outro terminal, execute `npm run dev -- --mode pilot` (o modo carrega `.env.pilot`) ou apenas `npm run dev`. O Vite encaminha `/api/pilot` à API local. Na publicação de um build do piloto, sirva a interface e encaminhe esse caminho para a API na mesma origem.
 
 Para inicializar a homologação com apenas o administrador, configure `HAMMER_PILOT_ADMIN_PASSWORD` no arquivo local e execute `npm run api:seed -- --admin-only` após a migração. Essa opção prepara a unidade administrativa e a conta `admin@piloto.hammer.example`, sem carregar contas, projetos ou tarefas de exemplo.
 
@@ -85,7 +89,7 @@ Use `hammer_one_producao` e uma conta técnica com acesso restrito a esse banco.
 
 Em um banco recém-migrado e sem usuários ou unidades, compile a API com `npm run api:build` e execute `npm run api:seed:production-admin` uma vez. Forneça `HAMMER_PRODUCTION_ADMIN_NAME`, `HAMMER_PRODUCTION_ADMIN_EMAIL` e `HAMMER_PRODUCTION_ADMIN_PASSWORD` por variáveis privadas do processo e descarte a variável da senha ao concluir. O comando cria a empresa, a unidade administrativa e a conta autorizada. Para login corporativo, siga a configuração da próxima seção.
 
-Inicie com `npm run api:start:production`. Compile o frontend com `VITE_HAMMER_PILOT=1` e encaminhe `/api/pilot` pela mesma origem HTTPS da interface. Preserve arquivos de configuração diferentes para homologação e produção.
+Inicie com `npm run api:start:production`. Compile o frontend com `npm run build` e encaminhe `/api/pilot` pela mesma origem HTTPS da interface. Preserve arquivos de configuração diferentes para homologação e produção.
 
 ### Configurar o login corporativo
 
@@ -137,6 +141,10 @@ Para publicar em contêiner, veja `deploy/docker-compose.yml` (API + Caddy com H
 - `POST /api/pilot/projects/:projectId/hours` e `PUT /api/pilot/projects/:projectId/hours/:hoursId` registram e corrigem horas. O formulário envia título, tipo, data, duração e observações. A API verifica as permissões do projeto e do apontamento.
 - `POST /api/pilot/records` e `PUT /api/pilot/records/:id` cadastram e editam registros operacionais. `POST /api/pilot/requests` abre uma solicitação e `PATCH /api/pilot/requests/:id/decision` registra a decisão de outra conta autorizada.
 - `POST /api/pilot/imports` valida e confirma um lote. `PUT /api/pilot/settings` atualiza as configurações e `PUT /api/pilot/notifications/read` registra leituras da conta autenticada.
+
+- `POST /api/pilot/auth/password` recebe `{ currentPassword, newPassword }` e troca a senha local da própria conta. A senha atual é conferida com o limite de tentativas do login, as outras sessões da conta são encerradas e a troca entra na auditoria. Na interface, use o botão **Minha conta** no rodapé do menu.
+
+Contas com senha local aceitam qualquer e-mail válido. Quem esquecer a senha pede à administração, que define uma nova em **Usuários**.
 
 O servidor identifica o autor pelo cookie e grava mudanças em transações no PostgreSQL. O piloto usa senhas protegidas com Argon2id e sessões revogáveis de oito horas. Alterações de conta, perfil, estrutura, projeto e tarefa entram na auditoria. Alterar a senha, o e-mail, a unidade ou os perfis atribuídos encerra as sessões da conta. Reativar uma conta exige um novo login.
 

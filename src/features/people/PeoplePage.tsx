@@ -36,7 +36,7 @@ function EmployeeEditor({ data, employee, onClose }: { data: Overview; employee?
   })
   const set = (patch: Partial<typeof form>) => setForm(current => ({ ...current, ...patch }))
   const save = useDemoMutation(() => pilotClient.write(employee ? `people/${encodeURIComponent(employee.id)}` : 'people', employee ? 'PUT' : 'POST', form), [peopleKey])
-  return <Modal wide title={employee ? 'Editar cadastro funcional' : 'Nova admissão'} description="Dados de vínculo. Use dados fictícios na homologação." onClose={() => { if (!save.isPending) onClose() }}>
+  return <Modal wide title={employee ? 'Editar cadastro funcional' : 'Nova admissão'} description="Dados de vínculo do colaborador." onClose={() => { if (!save.isPending) onClose() }}>
     <div className="form-body"><div className="form-grid">
       <Field label="Nome completo"><input maxLength={120} value={form.name} onChange={event => set({ name: event.target.value })} /></Field>
       <Field label="CPF"><input inputMode="numeric" value={form.cpf} onChange={event => set({ cpf: event.target.value })} /></Field>

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAncestors } from '../../src/domain/access'
-import { isDemoEmail, parentTypes, type AccountInput, type OrgInput, type ProfileInput, type User } from '../../src/domain/model'
+import { parentTypes, type AccountInput, type OrgInput, type ProfileInput, type User } from '../../src/domain/model'
 import { pilotAdminId, pilotProfileActions, pilotScopeAllowed } from '../../src/domain/pilot'
 import { Database } from './database'
 import { AuthConfig, hasUsableAdmin } from './auth-config'
@@ -28,7 +28,6 @@ export class AdminService {
       if (input.password) throw new BadRequestException('Contas corporativas usam a senha gerenciada no provedor.')
     } else {
       if (!this.auth.password) throw new BadRequestException('Informe a identidade da conta no provedor corporativo.')
-      if (!isDemoEmail(input.email)) throw new BadRequestException('Use um e-mail fictício em contas com senha local.')
       if ((!user || user.identity) && !input.password) throw new BadRequestException('Informe uma senha inicial.')
     }
     return identity

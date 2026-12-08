@@ -5,6 +5,9 @@ import { pilotClient } from '../api/pilot-client'
 import { Button, ErrorText, Loading } from '../ui/components'
 import { AuthLayout } from './AuthLayout'
 
+/** Rótulo opcional do ambiente no login, como "Homologação". Em produção, deixe VITE_HAMMER_ENV_LABEL vazio. */
+const environmentLabel = String(import.meta.env.VITE_HAMMER_ENV_LABEL ?? '').trim()
+
 export function PilotLogin({ expired, onAuthenticated }: { expired: boolean; onAuthenticated: () => Promise<unknown> }) {
   const emailId = useId()
   const passwordId = useId()
@@ -43,13 +46,14 @@ export function PilotLogin({ expired, onAuthenticated }: { expired: boolean; onA
 
   return <AuthLayout
     mode="pilot"
-    headline="Hammer One"
-    subtitle="Ambiente de homologação para projetos, tarefas e gestão de acessos com governança institucional."
-    footerTag="Hammer One · Piloto com API"
-    badgeText="Ambiente conectado · Sessão protegida"
-    cardEyebrow="Autenticação corporativa"
+    environment={environmentLabel || undefined}
+    headline="O espaço de trabalho da Hammer."
+    subtitle="Projetos, financeiro, contratos, pessoas e gestão de acessos em um só ambiente."
+    footerTag={`Hammer One · V${__HAMMER_VERSION__}`}
+    badgeText="Conexão protegida"
+    cardEyebrow="Acesso restrito"
   >
-    <h2>Entre no piloto</h2>
+    <h2>Entre no Hammer One</h2>
     {options.isPending && <Loading label="Carregando opções de entrada…" />}
     {options.isError && <>
       <ErrorText error={options.error} />
@@ -62,10 +66,10 @@ export function PilotLogin({ expired, onAuthenticated }: { expired: boolean; onA
         Entrar com conta corporativa
         <ArrowRight size={17} aria-hidden="true" />
       </Button>}
-      {options.data.issuer && options.data.password && <div className="auth-divider"><span>ou acesse com credenciais locais</span></div>}
+      {options.data.issuer && options.data.password && <div className="auth-divider"><span>ou entre com e-mail e senha</span></div>}
       {options.data.password && <form className="pilot-password-form" onSubmit={event => void signIn(event)}>
         <p className="auth-form-lead">
-          {options.data.issuer ? 'Contas de teste também podem entrar com senha local.' : 'Use uma das contas autorizadas para acessar o ambiente.'}
+          {options.data.issuer ? 'Contas com senha local também podem entrar por aqui.' : 'Use o e-mail e a senha da sua conta.'}
         </p>
         <div className="field">
           <label htmlFor={emailId}>E-mail</label>
@@ -114,9 +118,10 @@ export function PilotLogin({ expired, onAuthenticated }: { expired: boolean; onA
           </div>
         </div>
         <Button className="w-full login-submit" variant={options.data.issuer ? 'outline' : 'primary'} disabled={busy} type="submit">
-          {busy ? 'Entrando…' : 'Entrar no piloto'}
+          {busy ? 'Entrando…' : 'Entrar'}
           <ArrowRight size={17} aria-hidden="true" />
         </Button>
+        <p className="auth-form-lead">Esqueceu a senha? Peça à administração do Hammer One para redefini-la.</p>
       </form>}
     </>}
   </AuthLayout>

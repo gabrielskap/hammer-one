@@ -79,7 +79,7 @@ function ProjectDirectory() {
   })
 
   return <div className="page-stack">
-    <PageHeading title="Projetos e Operações" description="Organize as entregas do piloto e acompanhe o progresso das tarefas."
+    <PageHeading title="Projetos e Operações" description="Organize as entregas e acompanhe o progresso das tarefas."
       action={canCreate && <Button onClick={() => { setCreating(true); setSaved(false) }}><Plus size={17} /> Novo projeto</Button>} />
     {saved && <Notice>Projeto cadastrado.</Notice>}
     <div className="filter-line">

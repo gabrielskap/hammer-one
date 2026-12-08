@@ -220,6 +220,22 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
       assert(history.some(event => event.category === 'organization' && event.title === 'Unidade atualizada' && event.detail.endsWith('Lucas Almeida')))
       assert(history.some(event => event.category === 'hours' && event.title === 'Apontamento atualizado' && event.detail.endsWith(first.name)))
       assert(!JSON.stringify(history).includes(first.password))
+
+      // Conta com e-mail real e senha local: troca da própria senha encerra as demais sessões e registra auditoria.
+      const real = { name: `Pessoa real ${suffix}`, email: `pessoa.${suffix}@empresa.com.br`, password: randomUUID(),
+        organizationId: first.organizationId, profileIds: [profileId] }
+      await send('directory/users', real)
+      const current = await authenticate(request, real)
+      const other = await authenticate(request, real)
+      const nextPassword = randomUUID()
+      await send('auth/password', { currentPassword: 'senha-incorreta', newPassword: nextPassword }, { cookie: current, expected: 400 })
+      await send('auth/password', { currentPassword: real.password, newPassword: 'curta' }, { cookie: current, expected: 400 })
+      await send('auth/password', { currentPassword: real.password, newPassword: nextPassword }, { cookie: current })
+      assert.equal((await request('workspace', { cookie: current })).status, 200)
+      assert.equal((await request('workspace', { cookie: other })).status, 401)
+      await send('auth/login', { email: real.email, password: real.password }, { expected: 401 })
+      await authenticate(request, { email: real.email, password: nextPassword })
+      assert((await read()).activity.some(event => event.category === 'users' && event.title === 'Senha alterada pela própria conta'))
     })
 
     await t.test('persiste operações, revisão de solicitações, configurações e lotes de importação', async () => {
@@ -348,7 +364,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
           const account = credentials(role)
           await page.getByLabel('E-mail').fill(account.email)
           await page.getByLabel('Senha').fill(account.password)
-          await page.getByRole('button', { name: 'Entrar no piloto' }).click()
+          await page.getByRole('button', { name: 'Entrar', exact: true }).click()
         }
         await page.goto(url)
         await signIn('admin')
@@ -413,7 +429,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await visible(hoursPanel.getByLabel('Total de horas', { exact: true }).getByText('2,5 h'))
         await page.goto(`${url}#/`)
         await visible(metric.getByText(`${done + 1} de ${total + 1}`, { exact: true }))
-        await page.getByRole('button', { name: 'Sair do piloto', exact: true }).click()
+        await page.getByRole('button', { name: 'Sair', exact: true }).click()
         await signIn('viewer')
         await visible(page.getByRole('heading', { name: 'Visão geral', exact: true }))
         await page.goto(projectUrl)
@@ -427,7 +443,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await adminPage.goto(`${url}#/usuarios`)
         await adminPage.getByLabel('E-mail').fill(adminEmail)
         await adminPage.getByLabel('Senha').fill(adminPassword)
-        await adminPage.getByRole('button', { name: 'Entrar no piloto' }).click()
+        await adminPage.getByRole('button', { name: 'Entrar', exact: true }).click()
         await visible(adminPage.getByRole('heading', { name: 'Usuários', exact: true }))
         assert(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
         await adminPage.goto(`${url}#/organizacao`)
@@ -464,7 +480,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await linkedPage.goto(`${url}#/modulos/projetos`)
         await linkedPage.getByLabel('E-mail').fill(email)
         await linkedPage.getByLabel('Senha').fill(password)
-        await linkedPage.getByRole('button', { name: 'Entrar no piloto' }).click()
+        await linkedPage.getByRole('button', { name: 'Entrar', exact: true }).click()
         await visible(linkedPage.getByRole('link', { name: 'Projeto Horizonte · Piloto', exact: true }))
         assert.equal(await linkedPage.getByRole('link', { name: 'Projeto interno da Administração', exact: true }).count(), 0)
         await adminPage.getByRole('button', { name: `Desativar ${accountName}` }).click()
@@ -517,7 +533,7 @@ test('piloto completo com PostgreSQL, API e navegador', { timeout: 120000 }, asy
         await admin.goto(`${appOrigin}/#/usuarios`)
         await admin.getByLabel('E-mail').fill(adminEmail)
         await admin.getByLabel('Senha').fill(adminPassword)
-        await admin.getByRole('button', { name: 'Entrar no piloto' }).click()
+        await admin.getByRole('button', { name: 'Entrar', exact: true }).click()
         await admin.getByRole('button', { name: 'Novo usuário' }).click()
         const form = admin.getByRole('dialog')
         await form.getByLabel('Nome', { exact: true }).fill('Consulta corporativa')

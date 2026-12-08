@@ -1,20 +1,22 @@
 import { Suspense, useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, LogOut, Menu, Moon, Search, Sun, UserRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useDemoMutation } from '../api/client'
 import { pilotClient } from '../api/pilot-client'
 import { icons } from '../ui/icons'
 import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
+import { AccountDialog } from './AccountDialog'
 import { useApp } from './context'
 import type { NavItem } from './navigation'
 import { Brand } from './Login'
 import { findWorkspaceMatches, recordPath } from './search'
 import { currentGroup, settingsGroupId } from './sectors'
 
-type SessionActions = { signOut: () => void; busySigningOut?: boolean; pilot?: boolean }
+type SessionActions = { signOut: () => void; busySigningOut?: boolean; pilot?: boolean; onAccount?: () => void }
+const version = `V${__HAMMER_VERSION__}`
 const workspaceShortcutIds = ['dashboard', 'approvals', 'solicitacoes', 'portal', 'tarefas']
 
-function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigningOut, pilot }: SessionActions & {
+function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigningOut, pilot, onAccount }: SessionActions & {
   collapsed?: boolean; onExpand?: () => void; onNavigate?: () => void
 }) {
   const { links, navigation, state, user } = useApp()
@@ -71,13 +73,14 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
     </nav>
     <div className="side-account">
       <span className="avatar">{initials(user.name)}</span>
-      <div className="side-account-text"><strong>{user.name}</strong><small>{org?.name ?? 'Ambiente demo'}</small></div>
-      <IconButton label={pilot ? 'Sair do piloto' : 'Sair da demonstração'} onClick={signOut} disabled={busySigningOut}><LogOut size={17} /></IconButton>
+      <div className="side-account-text"><strong>{user.name}</strong><small>{org?.name ?? (pilot ? 'Sem unidade' : 'Ambiente demo')}</small></div>
+      {pilot && onAccount && <IconButton label="Minha conta" onClick={onAccount}><UserRound size={17} /></IconButton>}
+      <IconButton label={pilot ? 'Sair' : 'Sair da demonstração'} onClick={signOut} disabled={busySigningOut}><LogOut size={17} /></IconButton>
     </div>
   </>
 }
 
-type Panel = 'search' | 'alerts' | 'menu' | 'about' | null
+type Panel = 'search' | 'alerts' | 'menu' | 'about' | 'account' | null
 
 export function Shell({ dark, onTheme, workspaceError, retry, ...session }: SessionActions & {
   dark: boolean; onTheme: () => void; workspaceError?: Error | null; retry?: () => void
@@ -148,7 +151,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
       <div className="side-brand"><Link to="/" aria-label="Ir para a página inicial"><Brand /></Link><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
         {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
       </IconButton></div>
-      <Sidebar collapsed={collapsed} onExpand={toggleSidebar} {...session} />
+      <Sidebar collapsed={collapsed} onExpand={toggleSidebar} onAccount={() => setPanel('account')} {...session} />
     </aside>
     <div className="workspace">
       <header className="topbar">
@@ -166,7 +169,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
           </button>
           <IconButton label={dark ? 'Ativar modo claro' : 'Ativar modo escuro'} onClick={onTheme}>{dark ? <Sun size={18} /> : <Moon size={18} />}</IconButton>
           <IconButton label={unread ? 'Notificações não lidas' : 'Notificações'} className="bell" onClick={() => setPanel('alerts')}><Bell size={19} />{unread && <span />}</IconButton>
-          <IconButton label={session.pilot ? 'Sobre o piloto' : 'Sobre a demonstração'} className="about-trigger" onClick={() => setPanel('about')}><CircleHelp size={19} /></IconButton>
+          <IconButton label={session.pilot ? 'Sobre o Hammer One' : 'Sobre a demonstração'} className="about-trigger" onClick={() => setPanel('about')}><CircleHelp size={19} /></IconButton>
         </div>
       </header>
       <main id="main-content" className="main" tabIndex={-1}>
@@ -174,9 +177,9 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
           <strong>Dados da última atualização</strong><ErrorText error={workspaceError} />
           <div><Button variant="outline" onClick={retry}>Tentar novamente</Button></div>
         </div>}
-        <Suspense fallback={<Loading label={session.pilot ? 'Carregando piloto…' : undefined} />}><Outlet /></Suspense>
+        <Suspense fallback={<Loading />}><Outlet /></Suspense>
       </main>
-      <footer className="workspace-footer"><span>Hammer One</span><span>{session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'}</span></footer>
+      <footer className="workspace-footer"><span>Hammer One</span><span>{session.pilot ? version : `${version} · Ambiente de demonstração`}</span></footer>
     </div>
     {panel === 'search' && <Modal title="Buscar no workspace" description="Encontre operações e registros disponíveis para sua conta." onClose={close}>
       <div className="form-body">
@@ -204,10 +207,11 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
       </div>
     </Modal>}
     {panel === 'menu' && <Modal title="Menu" description="Selecione a página que deseja abrir." onClose={close} drawer>
-      <div className="mobile-nav"><Sidebar onNavigate={close} {...session} /></div>
+      <div className="mobile-nav"><Sidebar onNavigate={close} onAccount={() => setPanel('account')} {...session} /></div>
     </Modal>}
-    {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? 'V0.1 · Ambiente conectado' : 'V0.1 · Ambiente de demonstração'} onClose={close}>
-      <div className="form-body"><p>{session.pilot ? 'O servidor do piloto armazena os registros e valida as permissões da conta.' :
+    {panel === 'account' && <AccountDialog onClose={close} />}
+    {panel === 'about' && <Modal title="Sobre o Hammer One" description={session.pilot ? version : `${version} · Ambiente de demonstração`} onClose={close}>
+      <div className="form-body"><p>{session.pilot ? 'Os registros ficam no servidor da Hammer, que valida as permissões de cada conta e registra as alterações na auditoria.' :
         'Os registros são fictícios. As alterações ficam no navegador e podem ser restauradas pela tela de entrada.'}</p></div>
     </Modal>}
   </div>

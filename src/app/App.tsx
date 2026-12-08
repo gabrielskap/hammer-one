@@ -127,7 +127,9 @@ function PilotApp() {
   const signedIn = useRef(false)
   const workspace = useQuery({
     queryKey: stateKey, queryFn: pilotClient.workspace, networkMode: 'always', refetchOnWindowFocus: 'always',
-    refetchInterval: query => query.state.data && !(query.state.error instanceof ApiIssue && query.state.error.kind === 'session') ? 10_000 : false,
+    // O workspace inteiro é recarregado a cada minuto e ao voltar à aba. Escritas já invalidam a consulta, e qualquer chamada
+    // com a sessão revogada leva ao login; um intervalo curto multiplicaria a carga do servidor pelo número de abas abertas.
+    refetchInterval: query => query.state.data && !(query.state.error instanceof ApiIssue && query.state.error.kind === 'session') ? 60_000 : false,
   })
   useEffect(() => {
     if (workspace.isSuccess) signedIn.current = true
@@ -142,11 +144,11 @@ function PilotApp() {
   if (workspace.error instanceof ApiIssue && workspace.error.kind === 'session') {
     return <PilotLogin expired={signedIn.current} onAuthenticated={workspace.refetch} />
   }
-  if (workspace.isPending) return <Loading label="Carregando piloto…" />
+  if (workspace.isPending) return <Loading label="Carregando o Hammer One…" />
   const state = workspace.data?.state
   const user = state?.users.find(item => item.id === workspace.data?.userId && item.active)
   if (!state || !user) return <main className="main page-stack">
-    <Empty title="Piloto indisponível" description="O servidor do piloto precisa estar acessível para carregar o workspace." />
+    <Empty title="Hammer One indisponível" description="Não foi possível carregar o ambiente de trabalho. Verifique a conexão e tente novamente." />
     <ErrorText error={workspace.error} />
     <div className="row-actions"><Button disabled={workspace.isFetching} onClick={() => void workspace.refetch()}>Tentar novamente</Button></div>
   </main>
@@ -163,7 +165,7 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, pil
   const { theme, toggle } = useTheme()
   const links = visibleLinks(state, user, pilot ? 'pilot' : 'demo')
   const can: WorkspaceContext['can'] = (resource, action, target = {}) => userAccess(state, user, { resource, action, target })
-  const navigation = visibleGroups(links, state, can)
+  const navigation = visibleGroups(links, state, can, pilot)
   const firstOperation = navigation.flatMap(groupOperations)[0]
   const context: WorkspaceContext = {
     mode: pilot ? 'pilot' : 'demo', pilotAuth, state, user, links, can, navigation,

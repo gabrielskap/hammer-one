@@ -48,6 +48,12 @@ export const userInputSchema = assignment.extend({
 })
 
 export const accountPasswordSchema = z.string().min(12, 'Use pelo menos 12 caracteres.').max(128, 'Use até 128 caracteres.')
+/** Troca da própria senha local. A senha atual é conferida no servidor. */
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1, 'Informe a senha atual.').max(128),
+  newPassword: accountPasswordSchema,
+}).refine(input => input.newPassword !== input.currentPassword, { path: ['newPassword'], message: 'Escolha uma senha diferente da atual.' })
+export type PasswordChange = z.infer<typeof passwordChangeSchema>
 export const pilotAccountInputSchema = userInputSchema.extend({
   email: accountEmail,
   organizationId: z.string().min(1, 'Selecione a unidade vinculada.'),
