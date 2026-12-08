@@ -6,7 +6,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp, type WorkspaceContext } from '../../app/context'
 import { visibleLinks } from '../../app/navigation'
-import { visibleGroups } from '../../app/sectors'
+import { rhDpGroupId, visibleGroups } from '../../app/sectors'
 import { userAccess } from '../../domain/access'
 import { adminProfileId } from '../../domain/authorization'
 import { actions, areas, type Action, type AreaId } from '../../domain/catalog'
@@ -484,6 +484,8 @@ function ProfileNavPreview({
   const previewGroups = visibleGroups(previewLinks, previewState, previewCan)
   const workspaceLinks = previewLinks.filter(item => workspaceShortcutIds.includes(item.id))
   const sectorLinks = previewLinks.filter(item => item.path.startsWith('/setores/') && !workspaceShortcutIds.includes(item.id))
+  const rhDpGroup = previewGroups.find(group => group.id === rhDpGroupId)
+  const rhDpOperations = rhDpGroup?.subdivisions.flatMap(sub => sub.operations.filter(op => op.id === 'rh-dp')) ?? []
   const settingsGroup = previewGroups.find(group => group.id === 'configuracoes')
 
   return (
@@ -520,9 +522,18 @@ function ProfileNavPreview({
               {sectorLinks.map(item => {
                 const Icon = icons[item.icon]
                 return (
-                  <li key={item.id} className="profile-nav-preview-item">
-                    <Icon size={14} aria-hidden="true" />
-                    <span>{item.name}</span>
+                  <li key={item.id}>
+                    <div className="profile-nav-preview-item">
+                      <Icon size={14} aria-hidden="true" />
+                      <span>{item.name}</span>
+                    </div>
+                    {item.id === 'rh-dp' && rhDpOperations.length > 0 && (
+                      <ul className="profile-nav-preview-sub">
+                        {rhDpOperations.map(op => (
+                          <li key={op.path}>{op.name}</li>
+                        ))}
+                      </ul>
+                    )}
                   </li>
                 )
               })}

@@ -19,6 +19,7 @@ const projectRecord = (book: BookId, name = bookDefinition(book).title): Operati
 const subdivision = (name: string, ...operations: Operation[]): Subdivision => ({ name, operations })
 
 export const settingsGroupId = 'configuracoes'
+export const rhDpGroupId = 'recursos-humanos-dp'
 
 /** Operações por setor. Só entram áreas com funcionalidade real; as que dependem de levantamento ficam fora do menu. */
 const groupOrder: Group[] = [
@@ -38,10 +39,15 @@ const groupOrder: Group[] = [
     subdivision('Faturamento', projectRecord('projetos.faturamento', 'Previsões de faturamento')),
     subdivision('Controladoria (FP&A)', page('relatorios')),
   ] },
-  { id: 'recursos-humanos-dp', name: 'Recursos Humanos e DP', icon: 'people', subdivisions: [
-    subdivision('Departamento Pessoal (DP)', record('rh-dp', 'colaboradores', 'Colaboradores', 'Colaborador'),
-      record('rh-dp', 'admissoes', 'Admissões', 'Admissão'), record('rh-dp', 'ferias', 'Férias', 'Férias'),
-      record('rh-dp', 'beneficios', 'Benefícios', 'Benefício')),
+  { id: rhDpGroupId, name: 'Recursos Humanos e DP', icon: 'people', subdivisions: [
+    subdivision('Departamento Pessoal (DP)',
+      { id: 'rh-dp', name: 'Visão geral', icon: 'home' },
+      { id: 'rh-dp', slug: 'colaboradores', name: 'Colaboradores', kind: 'colaboradores', icon: 'people' },
+      { id: 'rh-dp', slug: 'admissoes', name: 'Admissões', kind: 'admissoes', icon: 'onboarding' },
+      { id: 'rh-dp', slug: 'ferias', name: 'Férias e ausências', kind: 'ferias', icon: 'calendar' },
+      { id: 'rh-dp', slug: 'folha-nf', name: 'Folha e notas fiscais (PJ)', kind: 'folha-nf', icon: 'receipt' },
+      { id: 'rh-dp', slug: 'desligamentos', name: 'Desligamentos', kind: 'desligamentos', icon: 'offboarding' },
+    ),
     subdivision('Cultura e DHO', page('portal'), page('conhecimento', 'Comunicados internos')),
   ] },
   { id: 'juridico-compliance', name: 'Jurídico e Compliance', icon: 'scale', subdivisions: [

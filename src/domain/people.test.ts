@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { employeeInputSchema, vacationBalance, vacationSplitBlock, validCpf } from './people'
+import {
+  addDaysIso, employeeInputSchema, formatCnpjDisplay, formatCpfDisplay, hasExpiringVacation, maskCpfDisplay,
+  tenureLabel, vacationBalance, vacationSplitBlock, validCpf,
+} from './people'
 
 describe('RH e DP', () => {
   it('valida CPF', () => {
     expect(validCpf('529.982.247-25')).toBe(true)
     expect(validCpf('529.982.247-24')).toBe(false)
     expect(validCpf('111.111.111-11')).toBe(false)
+  })
+
+  it('mascara e formata CPF e CNPJ respeitando privacidade', () => {
+    expect(maskCpfDisplay('11122233396')).toBe('***.***.***-96')
+    expect(maskCpfDisplay('111.***.***-96')).toBe('***.***.***-96')
+    expect(formatCpfDisplay('11122233396')).toBe('111.222.333-96')
+    expect(formatCpfDisplay('111.***.***-96')).toBe('***.***.***-96')
+    expect(formatCnpjDisplay('11222333000181')).toBe('11.222.333/0001-81')
+  })
+
+  it('calcula tempo de casa, soma dias e sinaliza acúmulo de férias', () => {
+    expect(addDaysIso('2026-09-09', 14)).toBe('2026-09-23')
+    expect(tenureLabel('2024-09-08', '2026-12-08')).toBe('2 anos e 3 meses')
+    expect(tenureLabel('2026-11-23', '2026-12-08')).toBe('Menos de 1 mês')
+    expect(hasExpiringVacation([{ starts: '2024-09-08', ends: '2025-09-08', days: 30 }], 30)).toBe(true)
+    expect(hasExpiringVacation([
+      { starts: '2024-09-08', ends: '2025-09-08', days: 10 },
+      { starts: '2025-09-08', ends: '2026-09-08', days: 15 },
+    ], 25)).toBe(true)
+    expect(hasExpiringVacation([{ starts: '2025-09-08', ends: '2026-09-08', days: 15 }], 15)).toBe(false)
   })
 
   it('exige CNPJ para PJ', () => {

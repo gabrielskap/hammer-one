@@ -26,8 +26,8 @@ const employeeSelect = `
   FROM hammer_one.employees e JOIN hammer_one.units u ON u.id = e.unit_id`
 
 async function takenDays(db: PoolClient, employeeIds: string[]) {
-  const { rows } = await db.query<{ employeeId: string; id: string; startsOn: string; days: number; status: string }>(`
-    SELECT employee_id AS "employeeId", id, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", days, status
+  const { rows } = await db.query<{ employeeId: string; id: string; startsOn: string; days: number; status: string; requestedBy: string }>(`
+    SELECT employee_id AS "employeeId", id, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", days, status, requested_by AS "requestedBy"
     FROM hammer_one.vacation_requests WHERE employee_id = ANY($1::text[]) ORDER BY starts_on
   `, [employeeIds])
   return rows
@@ -53,23 +53,47 @@ export class PeopleService {
         SELECT employee_id AS "employeeId", position, step, done_at AS "doneAt" FROM hammer_one.admission_steps
         WHERE employee_id = ANY($1::text[]) ORDER BY position
       `, [visible.map(row => row.id)])
+      const pjVisibleIds = visible
+        .filter(row => row.contractType === 'pj' && access.can(pay, 'read', scoped(access, row.unitId)))
+        .map(row => row.id)
+      const { rows: pjInvoices } = pjVisibleIds.length
+        ? await db.query<{
+            id: string; employeeId: string; competence: string; amount: string; documentRef: string;
+            financeTitleId: string; titleStatus: string; approvalStatus: string; issueDate: string
+          }>(`
+            SELECT i.id, i.employee_id AS "employeeId", i.competence, i.amount::text AS amount,
+              i.document_ref AS "documentRef", i.finance_title_id AS "financeTitleId",
+              t.status AS "titleStatus", t.approval_status AS "approvalStatus",
+              to_char(t.issue_date, 'YYYY-MM-DD') AS "issueDate"
+            FROM hammer_one.pj_invoices i
+            JOIN hammer_one.finance_titles t ON t.id = i.finance_title_id
+            WHERE i.employee_id = ANY($1::text[])
+            ORDER BY i.competence DESC, t.issue_date DESC
+          `, [pjVisibleIds])
+        : { rows: [] }
       const today = activeDate(access.settings.timeZone)
       const units = access.org.filter(unit => unit.active && unit.type !== 'project' && unit.type !== 'position')
         .filter(unit => access.can(people, 'create', scoped(access, unit.id))).map(unit => ({ id: unit.id, name: unit.name }))
       return {
+        today,
         employees: visible.map(row => {
           const scope = scoped(access, row.unitId)
           const seesPay = access.can(pay, 'read', scope)
+          const canApproveVacation = access.can(vacations, 'approve', scope)
           const own = requests.filter(item => item.employeeId === row.id)
           return {
             ...row, cpf: seesPay ? row.cpf : maskCpf(row.cpf), pay: seesPay ? row.pay : undefined,
             vacation: row.contractType === 'clt' ? vacationBalance(row.admissionDate, today, own.filter(item => item.status === 'approved').map(item => item.days)) : undefined,
-            vacationRequests: own.map(item => ({ id: item.id, startsOn: item.startsOn, days: item.days, status: item.status })),
+            vacationRequests: own.map(item => ({
+              id: item.id, startsOn: item.startsOn, days: item.days, status: item.status,
+              canDecide: item.status === 'pending' && canApproveVacation && item.requestedBy !== actor.id && row.userId !== actor.id,
+            })),
             steps: steps.filter(item => item.employeeId === row.id).map(item => ({ position: item.position, step: item.step, done: Boolean(item.doneAt) })),
             canEdit: !row.terminationDate && access.can(people, 'update', scope),
-            canApproveVacation: access.can(vacations, 'approve', scope),
+            canApproveVacation,
           }
         }),
+        pjInvoices,
         units,
         users: access.users.filter(user => user.active).map(user => ({ id: user.id, name: user.name })),
         canCreate: units.length > 0,

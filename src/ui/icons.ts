@@ -1,7 +1,7 @@
 import {
   BarChart3, BookOpen, Box, BriefcaseBusiness, Building2, Calculator, CalendarDays, ClipboardCheck, CodeXml, FileCheck2, FileText, FolderOpen, Gavel,
-  Handshake, Headphones, Inbox, Layers3, LayoutDashboard, Megaphone, Monitor, Network, Plug, Scale, Settings, ShieldCheck, ShoppingCart,
-  SlidersHorizontal, Sparkles, Truck, Upload, UsersRound, Wallet, Workflow, History,
+  Handshake, Headphones, Inbox, Layers3, LayoutDashboard, Megaphone, Monitor, Network, Plug, ReceiptText, Scale, Settings, ShieldCheck, ShoppingCart,
+  SlidersHorizontal, Sparkles, Truck, Upload, UserMinus, UserPlus, UsersRound, Wallet, Workflow, History,
 } from 'lucide-react'
 
 export const icons = {
@@ -12,4 +12,5 @@ export const icons = {
   org: Network, settings: Settings, sliders: SlidersHorizontal, company: Building2, plug: Plug, lgpd: FileCheck2,
   approvals: ClipboardCheck, audit: History,
   code: CodeXml, megaphone: Megaphone, headphones: Headphones,
+  onboarding: UserPlus, offboarding: UserMinus, receipt: ReceiptText,
 }

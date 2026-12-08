@@ -10,7 +10,7 @@ import { useApp } from './context'
 import type { NavItem } from './navigation'
 import { Brand } from './Brand'
 import { findWorkspaceMatches, recordPath } from './search'
-import { currentGroup, settingsGroupId } from './sectors'
+import { currentGroup, rhDpGroupId, settingsGroupId } from './sectors'
 
 type SessionActions = { signOut: () => void; busySigningOut?: boolean; onAccount?: () => void }
 const version = `V${__HAMMER_VERSION__}`
@@ -23,9 +23,15 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
   const location = useLocation()
   const active = currentGroup(navigation, location.pathname, location.search)
   const [selection, setSelection] = useState<{ locationKey: string; open: boolean }>()
+  const [rhDpSelection, setRhDpSelection] = useState<{ locationKey: string; open: boolean }>()
   const settingsActive = active?.group.id === settingsGroupId
   const settingsOpen = !collapsed && (selection?.locationKey === location.key ? selection.open : settingsActive)
+  const rhDpGroup = navigation.find(group => group.id === rhDpGroupId)
+  const rhDpOperations = rhDpGroup?.subdivisions.flatMap(subdivision => subdivision.operations.filter(op => op.id === 'rh-dp')) ?? []
+  const rhDpActive = active?.operation?.id === 'rh-dp' || location.pathname === '/setores/rh-dp'
+  const rhDpOpen = !collapsed && (rhDpSelection?.locationKey === location.key ? rhDpSelection.open : rhDpActive)
   const navId = useId()
+  const rhDpNavId = useId()
   const navRef = useRef<HTMLElement>(null)
   const org = state.org.find(unit => unit.id === user.organizationId)
   const workspace = links.filter(item => workspaceShortcutIds.includes(item.id))
@@ -39,6 +45,31 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
 
   function renderShortcut(item: NavItem) {
     const Icon = icons[item.icon]
+    if (item.id === 'rh-dp' && rhDpOperations.length > 0) {
+      return <li key={item.id}>
+        <button type="button" className={`side-link side-settings-toggle${rhDpActive ? ' side-settings-current' : ''}`}
+          title={collapsed ? item.name : undefined} aria-label={item.name} aria-expanded={rhDpOpen} aria-controls={rhDpNavId}
+          onClick={() => {
+            setRhDpSelection({ locationKey: location.key, open: !rhDpOpen })
+            if (collapsed) onExpand?.()
+          }}>
+          <Icon size={17} aria-hidden="true" /><span>{item.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
+        </button>
+        <div id={rhDpNavId} className="side-operations side-operations-inline" hidden={!rhDpOpen}>
+          <ul aria-label="Submenus de RH e DP">{rhDpOperations.map(operation => {
+            const SubIcon = icons[operation.icon]
+            const isCurrent = active?.operation?.path === operation.path ||
+              (!active?.operation && location.pathname === '/setores/rh-dp' && operation.path === '/setores/rh-dp')
+            return <li key={operation.path}>
+              <Link to={operation.path} onClick={onNavigate} className="side-operation"
+                aria-current={isCurrent ? 'page' : undefined}>
+                <SubIcon size={15} aria-hidden="true" /><span>{operation.name}</span>
+              </Link>
+            </li>
+          })}</ul>
+        </div>
+      </li>
+    }
     return <li key={item.id}><NavLink to={item.path} end onClick={onNavigate} className="side-link" aria-label={item.name}
       title={collapsed ? item.name : undefined}><Icon size={17} aria-hidden="true" /><span>{item.name}</span></NavLink></li>
   }

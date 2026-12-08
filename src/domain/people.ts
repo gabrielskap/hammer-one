@@ -57,6 +57,57 @@ export const pjInvoiceSchema = z.strictObject({
 
 const addYears = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`
 
+export const maskedPayLabel = 'R$ •••••'
+
+/** Mascara o CPF no padrão ***.***.***-XX preservando apenas os 2 dígitos finais. */
+export function maskCpfDisplay(cpf: string) {
+  const digits = cpf.replace(/\D/g, '')
+  const suffix = digits.length >= 2 ? digits.slice(-2) : '**'
+  return `***.***.***-${suffix}`
+}
+
+/** Formata um CPF completo (11 dígitos) ou retorna a versão mascarada caso já venha ocultada pelo servidor. */
+export function formatCpfDisplay(cpf: string) {
+  const digits = cpf.replace(/\D/g, '')
+  if (digits.length === 11 && /^\d{11}$/.test(cpf.trim())) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`
+  }
+  return maskCpfDisplay(cpf)
+}
+
+export function formatCnpjDisplay(cnpj: string | null | undefined) {
+  if (!cnpj) return ''
+  const digits = cnpj.replace(/\D/g, '')
+  if (digits.length !== 14) return cnpj
+  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12, 14)}`
+}
+
+export function addDaysIso(date: string, days: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
+  const [year, month, day] = date.split('-').map(Number)
+  const target = new Date(Date.UTC(year, month - 1, day + days))
+  return target.toISOString().slice(0, 10)
+}
+
+export function tenureLabel(admissionDate: string, endDate: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(admissionDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return '—'
+  const [y1, m1, d1] = admissionDate.split('-').map(Number)
+  const [y2, m2, d2] = endDate.split('-').map(Number)
+  let months = (y2 - y1) * 12 + (m2 - m1)
+  if (d2 < d1) months -= 1
+  if (months <= 0) return 'Menos de 1 mês'
+  const years = Math.floor(months / 12)
+  const rem = months % 12
+  if (years === 0) return `${rem} ${rem === 1 ? 'mês' : 'meses'}`
+  if (rem === 0) return `${years} ${years === 1 ? 'ano' : 'anos'}`
+  return `${years} ${years === 1 ? 'ano' : 'anos'} e ${rem} ${rem === 1 ? 'mês' : 'meses'}`
+}
+
+/** Indica acúmulo de saldo igual ou superior a 30 dias (alerta para programação / risco de vencimento). */
+export function hasExpiringVacation(periods: { starts: string; ends: string; days: number }[], available: number) {
+  return available >= 30 || periods.filter(period => period.days > 0).length >= 2
+}
+
 /** Períodos aquisitivos completos até `today` e o saldo de cada um, consumindo as férias aprovadas do mais antigo para o mais novo. */
 export function vacationBalance(admissionDate: string, today: string, taken: number[]) {
   const periods: { starts: string; ends: string; days: number }[] = []

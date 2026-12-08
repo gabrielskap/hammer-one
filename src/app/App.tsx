@@ -60,8 +60,12 @@ function AreaRoute() {
   const area = areas.find(item => item.id === id)
   if (!area) return <NotFound />
   if (!links.some(item => item.id === id)) return <AccessDenied />
+  const params = new URLSearchParams(search)
+  if (area.id === 'rh-dp' && params.get('operacao') === 'visao-geral') {
+    return <Navigate to={areaPath('rh-dp')} replace />
+  }
   const operation = currentGroup(navigation, pathname, search)?.operation
-  if (new URLSearchParams(search).has('operacao') && !operation) return <AccessDenied />
+  if (params.has('operacao') && !operation) return <AccessDenied />
   if (operation?.projectBook) return <ProjectOperation key={operation.slug} book={operation.projectBook} title={operation.name} />
   const ModulePage = modulePages[area.id]
   if (ModulePage) return <ModulePage key={operation?.slug ?? ''} kind={operation?.kind} />
