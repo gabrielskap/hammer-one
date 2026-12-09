@@ -139,7 +139,7 @@ export function Records({ book, project, kind, title, embedded = false }: {
     return can(resource, 'read', target) && can(resource, 'create', target)
   })
   const activeProjects = new Set(state.org.filter(unit => unit.type === 'project' && unit.active).map(unit => unit.id))
-  const tasks = book === 'relatorios.metas' && state.settings.enabledAreas.includes('projetos')
+  const tasks = book === 'relatorios.metas'
     ? state.projectTasks.filter(task => activeProjects.has(task.projectId) &&
       can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId))) : []
   const tasksPercent = tasks.length ? projectProgress(tasks).percent : undefined

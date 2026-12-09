@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { auditPageSchema } from '../domain/audit'
+import { auditExportSchema, auditPageSchema, type AuditQuery } from '../domain/audit'
 import { projectFinanceSchema, type BillingTerms, type CostRate } from '../domain/billing'
 import { projectHoursBook } from '../domain/books'
 import { importSummarySchema, type ImportBatchInput } from '../domain/imports'
@@ -68,16 +68,22 @@ async function missingProject(): Promise<never> {
 
 const project = (id: string) => `projects/${encodeURIComponent(id)}`
 const task = (projectId: string, taskId: string) => `${project(projectId)}/tasks/${encodeURIComponent(taskId)}`
-type Collection = 'users' | 'profiles' | 'units'
+type Collection = 'users' | 'profiles'
 const directoryPath = (collection: Collection, id?: string) =>
   id ? `directory/${collection}/${encodeURIComponent(id)}` : `directory/${collection}`
 const saveDirectory = (collection: Collection, input: unknown, id?: string) => write(directoryPath(collection, id), id ? 'PUT' : 'POST', input)
 const setDirectoryActive = (collection: Collection, id: string, active: boolean) =>
   write(`${directoryPath(collection, id)}/active`, 'PATCH', { active })
 
-function auditSearch(query: Partial<Record<'category' | 'from' | 'to' | 'before', string>>) {
+function auditSearch(query: Partial<AuditQuery>) {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  for (const [key, value] of Object.entries(query)) {
+    if (Array.isArray(value)) {
+      if (value.length) params.set(key, value.join(','))
+    } else if (value !== undefined && value !== '') {
+      params.set(key, String(value))
+    }
+  }
   return params.toString()
 }
 
@@ -103,6 +109,10 @@ const costRatesSchema = z.object({
 export const apiClient = {
   workspace,
   auditPage,
+  auditCsv: async (query: Partial<AuditQuery>) =>
+    (await request('audit/export?' + auditSearch(query))).blob(),
+  auditPrintData: (query: Partial<AuditQuery>) =>
+    readJson('audit/print?' + auditSearch(query), auditExportSchema, 'o relatório de auditoria'),
   readJson,
   write,
   projectFinance: (projectId: string) => readJson(`${project(projectId)}/finance`, projectFinanceSchema, 'o faturamento do projeto'),
@@ -124,7 +134,6 @@ export const apiClient = {
   lgpdOverview: () => readJson('settings/lgpd', lgpdOverviewSchema, 'a política LGPD'),
   saveLgpdPolicy: (input: LgpdPolicy) => write('settings/lgpd', 'PUT', input),
   acceptLgpd: () => write('lgpd/accept', 'POST', {}),
-  auditExportUrl: (query: Parameters<typeof auditSearch>[0]) => `/api/audit/export?${auditSearch({ ...query, before: undefined })}`,
   authentication,
   corporateStart: '/api/auth/corporate/start',
   executeImport,
@@ -145,9 +154,6 @@ export const workspaceApi: HammerApi = {
   setUserActive: (id, active) => setDirectoryActive('users', id, active),
   saveProfile: (input, id) => saveDirectory('profiles', input, id),
   setProfileActive: (id, active) => setDirectoryActive('profiles', id, active),
-  saveUnit: (input, id) => saveDirectory('units', input, id),
-  setUnitActive: (id, active) => setDirectoryActive('units', id, active),
-  saveSettings: (input) => write('settings', 'PUT', input),
   createRequest: (input) => write('requests', 'POST', input),
   reviewApproval: (id, status) => write(`requests/${encodeURIComponent(id)}/decision`, 'PATCH', { status }),
   saveWorkRecord: (input, id, expectedUpdatedAt) => {

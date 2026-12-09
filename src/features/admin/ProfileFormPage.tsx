@@ -9,7 +9,7 @@ import { visibleLinks } from '../../app/navigation'
 import { rhDpGroupId, visibleGroups } from '../../app/sectors'
 import { userAccess } from '../../domain/access'
 import { adminProfileId } from '../../domain/authorization'
-import { actions, areas, type Action, type AreaId } from '../../domain/catalog'
+import { actions, type Action } from '../../domain/catalog'
 import { dimensions, profileInputSchema, scopeLabels } from '../../domain/model'
 import type { Dimension, Profile, ProfileInput, ScopeCondition, User, WorkspaceState } from '../../domain/model'
 import {
@@ -41,7 +41,6 @@ import { icons } from '../../ui/icons'
 import { Preview } from './ProfilePreview'
 import './profiles.css'
 
-const areaSet = new Set<string>(areas.map(area => area.id))
 const workspaceShortcutIds = ['dashboard', 'approvals', 'solicitacoes', 'portal', 'tarefas']
 
 function uniqueCopyName(baseName: string, profiles: readonly Profile[]) {
@@ -283,7 +282,6 @@ function MenuCard({
   expanded,
   openScopes,
   errors,
-  areaDisabled,
   onToggleExpand,
   onToggleMenu,
   onToggleSubmenu,
@@ -297,7 +295,6 @@ function MenuCard({
   expanded: boolean
   openScopes: Record<string, boolean>
   errors: Record<string, string>
-  areaDisabled: boolean
   onToggleExpand: () => void
   onToggleMenu: (checked: boolean) => void
   onToggleSubmenu: (submenu: PermissionSubmenu, checked: boolean) => void
@@ -331,7 +328,6 @@ function MenuCard({
         <div className="profile-menu-info">
           <div className="profile-menu-title-row">
             <strong>{menu.title}</strong>
-            {areaDisabled && <span className="profile-chip profile-chip--warn">Área desativada no workspace</span>}
           </div>
           <small>{menu.description}</small>
           <div className="profile-menu-meta">
@@ -624,7 +620,6 @@ function ProfileFormEditor({
   duplicateName?: string
 }) {
   const navigate = useNavigate()
-  const { state } = useApp()
   const formId = useId()
   const [name, setName] = useState(duplicateName ?? source?.name ?? '')
   const [description, setDescription] = useState(source?.description ?? '')
@@ -648,7 +643,6 @@ function ProfileFormEditor({
 
   const grants = useMemo(() => profileDraftToGrants(draft), [draft])
   const stats = useMemo(() => countPermissionStats(draft.rules), [draft.rules])
-  const enabledAreas = useMemo(() => new Set<string>(state.settings.enabledAreas), [state.settings.enabledAreas])
   const query = normalize(search)
 
   const filteredGroups = useMemo(() => {
@@ -881,7 +875,6 @@ function ProfileFormEditor({
                       expanded={Boolean(expandedMenus[menu.id])}
                       openScopes={openScopes}
                       errors={validation}
-                      areaDisabled={areaSet.has(menu.resource) && !enabledAreas.has(menu.resource as AreaId)}
                       onToggleExpand={() => setExpandedMenus(current => ({ ...current, [menu.id]: !current[menu.id] }))}
                       onToggleMenu={checked => handleMenuToggle(menu, checked)}
                       onToggleSubmenu={(submenuItem, checked) =>

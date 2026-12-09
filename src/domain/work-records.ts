@@ -16,13 +16,13 @@ export function workRecordTarget(state: Pick<WorkspaceState, 'org' | 'users' | '
   return { ...orgAttributes(input.scopeUnitId ?? owner?.organizationId ?? '', state.org), owner: input.ownerId || undefined }
 }
 
-export function canReadWorkRecord(state: Pick<WorkspaceState, 'settings' | 'org' | 'users' | 'projectPlans'>,
+export function canReadWorkRecord(state: Pick<WorkspaceState, 'org' | 'users' | 'projectPlans'>,
   can: Can, input: WorkRecordInput & { scopeUnitId?: string }) {
   const target = workRecordTarget(state, input)
   const resource = bookResource(input.book)
   const area = bookArea(input.book)
   const areaTarget = input.projectId ? projectTarget(state, input.projectId) : target
-  return state.settings.enabledAreas.includes(area) && can(area, 'read', areaTarget) &&
+  return can(area, 'read', areaTarget) &&
     can(resource, 'read', target) && (!bookDefinition(input.book).publication || input.status === 'tracking' ||
       can(resource, 'update', target))
 }

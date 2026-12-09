@@ -29,7 +29,7 @@ async function recordAccess(db: PoolClient, access: DirectoryAccess, recordId: s
   const resource = bookResource(row.book)
   const scope = { org: access.org, users: access.users, projectPlans: [] }
   const target = workRecordTarget(scope, row)
-  const areaOk = access.settings.enabledAreas.includes(area) && access.can(area, 'read', row.projectId ? projectTarget(scope, row.projectId) : target)
+  const areaOk = access.can(area, 'read', row.projectId ? projectTarget(scope, row.projectId) : target)
   const canUpdate = areaOk && access.can(resource, 'read', target) && access.can(resource, 'update', target)
   const unpublished = bookDefinition(row.book).publication && row.status !== 'tracking'
   const canRead = areaOk && access.can(resource, 'read', target) && (!unpublished || canUpdate)

@@ -75,7 +75,7 @@ function ImportHistory({ history, timeZone }: { history: ImportBatch[]; timeZone
 
 export function Imports() {
   const { state, can } = useApp()
-  const canImportUnits = can('organization', 'read') && can('organization', 'create')
+  const canImportUnits = can('importacoes.unidades', 'read') && can('importacoes.unidades', 'create')
   const [source, setSource] = useState(emptyImportSource)
   const [mapping, setMapping] = useState(source.defaultMapping)
   const [mappingError, setMappingError] = useState<unknown>()
@@ -118,7 +118,7 @@ export function Imports() {
       if (format !== 'csv' && format !== 'json') throw new Error('Escolha um arquivo CSV ou JSON.')
       if (file.size > maxFileBytes) throw new Error('Use um arquivo de até 1 MB.')
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-      const codes = can('organization', 'read') ? state.org.map(unit => unit.code) : []
+      const codes = can('importacoes.unidades', 'read') ? state.org.map(unit => unit.code) : []
       chooseSource(parseLocalImport(text, format, delimiter, codes))
       setFileName(file.name)
       setFormat(format)
@@ -203,7 +203,7 @@ export function Imports() {
                 setDestination(event.target.value as ImportBatchInput['destination'])
                 setPreview(undefined)
               }}>
-                {canImportUnits && <option value="units">Estrutura organizacional</option>}
+                {canImportUnits && <option value="units">Unidades organizacionais</option>}
                 <option value="services">Catálogo de serviços</option>
               </select></Field>
               {destination === 'units' && <div className="form-grid">

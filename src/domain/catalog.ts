@@ -74,7 +74,6 @@ export const resources: readonly Resource[] = [
   { id: 'dashboard', name: 'Visão geral', group: 'Fundação', actions: ['read'] },
   { id: 'users', name: 'Usuários', group: 'Administração', actions: adminActions },
   { id: 'profiles', name: 'Perfis e permissões', group: 'Administração', actions: adminActions },
-  { id: 'organization', name: 'Estrutura organizacional', group: 'Administração', actions: adminActions },
   { id: 'settings', name: 'Configurações', group: 'Administração', actions: ['read', 'update'] },
   { id: 'audit', name: 'Auditoria', group: 'Administração', actions: ['read'] },
   { id: 'approvals', name: 'Aprovações', group: 'Corporativo', actions: ['read', 'approve'] },
@@ -92,6 +91,8 @@ export const resources: readonly Resource[] = [
   { id: 'rh-dp.colaboradores', name: 'RH e DP · Cadastro funcional', group: 'Operação', actions: ['read', 'create', 'update'] },
   { id: 'rh-dp.ferias', name: 'RH e DP · Férias', group: 'Operação', actions: ['read', 'approve'] },
   { id: 'rh-dp.remuneracao', name: 'RH e DP · Remuneração (dado sensível)', group: 'Operação', actions: ['read', 'update'] },
+  { id: 'importacoes.unidades', name: 'Importação de unidades', group: 'Operação', actions: ['read', 'create'] },
+  { id: 'relatorios.unidades', name: 'Relatório de unidades', group: 'Gestão', actions: ['read'] },
   { id: 'relatorios.metas', name: books['relatorios.metas'].title, group: 'Gestão', actions: recordActions },
 ]
 

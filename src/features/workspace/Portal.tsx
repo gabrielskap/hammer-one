@@ -15,7 +15,7 @@ function useVisibleTasks() {
   const { state, can, links } = useApp()
   const projects = new Map(state.org.filter(unit => unit.type === 'project' && unit.active).map(project => [project.id, project]))
   const canSeeProjects = links.some(link => link.id === 'projetos')
-  const tasks = state.settings.enabledAreas.includes('projetos') && canSeeProjects
+  const tasks = canSeeProjects
     ? state.projectTasks.filter(task => projects.has(task.projectId) && can(projectTaskResource, 'read', projectTarget(state, task.projectId, task.assigneeId)))
     : []
   return { projects, tasks }

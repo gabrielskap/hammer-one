@@ -11,20 +11,20 @@ import { workspaceBooks } from '../domain/books'
 import type { WorkspaceState, User } from '../domain/model'
 import type { AuthenticationOptions } from '../domain/authorization'
 import { Dashboard } from '../features/dashboard/Dashboard'
-import { Approvals, Audit } from '../features/workspace/Activity'
+import { Approvals } from '../features/workspace/Activity'
 import { Button, Empty, ErrorText, LinkButton, Loading } from '../ui/components'
 import { Workspace, useApp, type WorkspaceContext } from './context'
 import { LgpdGate } from './LgpdGate'
 import { Login } from './Login'
-import { areaPath, visibleLinks } from './navigation'
+import { areaPath, companySettingsPath, visibleLinks } from './navigation'
 import { currentGroup, groupOperations, visibleGroups } from './sectors'
 import { Shell } from './Shell'
 import { useTheme } from './theme'
 
+const Audit = lazy(() => import('../features/audit/Audit').then(module => ({ default: module.Audit })))
 const Users = lazy(() => import('../features/admin/Users').then(module => ({ default: module.Users })))
 const Profiles = lazy(() => import('../features/admin/Profiles').then(module => ({ default: module.Profiles })))
 const ProfileFormPage = lazy(() => import('../features/admin/ProfileFormPage').then(module => ({ default: module.ProfileFormPage })))
-const Organization = lazy(() => import('../features/admin/Organization').then(module => ({ default: module.Organization })))
 const Settings = lazy(() => import('../features/admin/Settings').then(module => ({ default: module.Settings })))
 const RecordPage = lazy(() => import('../features/records/Records').then(module => ({ default: module.Records })))
 const ProjectOperation = lazy(() => import('../features/projects/Projects').then(module => ({ default: module.ProjectOperation })))
@@ -77,6 +77,20 @@ function AreaRoute() {
     title={operation?.kind ? operation.name : undefined} />
   const Page = areaPages[area.id]
   return Page ? <Page /> : <AccessDenied />
+}
+
+function SettingsRoute() {
+  const { can } = useApp()
+  const { search } = useLocation()
+  const { '*': subpath } = useParams()
+  const section = subpath || new URLSearchParams(search).get('operacao')
+  if (section !== 'empresa' && section !== 'integracoes' && section !== 'lgpd') {
+    return <Navigate to={companySettingsPath} replace />
+  }
+  if (subpath) {
+    return <Navigate to={'/configuracoes?' + new URLSearchParams({ operacao: section })} replace />
+  }
+  return can('settings', 'read') ? <Settings section={section} /> : <AccessDenied />
 }
 
 function LegacyArea() {
@@ -169,8 +183,8 @@ function WorkspaceView({ state, user, error, retry, signOut, busySigningOut, aut
         <Route path="perfis" element={context.can('profiles', 'read') ? <Profiles /> : <AccessDenied />} />
         <Route path="perfis/novo" element={context.can('profiles', 'create') ? <ProfileFormPage /> : <AccessDenied />} />
         <Route path="perfis/:id/editar" element={context.can('profiles', 'update') ? <ProfileFormPage /> : <AccessDenied />} />
-        <Route path="organizacao" element={context.can('organization', 'read') ? <Organization /> : <AccessDenied />} />
-        <Route path="configuracoes" element={context.can('settings', 'read') ? <Settings /> : <AccessDenied />} />
+        <Route path="organizacao/*" element={<Navigate to={companySettingsPath} replace />} />
+        <Route path="configuracoes/*" element={<SettingsRoute />} />
         <Route path="aprovacoes" element={links.some(link => link.id === 'approvals') ? <Approvals /> : <AccessDenied />} />
         <Route path="auditoria" element={context.can('audit', 'read') ? <Audit /> : <AccessDenied />} />
         <Route path="*" element={<NotFound />} />

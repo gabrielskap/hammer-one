@@ -1,4 +1,4 @@
-import { areas, resources } from '../domain/catalog'
+import { resources } from '../domain/catalog'
 import type { WorkspaceState, WorkRecord } from '../domain/model'
 import { projectTaskResource } from '../domain/projects'
 
@@ -75,7 +75,7 @@ export const seed: WorkspaceState = {
     { id: 'task-02', projectId: 'project-01', title: 'Revisar materiais de referência', description: 'Conferir o material fictício com a equipe.', assigneeId: 'nina', dueOn: '2026-12-09', status: 'inProgress' },
     { id: 'task-03', projectId: 'project-01', title: 'Consolidar as entregas', description: '', assigneeId: 'andre', dueOn: '2026-12-17', status: 'todo' },
   ],
-  settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo', enabledAreas: areas.map(area => area.id) },
+  settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo' },
   approvals: [
     { id: 'req-101', title: 'Revisão do material de integração', description: 'Revisar o roteiro fictício de boas-vindas da equipe de Operações.', ownerId: 'nina', team: 'Operações', date: '2026-11-28', status: 'pending' },
     { id: 'req-102', title: 'Atualização do cadastro da equipe', description: 'Conferir a descrição de exemplo da equipe de Administração.', ownerId: 'lucas', team: 'Administração', date: '2026-11-26', status: 'pending' },

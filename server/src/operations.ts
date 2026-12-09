@@ -2,8 +2,10 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { activeDate } from '../../src/domain/access'
+import { workRecordAudit } from '../../src/domain/audit'
+import { requestStatuses } from '../../src/domain/model'
 import { bookArea, bookDefinition, bookResource, projectHoursBook, workspaceBooks, projectBooks } from '../../src/domain/books'
-import type { Approval, WorkspaceState, RequestDecision, RequestInput, Settings, WorkRecord, WorkRecordInput } from '../../src/domain/model'
+import type { Approval, WorkspaceState, RequestDecision, RequestInput, WorkRecord, WorkRecordInput } from '../../src/domain/model'
 import { requestTarget } from '../../src/domain/requests'
 import { canReadWorkRecord, workRecordTarget } from '../../src/domain/work-records'
 import { projectTarget } from '../../src/domain/projects'
@@ -17,9 +19,8 @@ import type { Actor } from './security'
 const books = [...workspaceBooks, ...projectBooks.filter(book => book !== projectHoursBook), 'relatorios.metas' as const]
 
 export async function readOperations(db: PoolClient, access: DirectoryAccess, projectPlans: WorkspaceState['projectPlans']) {
-  const scope = { users: access.users, org: access.org, projectPlans, settings: access.settings }
-  const visibleBooks = books.filter(book => access.settings.enabledAreas.includes(bookArea(book)) &&
-    access.hasAction(bookArea(book), 'read') && access.hasAction(bookResource(book), 'read'))
+  const scope = { users: access.users, org: access.org, projectPlans }
+  const visibleBooks = books.filter(book => access.hasAction(bookArea(book), 'read') && access.hasAction(bookResource(book), 'read'))
   const { rows } = visibleBooks.length ? await db.query<Omit<WorkRecord, 'updatedAt'> & { updatedAt: Date }>(`
     SELECT id, book, COALESCE(project_id, '') AS "projectId", unit_id AS "scopeUnitId", owner_id AS "ownerId", title, kind,
       reference, COALESCE(to_char(record_date, 'YYYY-MM-DD'), '') AS date, COALESCE(amount::text, '') AS number, status,
@@ -45,7 +46,7 @@ export async function readOperations(db: PoolClient, access: DirectoryAccess, pr
         (access.can(resource, 'create', target) || access.can(resource, 'update', target))
     }))
 
-  const seeOwnRequests = access.settings.enabledAreas.includes('solicitacoes') && access.can('solicitacoes', 'read')
+  const seeOwnRequests = access.can('solicitacoes', 'read')
   const seeApprovals = access.hasAction('approvals', 'read')
   const { rows: requests } = seeOwnRequests || seeApprovals ?
     await db.query<Omit<Approval, 'reviewedAt'> & { reviewedAt: Date | null }>(`
@@ -65,15 +66,6 @@ export async function readOperations(db: PoolClient, access: DirectoryAccess, pr
 @Injectable()
 export class OperationsService {
   constructor(private readonly database: Database) {}
-
-  async saveSettings(actor: Actor, settings: Settings) {
-    await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      requireAccess(access.can('settings', 'read') && access.can('settings', 'update'))
-      await db.query('UPDATE hammer_one.workspace_settings SET workspace_name=$1,time_zone=$2,enabled_areas=$3 WHERE singleton',
-        [settings.workspaceName, settings.timeZone, [...new Set(settings.enabledAreas)]])
-      await audit(db, actor, 'settings', 'Configurações atualizadas', settings.workspaceName)
-    })
-  }
 
   async archiveRecord(actor: Actor, id: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
@@ -105,11 +97,12 @@ export class OperationsService {
       if (input.book === projectHoursBook || (area === 'projetos') !== Boolean(input.projectId) || input.date.startsWith('0000')) {
         throw new BadRequestException('Confira o tipo, a data e o projeto do registro.')
       }
-      requireAccess(access.settings.enabledAreas.includes(area) && access.hasAction(area, 'read'))
+      requireAccess(access.hasAction(area, 'read'))
       const resource = bookResource(input.book)
       const project = input.projectId ? await activeProject(db, access, input.projectId) : undefined
-      const current = id ? (await db.query<{ ownerId: string; scopeUnitId: string; updatedAt: Date; approved: boolean }>(`
+      const current = id ? (await db.query<Pick<WorkRecord, 'ownerId' | 'title' | 'status' | 'number'> & { scopeUnitId: string; updatedAt: Date; approved: boolean }>(`
         SELECT owner_id AS "ownerId", unit_id AS "scopeUnitId", updated_at AS "updatedAt",
+          title, status, COALESCE(amount::text, '') AS number,
           coalesce(measurement_status = 'approved', false) AS approved
         FROM hammer_one.work_records
         WHERE id=$1 AND book=$2 AND project_id IS NOT DISTINCT FROM $3::text AND archived_at IS NULL FOR UPDATE
@@ -147,7 +140,7 @@ export class OperationsService {
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
       `, [...values, input.book, input.projectId || null, input.book === 'projetos.medicoes' ? 'draft' : null])
       await audit(db, actor, 'records', id ? 'Registro atualizado' : 'Registro cadastrado',
-        `${bookDefinition(input.book).title} · ${input.title}`, { projectId: input.projectId || undefined, recordId })
+        `${bookDefinition(input.book).title} · ${input.title}`, { projectId: input.projectId || undefined, recordId }, workRecordAudit(input, current))
     })
   }
 
@@ -179,7 +172,9 @@ export class OperationsService {
       if (request.status !== 'pending') throw new ConflictException('Esta solicitação já foi analisada.')
       await db.query('UPDATE hammer_one.internal_requests SET status=$1, reviewed_at=now(), reviewed_by=$2 WHERE id=$3',
         [decision, actor.id, requestId])
-      await audit(db, actor, 'approvals', decision === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title, { requestId })
+      await audit(db, actor, 'approvals', decision === 'approved' ? 'Solicitação aprovada' : 'Solicitação devolvida', request.title, { requestId }, {
+        changes: [{ field: 'Situação', before: requestStatuses[request.status], after: requestStatuses[decision] }],
+      })
       const owner = access.users.find(user => user.id === request.ownerId)
       if (owner?.active) await enqueueMail(db, {
         to: owner.email, subject: `Solicitação ${decision === 'approved' ? 'aprovada' : 'devolvida'}: ${request.title}`,

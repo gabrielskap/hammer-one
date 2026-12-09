@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { orgAttributes } from '../../src/domain/access'
+import { formatAuditValue } from '../../src/domain/audit'
 import { toCents } from '../../src/domain/billing'
 import {
   approvalBlock, matchStatement, parseOfx, requiredApprovals, settleBlock, splitInstallments, titleKinds,
@@ -119,7 +120,7 @@ export class FinanceService {
       const { rows: [category] } = await db.query<{ kind: string }>('SELECT kind FROM hammer_one.finance_categories WHERE id=$1 AND active', [input.categoryId])
       if (!category || (category.kind === 'income') !== (input.kind === 'receivable')) throw new BadRequestException('Selecione uma categoria compatível com o tipo do título.')
       const id = await insertTitle(db, actor, input)
-      await audit(db, actor, 'finance', `${titleKinds[input.kind]} cadastrada`, `${input.counterparty} · R$ ${input.total}`, { financeTitleId: id })
+      await audit(db, actor, 'finance', `${titleKinds[input.kind]} cadastrada`, `${input.counterparty} · R$ ${input.total}`, { financeTitleId: id }, { amount: Number(input.total) })
     })
   }
 
@@ -167,7 +168,11 @@ export class FinanceService {
         WHERE id=$11
       `, [input.kind, input.counterparty, input.categoryId, input.unitId, input.documentRef, input.description, input.total,
         input.issueDate, nextApproval, nextRequired, id])
-      await audit(db, actor, 'finance', 'Título atualizado', `${input.counterparty} · R$ ${input.total}`, { financeTitleId: id })
+      await audit(db, actor, 'finance', 'Título atualizado', `${input.counterparty} · R$ ${input.total}`, { financeTitleId: id }, {
+        amount: Number(input.total),
+        changes: nextCents === prevCents ? undefined :
+          [{ field: 'Valor', before: formatAuditValue(prevCents / 100), after: formatAuditValue(nextCents / 100) }],
+      })
     })
   }
 
@@ -209,8 +214,8 @@ export class FinanceService {
   async settle(actor: Actor, installmentId: string, input: { bankAccountId: string; paidOn: string; statementRef?: string }) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
       requireArea(access, 'financeiro')
-      const { rows: [installment] } = await db.query<{ titleId: string; paidOn: string | null; number: number }>(`
-        SELECT title_id AS "titleId", paid_on AS "paidOn", number FROM hammer_one.finance_installments WHERE id=$1 FOR UPDATE
+      const { rows: [installment] } = await db.query<{ titleId: string; paidOn: string | null; number: number; amount: string }>(`
+        SELECT title_id AS "titleId", paid_on AS "paidOn", number, amount::text FROM hammer_one.finance_installments WHERE id=$1 FOR UPDATE
       `, [installmentId])
       if (!installment) throw new NotFoundException('Parcela não encontrada.')
       const title = await this.lockedTitle(db, access, installment.titleId)
@@ -226,7 +231,10 @@ export class FinanceService {
       const { rows: [left] } = await db.query<{ open: number }>(
         'SELECT count(*)::int AS open FROM hammer_one.finance_installments WHERE title_id=$1 AND paid_on IS NULL', [installment.titleId])
       await db.query('UPDATE hammer_one.finance_titles SET status=$1, updated_at=now() WHERE id=$2', [left.open ? 'partial' : 'paid', installment.titleId])
-      await audit(db, actor, 'finance', 'Parcela baixada', `${title.counterparty} · parcela ${installment.number}`, { financeTitleId: installment.titleId })
+      await audit(db, actor, 'finance', 'Parcela baixada', `${title.counterparty} · parcela ${installment.number}`, { financeTitleId: installment.titleId }, {
+        entityId: installmentId, amount: Number(installment.amount),
+        changes: [{ field: 'Situação da parcela', before: 'Em aberto', after: 'Baixada' }],
+      })
     })
   }
 

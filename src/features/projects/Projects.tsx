@@ -90,7 +90,7 @@ function ProjectDirectory() {
       </select>
     </div>
     {visible.length ? <div className="project-directory">{visible.map(project => <ProjectCard key={project.id} project={project} />)}</div> :
-      <section className="panel"><Empty title="Nenhum projeto encontrado" description="Revise os filtros ou confira a estrutura organizacional." /></section>}
+      <section className="panel"><Empty title="Nenhum projeto encontrado" description="Revise os filtros para localizar os projetos disponíveis." /></section>}
     {creating && <ProjectEditor onClose={() => setCreating(false)} onSaved={() => {
       setCreating(false)
       setSearch('')

@@ -2,14 +2,14 @@ import { ConflictException, ForbiddenException, UnauthorizedException } from '@n
 import type { Pool, PoolClient } from 'pg'
 import { activeDate, evaluateAccess, orgAncestors, subjectAttributes, type Attributes } from '../../src/domain/access'
 import type { Action, AreaId } from '../../src/domain/catalog'
-import type { Activity, OrgUnit, Profile, Settings, User } from '../../src/domain/model'
+import type { Activity, AuditMetadata, OrgUnit, Profile, Settings, User } from '../../src/domain/model'
 import { adminProfileId } from '../../src/domain/authorization'
 import { transaction } from './database'
 import type { Actor } from './security'
 
 export async function readDirectory(db: PoolClient) {
   const { rows: [settings] } = await db.query<Settings>(`
-    SELECT workspace_name AS "workspaceName", time_zone AS "timeZone", enabled_areas AS "enabledAreas"
+    SELECT workspace_name AS "workspaceName", time_zone AS "timeZone"
     FROM hammer_one.workspace_settings WHERE singleton
   `)
   const { rows: org } = await db.query<OrgUnit>(`
@@ -50,7 +50,7 @@ export function assignable(access: DirectoryAccess, member: User) {
 }
 
 export function requireArea(access: DirectoryAccess, area: AreaId, target?: Attributes) {
-  requireAccess(access.settings.enabledAreas.includes(area) && access.can(area, 'read', target))
+  requireAccess(access.can(area, 'read', target))
 }
 
 export function requireAccess(allowed: boolean) {
@@ -93,10 +93,10 @@ const auditColumns = {
 
 /** Grava o evento na transação da operação. As referências usadas viram colunas; as demais ficam nulas. */
 export async function audit(db: PoolClient, actor: Pick<Actor, 'id'>, category: Activity['category'], title: string, detail: string,
-  references: Partial<Record<keyof typeof auditColumns, string>> = {}) {
+  references: Partial<Record<keyof typeof auditColumns, string>> = {}, metadata: AuditMetadata = {}) {
   const used = (Object.keys(auditColumns) as (keyof typeof auditColumns)[]).filter(key => references[key])
-  const columns = ['actor_id', 'category', 'title', 'detail', ...used.map(key => auditColumns[key])]
-  const values = [actor.id, category, title, detail, ...used.map(key => references[key])]
+  const columns = ['actor_id', 'category', 'title', 'detail', 'metadata', ...used.map(key => auditColumns[key])]
+  const values = [actor.id, category, title, detail, JSON.stringify(metadata), ...used.map(key => references[key])]
   const placeholders = values.map((_, index) => `$${index + 1}`).join(', ')
   await db.query(`INSERT INTO hammer_one.audit_events (${columns.join(', ')}) VALUES (${placeholders})`, values)
 }

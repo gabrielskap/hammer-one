@@ -1,5 +1,4 @@
 import { bookDefinition, type BookId } from '../domain/books'
-import { areas, isAvailableArea } from '../domain/catalog'
 import type { WorkspaceState } from '../domain/model'
 import { canReadProjectBook } from '../domain/work-records'
 import type { WorkspaceContext } from './context'
@@ -68,12 +67,9 @@ const groupOrder: Group[] = [
   ] },
   { id: settingsGroupId, name: 'Configurações', icon: 'settings', subdivisions: [
     { operations: [
-      { id: 'settings', name: 'Preferências gerais', icon: 'sliders' },
       { id: 'settings', slug: 'empresa', name: 'Empresa', icon: 'company' },
       { id: 'settings', slug: 'integracoes', name: 'Integrações', icon: 'plug' },
       { id: 'settings', slug: 'lgpd', name: 'LGPD', icon: 'lgpd' },
-      { id: 'settings', slug: 'disponibilidade', name: 'Áreas e operações', icon: 'layers' },
-      page('organization'),
       page('users'),
       page('profiles'),
       page('audit'),
@@ -83,22 +79,6 @@ const groupOrder: Group[] = [
 
 export function groupOperations(group: VisibleGroup) {
   return group.subdivisions.flatMap(subdivision => subdivision.operations)
-}
-
-export function configurableAreas() {
-  const seen = new Set<string>()
-  const groups = groupOrder.flatMap(group => {
-    const groupAreas = group.subdivisions.flatMap(subdivision => subdivision.operations.flatMap(operation => {
-      if (seen.has(operation.id)) return []
-      const area = areas.find(item => item.id === operation.id)
-      if (!area) return []
-      seen.add(area.id)
-      return [area]
-    }))
-    return groupAreas.length ? [{ name: group.name, areas: groupAreas }] : []
-  })
-  const additional = areas.filter(area => !seen.has(area.id) && isAvailableArea(area.id))
-  return additional.length ? [...groups, { name: 'Outras áreas', areas: additional }] : groups
 }
 
 export function visibleGroups(links: NavItem[], state: WorkspaceState, can: WorkspaceContext['can']): VisibleGroup[] {

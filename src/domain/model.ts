@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { actions, areas, resourceById } from './catalog'
+import { actions, resourceById } from './catalog'
 import { bookDefinition, bookIds, recordStatuses } from './books'
 import { importHistorySchema } from './imports'
 import { companyProfileSchema, lgpdPromptSchema } from './settings-modules'
@@ -83,7 +83,7 @@ export const profileInputSchema = z.object({
   grants: z.array(grantSchema),
 })
 
-export const orgInputSchema = z.object({
+const orgInputSchema = z.object({
   name,
   code: z.string().trim().min(1, 'Informe um código.').max(20, 'Use até 20 caracteres.'),
   type: z.enum(orgTypeList),
@@ -118,10 +118,9 @@ export const taskInputSchema = z.object({
 
 const projectTaskSchema = taskInputSchema.extend({ id, projectId: id })
 
-export const settingsSchema = z.object({
+const settingsSchema = z.object({
   workspaceName: name,
   timeZone: z.enum(['America/Sao_Paulo', 'America/Manaus', 'UTC']),
-  enabledAreas: z.array(z.enum(areas.map(area => area.id))),
 })
 
 const userSchema = assignment.extend({
@@ -178,7 +177,19 @@ const approvalSchema = z.object({
   reviewedAt: z.iso.datetime().optional(), organizationId: id.optional(),
 })
 
-export const eventSchema = z.object({
+export const auditActions = ['create', 'update', 'approve', 'remove', 'import', 'other'] as const
+export const auditAuthorSchema = z.object({ id, name: z.string(), profile: z.string().optional() })
+export const auditMetadataSchema = z.object({
+  entityId: id.optional(),
+  amount: z.number().optional(),
+  changes: z.array(z.object({ field: z.string(), before: z.string(), after: z.string() })).optional(),
+})
+export type AuditMetadata = z.infer<typeof auditMetadataSchema>
+
+export const eventSchema = auditMetadataSchema.extend({
+  actor: auditAuthorSchema.optional(),
+  description: z.string().optional(),
+  action: z.enum(auditActions).optional(),
   id, title: z.string(), detail: z.string(), at: z.iso.datetime(),
   category: z.enum(['users', 'profiles', 'organization', 'settings', 'approvals', 'requests', 'projects', 'tasks', 'records', 'hours', 'imports',
     'finance', 'purchases', 'contracts', 'people', 'payroll']),
@@ -208,7 +219,6 @@ export const workspaceStateSchema = stateSchema.extend({
 
 export type AccountInput = z.infer<typeof accountInputSchema>
 export type ProfileInput = z.infer<typeof profileInputSchema>
-export type OrgInput = z.infer<typeof orgInputSchema>
 export type Settings = z.infer<typeof settingsSchema>
 export type Grant = z.infer<typeof grantSchema>
 export type ProjectInput = z.infer<typeof projectInputSchema>

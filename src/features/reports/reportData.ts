@@ -1,3 +1,4 @@
+import { toCsv } from '../../domain/csv'
 import type { WorkspaceContext } from '../../app/context'
 import { orgTypes, requestStatuses } from '../../domain/model'
 import type { WorkspaceState } from '../../domain/model'
@@ -37,11 +38,11 @@ export function getReports(state: WorkspaceState, can: WorkspaceContext['can']):
     })
   }
 
-  if (can('organization', 'read')) {
+  if (can('relatorios.unidades', 'read')) {
     const names = new Map(state.org.map(unit => [unit.id, unit.name]))
     reports.push({
       id: 'unidades',
-      name: 'Estrutura organizacional',
+      name: 'Unidades organizacionais',
       description: 'Unidades cadastradas e seus vínculos na estrutura.',
       columns: ['Unidade', 'Código', 'Tipo', 'Unidade superior'],
       statuses: { active: 'Ativa', inactive: 'Inativa' },
@@ -80,13 +81,5 @@ export function filterReport(report: Report, search: string, status: string) {
 
 export function reportCsv(report: Report, rows: ReportRow[]) {
   const values = rows.map(row => [...row.values, report.statuses[row.status]])
-  return '\uFEFF' + [[...report.columns, 'Status'], ...values]
-    .map(row => row.map(csvCell).join(';'))
-    .join('\r\n')
-}
-
-function csvCell(value: string) {
-  const formula = /^(?:[\t\r\n]|[\s\p{C}]*[=+\-@＝＋－＠])/u
-  const escaped = formula.test(value) ? `'${value}` : value
-  return `"${escaped.replaceAll('"', '""')}"`
+  return toCsv([[...report.columns, 'Status'], ...values])
 }

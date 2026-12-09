@@ -130,6 +130,18 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
       const newAdmin = await authenticate(read, 'admin')
       const audit = await (await read('workspace', { cookie: newAdmin })).json()
       assert(audit.state.activity.some(event => event.title === 'Tarefa concluída' && event.detail.includes('Lucas Almeida')))
+      const filters = new URLSearchParams({ categories: 'tasks,projects', action: 'update', search: 'cronograma', author: audit.userId })
+      const page = await (await read('audit?' + filters, { cookie: newAdmin })).json()
+      const event = page.events.find(item => item.entityId === taskId)
+      assert(event)
+      assert.equal(event.actor.name, 'Lucas Almeida')
+      assert.deepEqual(event.changes, [{ field: 'Situação', before: 'A fazer', after: 'Concluída' }])
+      assert.equal(page.total, 1)
+      assert.equal((await read('audit?' + filters, { cookie: viewerCookie })).status, 403)
+      const print = await (await read('audit/print?' + filters, { cookie: newAdmin })).json()
+      assert.deepEqual(print.events, page.events)
+      const csv = await (await read('audit/export?' + filters, { cookie: newAdmin })).text()
+      assert(csv.includes(event.id) && csv.includes(event.entityId) && csv.includes(event.actor.name))
     })
 
     await t.test('isola unidades, aplica escopo de escrita e revoga sessões', async () => {
@@ -159,9 +171,11 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
       const accounts = []
       for (const label of ['A', 'B']) {
         const code = `UN-${label}-${suffix}`
-        await send('directory/units', { name: `Unidade ${label} ${suffix}`, code, type: 'department', parentId: 'hammer-company' })
+        await send('imports', {
+          destination: 'units', format: 'csv', unitType: 'department', parentId: 'hammer-company',
+          rows: [{ code, name: 'Unidade ' + label + ' ' + suffix, description: '' }],
+        }, { expected: 200 })
         const unitId = (await read()).org.find(unit => unit.code === code).id
-        await send(`directory/units/${unitId}`, { name: `Área ${label} ${suffix}`, code, type: 'department', parentId: 'hammer-company' }, { method: 'PUT' })
         const input = { name: `Pessoa ${label} ${suffix}`, email: `${label.toLowerCase()}-${suffix}@teste.hammer.example`,
           password: randomUUID(), organizationId: unitId, profileIds: [profileId] }
         await send('directory/users', input)
@@ -202,7 +216,7 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         await send(`projects/${own.projectId}/hours/${own.hoursId}`, { ...own.hours, number: '1,50' }, { method: 'PUT', cookie: own.cookie })
         assert.equal((await read(own.cookie)).workRecords.find(record => record.id === own.hoursId).number, '1.50')
       }
-      await setActive('units', first.unitId, false, 409)
+      await setActive('units', first.unitId, false, 400)
       await setActive('users', first.id, false)
       assert.equal((await request('workspace', { cookie: first.cookie })).status, 401)
       await send('auth/login', { email: first.email, password: first.password }, { expected: 401 })
@@ -218,7 +232,7 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
       assert(history.some(event => event.category === 'users' && event.title === 'Usuário desativado' && event.detail === `${first.name} · Lucas Almeida`))
       assert(history.some(event => event.category === 'tasks' && event.title === 'Tarefa concluída' && event.detail.endsWith(first.name)))
       assert(history.some(event => event.category === 'profiles' && event.title === 'Perfil reativado' && event.detail.endsWith('Lucas Almeida')))
-      assert(history.some(event => event.category === 'organization' && event.title === 'Unidade atualizada' && event.detail.endsWith('Lucas Almeida')))
+      assert(history.some(event => event.category === 'imports' && event.title === 'Importação registrada' && event.detail.endsWith('Lucas Almeida')))
       assert(history.some(event => event.category === 'hours' && event.title === 'Apontamento atualizado' && event.detail.endsWith(first.name)))
       assert(!JSON.stringify(history).includes(first.password))
 
@@ -333,19 +347,10 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
       assert.equal(persisted.org.filter(unit => unit.code === unitCode).length, 1)
       assert(persisted.serviceCatalog.some(item => item.code === serviceCode))
       assert(persisted.importHistory.some(item => item.summary.valid === 1 && item.summary.duplicate === 1 && item.summary.invalid === 1))
-      const original = persisted.settings
-      try {
-        await send('settings', { ...original, workspaceName: `Hammer ${unique}`, enabledAreas: original.enabledAreas.filter(id => id !== 'financeiro') }, 'PUT')
-        const updated = await read(admin)
-        assert.equal(updated.settings.workspaceName, `Hammer ${unique}`)
-        assert(!updated.workRecords.some(item => item.book === 'financeiro'))
-        await send('records', finance, 'POST', admin, 403)
-        assert(updated.activity.some(event => event.category === 'settings'))
-        assert(updated.activity.some(event => event.category === 'imports'))
-        assert(updated.activity.some(event => event.category === 'approvals' && event.title === 'Solicitação aprovada'))
-      } finally {
-        await send('settings', original, 'PUT')
-      }
+      await send('settings', persisted.settings, 'PUT', admin, 404)
+      assert(persisted.workRecords.some(item => item.id === storedFinance.id))
+      assert(persisted.activity.some(event => event.category === 'imports'))
+      assert(persisted.activity.some(event => event.category === 'approvals' && event.title === 'Solicitação aprovada'))
     })
 
     await t.test('opera projetos e administra acessos no navegador em desktop e mobile', async () => {
@@ -446,16 +451,16 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         await adminPage.getByRole('button', { name: 'Entrar', exact: true }).click()
         await visible(adminPage.getByRole('heading', { name: 'Usuários', exact: true }))
         assert(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-        await adminPage.goto(`${url}#/organizacao`)
-        await adminPage.getByRole('button', { name: 'Nova unidade' }).click()
-        const unitForm = adminPage.getByRole('dialog')
-        const unitName = `Unidade navegador ${randomUUID().slice(0, 6)}`
-        await unitForm.getByLabel('Nome', { exact: true }).fill(unitName)
-        await unitForm.getByLabel('Código', { exact: true }).fill(`UNI-${randomUUID().slice(0, 8)}`)
-        await unitForm.getByLabel('Tipo').selectOption('department')
-        await unitForm.getByLabel('Unidade superior').selectOption('test-ops')
-        await unitForm.getByRole('button', { name: 'Cadastrar unidade' }).click()
-        await visible(adminPage.getByText(unitName, { exact: true }))
+        for (const oldPath of ['/organizacao', '/configuracoes', '/configuracoes?operacao=disponibilidade',
+          '/configuracoes/preferencias-gerais', '/configuracoes/areas-e-operacoes', '/configuracoes/estrutura-organizacional']) {
+          await adminPage.goto(url + '#' + oldPath)
+          await visible(adminPage.getByRole('heading', { name: 'Empresa', exact: true }))
+          await adminPage.waitForURL(url + '#/configuracoes?operacao=empresa')
+        }
+        await adminPage.goto(url + '#/usuarios')
+        await adminPage.getByRole('button', { name: 'Abrir menu' }).click()
+        await adminPage.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Configurações' }).click()
+        await visible(adminPage.getByRole('heading', { name: 'Empresa', exact: true }))
         await adminPage.goto(`${url}#/perfis`)
         await adminPage.getByRole('button', { name: 'Duplicar Consulta da unidade', exact: true }).click()
         const profileForm = adminPage.getByRole('dialog')

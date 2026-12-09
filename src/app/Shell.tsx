@@ -7,7 +7,7 @@ import { icons } from '../ui/icons'
 import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
 import { AccountDialog } from './AccountDialog'
 import { useApp } from './context'
-import type { NavItem } from './navigation'
+import { companySettingsPath, type NavItem } from './navigation'
 import { Brand } from './Brand'
 import { findWorkspaceMatches, recordPath } from './search'
 import { currentGroup, financeGroupId, rhDpGroupId, settingsGroupId, type SectorOperation } from './sectors'
@@ -98,6 +98,7 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
 }) {
   const { links, navigation, state, user } = useApp()
   const location = useLocation()
+  const navigate = useNavigate()
   const active = currentGroup(navigation, location.pathname, location.search)
   const [selection, setSelection] = useState<{ locationKey: string; open: boolean }>()
   const settingsActive = active?.group.id === settingsGroupId
@@ -155,8 +156,13 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
         <button type="button" className={`side-link side-settings-toggle${settingsActive ? ' side-settings-current' : ''}`}
           title={collapsed ? settings.name : undefined} aria-label={settings.name} aria-expanded={settingsOpen} aria-controls={navId}
           onClick={() => {
-            setSelection({ locationKey: location.key, open: !settingsOpen })
             if (collapsed) onExpand?.()
+            if (links.some(item => item.id === 'settings') && active?.operation?.path !== companySettingsPath) {
+              void navigate(companySettingsPath)
+              onNavigate?.()
+            } else {
+              setSelection({ locationKey: location.key, open: !settingsOpen })
+            }
           }}>
           <icons.settings size={17} aria-hidden="true" /><span>{settings.name}</span><ChevronDown className="side-chevron" size={14} aria-hidden="true" />
         </button>

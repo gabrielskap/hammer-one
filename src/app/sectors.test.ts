@@ -1,13 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { currentGroup, financeGroupId, rhDpGroupId, visibleGroups } from './sectors'
+import { currentGroup, financeGroupId, groupOperations, rhDpGroupId, settingsGroupId, visibleGroups } from './sectors'
+import { seed } from '../test/fixtures'
+import { companySettingsPath, visibleLinks } from './navigation'
 import type { NavItem } from './navigation'
 import type { WorkspaceState } from '../domain/model'
 
 describe('navegação de setores com submenus', () => {
+  it('lista as seis operações de Configurações e aplica as permissões dos setores', () => {
+    const [admin, viewer] = seed.users
+    const adminLinks = visibleLinks(seed, admin)
+    const groups = visibleGroups(adminLinks, seed, () => true)
+    const settings = groups.find(group => group.id === settingsGroupId)!
+    expect(groupOperations(settings).map(item => item.name)).toEqual([
+      'Empresa', 'Integrações', 'LGPD', 'Usuários', 'Perfis e permissões', 'Auditoria',
+    ])
+    expect(groupOperations(settings)[0].path).toBe(companySettingsPath)
+    expect(adminLinks.some(item => item.id === 'financeiro')).toBe(true)
+    expect(visibleLinks(seed, viewer).some(item => item.id === 'financeiro')).toBe(false)
+  })
+
   it('expõe os 6 submenus de RH e DP e resolve cada rota corretamente', () => {
     const links: NavItem[] = [{ id: 'rh-dp', path: '/setores/rh-dp', name: 'RH e DP', icon: 'people' }]
     const state = {
-      settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo', enabledAreas: ['rh-dp'] },
+      settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo' },
       org: [],
       users: [],
       profiles: [],
@@ -44,7 +59,7 @@ describe('navegação de setores com submenus', () => {
   it('expõe os 6 submenus do Financeiro e resolve cada rota corretamente', () => {
     const links: NavItem[] = [{ id: 'financeiro', path: '/setores/financeiro', name: 'Financeiro', icon: 'wallet' }]
     const state = {
-      settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo', enabledAreas: ['financeiro'] },
+      settings: { workspaceName: 'Hammer One', timeZone: 'America/Sao_Paulo' },
       org: [],
       users: [],
       profiles: [],

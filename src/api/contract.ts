@@ -1,4 +1,4 @@
-import type { AccountInput, WorkspaceState, OrgInput, ProfileInput, ProjectInput, RequestDecision, RequestInput, Settings, TaskInput, TaskStatus, WorkRecord, WorkRecordInput } from '../domain/model'
+import type { AccountInput, WorkspaceState, ProfileInput, ProjectInput, RequestDecision, RequestInput, TaskInput, TaskStatus, WorkRecord, WorkRecordInput } from '../domain/model'
 
 /** Operações do workspace. O servidor identifica o autor pela sessão e valida cada permissão. */
 export interface HammerApi {
@@ -7,9 +7,6 @@ export interface HammerApi {
   setUserActive(id: string, active: boolean): Promise<void>
   saveProfile(input: ProfileInput, id?: string): Promise<void>
   setProfileActive(id: string, active: boolean): Promise<void>
-  saveUnit(input: OrgInput, id?: string): Promise<void>
-  setUnitActive(id: string, active: boolean): Promise<void>
-  saveSettings(input: Settings): Promise<void>
   createRequest(input: RequestInput): Promise<void>
   reviewApproval(id: string, status: RequestDecision): Promise<void>
   saveProject(input: ProjectInput, id?: string): Promise<void>

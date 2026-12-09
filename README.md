@@ -31,6 +31,10 @@ O `npm run dev` compila a API, aplica as migrações, cria o primeiro administra
 
 O preparo inicial (`npm run api:seed`) é idempotente: cria a empresa, a unidade administrativa e o administrador, e preserva o que já existe. Não carrega contas, projetos nem tarefas de exemplo. Ao atualizar uma instalação, aplique as migrações antes de iniciar a API. Se a API usa uma conta técnica dedicada, conceda a ela `SELECT`, `INSERT` e `UPDATE` nas tabelas novas e `USAGE` nas sequências depois de cada migração.
 
+A migração `015-audit-metadata.sql` prepara os detalhes das novas operações de auditoria. Aplique-a antes de iniciar a API atualizada.
+
+A migração `016-retire-workspace-availability.sql` remove o controle global de disponibilidade dos módulos e converte as permissões de unidades usadas por Importações e Relatórios. A hierarquia, o nome e o fuso do workspace são preservados.
+
 Na publicação, sirva a interface (`npm run build`, saída em `dist/`) e encaminhe `/api` para a API na mesma origem.
 
 ### Transição da nomenclatura "piloto"
@@ -46,7 +50,7 @@ O sistema deixou de usar o nome da fase piloto. Ao atualizar um servidor existen
 
 ### Validar os acessos na homologação
 
-1. Entre como administrador. Em **Estrutura organizacional**, crie duas unidades subordinadas à empresa. Cadastre um projeto em cada uma.
+1. Entre como administrador. Em **Importações e Integrações**, importe duas unidades subordinadas à empresa para o teste. Cadastre um projeto em cada uma.
 2. Em **Usuários**, crie duas contas com senhas diferentes. Vincule cada conta a uma unidade e atribua o perfil **Consulta da unidade**.
 3. Abra cada conta em uma sessão de navegador separada. Em **Projetos e Operações**, cada conta deve consultar apenas o projeto da própria unidade. Acesse também o endereço direto de um projeto da outra unidade e confirme a mensagem de indisponibilidade.
 4. Em **Perfis e permissões**, duplique o perfil de consulta para experimentar as ações **Cadastrar** e **Editar** com escopo. Acrescente, se necessário, o atributo **Responsável pelo registro**. Vincule o novo perfil a uma conta e teste após entrar novamente.
@@ -130,12 +134,12 @@ Para publicar em contêiner, veja `deploy/docker-compose.yml` (API + Caddy com H
 - `POST /api/auth/login` recebe `{ email, password }` e abre uma sessão por cookie. `POST /api/auth/logout` revoga a sessão.
 - `GET /api/auth/options` informa as opções de entrada. `GET /api/auth/corporate/start` encaminha ao provedor e `GET /api/auth/corporate/callback` conclui o fluxo. O servidor usa uma tentativa de cinco minutos, vinculada ao navegador e de uso único, para validar o retorno.
 - `GET /api/workspace` devolve a conta autenticada, as opções de entrada e o recorte permitido do workspace, incluindo operações, solicitações, projetos, organização e auditoria.
-- `POST /api/directory/:collection` cadastra usuários, perfis ou unidades (`users`, `profiles`, `units`). `PUT /api/directory/:collection/:id` edita o registro e `PATCH /api/directory/:collection/:id/active` recebe `{ active }`.
+- `POST /api/directory/:collection` cadastra usuários ou perfis (`users`, `profiles`). `PUT /api/directory/:collection/:id` edita o registro e `PATCH /api/directory/:collection/:id/active` recebe `{ active }`.
 - `POST /api/projects` e `PUT /api/projects/:projectId` criam e editam projetos.
 - `POST /api/projects/:projectId/tasks`, `PUT /api/projects/:projectId/tasks/:taskId` e `PATCH /api/projects/:projectId/tasks/:taskId/status` operam as tarefas. Os formulários e a API compartilham as validações de entrada.
 - `POST /api/projects/:projectId/hours` e `PUT /api/projects/:projectId/hours/:hoursId` registram e corrigem horas. O formulário envia título, tipo, data, duração e observações. A API verifica as permissões do projeto e do apontamento.
 - `POST /api/records` e `PUT /api/records/:id` cadastram e editam registros operacionais. `POST /api/requests` abre uma solicitação e `PATCH /api/requests/:id/decision` registra a decisão de outra conta autorizada.
-- `POST /api/imports` valida e confirma um lote. `PUT /api/settings` atualiza as configurações e `PUT /api/notifications/read` registra leituras da conta autenticada.
+- `POST /api/imports` valida e confirma um lote. `PUT /api/notifications/read` registra leituras da conta autenticada.
 
 - `POST /api/auth/password` recebe `{ currentPassword, newPassword }` e troca a senha local da própria conta. A senha atual é conferida com o limite de tentativas do login, as outras sessões da conta são encerradas e a troca entra na auditoria. Na interface, use o botão **Minha conta** no rodapé do menu.
 

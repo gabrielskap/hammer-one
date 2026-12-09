@@ -10,7 +10,6 @@ export const profileActions: Readonly<Record<string, readonly Action[] | undefin
   dashboard: ['read'],
   users: adminActions,
   profiles: adminActions,
-  organization: adminActions,
   settings: ['read', 'update'],
   audit: ['read'],
   tarefas: ['read'],
@@ -38,6 +37,8 @@ export const profileActions: Readonly<Record<string, readonly Action[] | undefin
   approvals: ['read', 'approve'],
   relatorios: ['read', 'export'],
   importacoes: ['read', 'create', 'execute'],
+  'importacoes.unidades': ['read', 'create'],
+  'relatorios.unidades': ['read'],
   portal: ['read'],
 }
 

@@ -1,9 +1,8 @@
 import { Building2, Plus, Tags } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApp } from '../../app/context'
 import type { FinanceOverview } from '../../domain/finance-titles'
-import { Badge, Button, Empty, LinkButton, PageHeading } from '../../ui/components'
+import { Badge, Button, Empty, PageHeading } from '../../ui/components'
 import { brl, computeFinanceMetrics } from './financeModel'
 
 export function FinanceCategoriesView({
@@ -15,7 +14,6 @@ export function FinanceCategoriesView({
   today: string
   onOpenCategoryModal: () => void
 }) {
-  const { can } = useApp()
   const [kindFilter, setKindFilter] = useState<'all' | 'expense' | 'income'>('all')
   const metrics = computeFinanceMetrics(data, today)
 
@@ -78,7 +76,6 @@ export function FinanceCategoriesView({
             <h2>Centros de custo e unidades</h2>
             <p>Unidades organizacionais utilizadas para rateio, aprovação e controle por setor</p>
           </div>
-          {can('organization', 'read') && <LinkButton to="/organizacao">Gerenciar estrutura</LinkButton>}
         </div>
 
         {metrics.unitSummaries.length > 0 ? (

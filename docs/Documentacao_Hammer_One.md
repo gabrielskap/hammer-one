@@ -35,7 +35,7 @@ O Hammer One tem um único modo de operação: a interface consome a API NestJS,
 | Área | Disponível |
 | --- | --- |
 | Visão geral e calendário | Indicadores de projetos e tarefas, calendário e gráfico mensal de contas a pagar e a receber em aberto, conforme o acesso da conta. |
-| Administração | Usuários (com e-mail real e senha local ou login corporativo), perfis, simulador de regras, hierarquia, configurações do workspace e auditoria. |
+| Administração | Usuários (com e-mail real e senha local ou login corporativo), perfis, simulador de regras, dados da empresa, integrações, LGPD e auditoria. |
 | Projetos e Operações | Projetos, quadro de tarefas, horas com aprovação, medições, custos, faturamento e margem, com trilha de alterações. |
 | Serviços corporativos | Solicitações e decisões, notificações por conta, portal, documentos, comunicados, relatórios, metas e importação de unidades ou serviços. |
 | Áreas operacionais | Financeiro, compras, contratos, CRM e RH/DP com modelo próprio e regras provisórias. |
@@ -43,7 +43,7 @@ O Hammer One tem um único modo de operação: a interface consome a API NestJS,
 
 ### Navegação
 
-A barra lateral tem atalhos diretos em **Workspace** e **Setores**. No dashboard, as operações são agrupadas em oito setores conforme as permissões da conta. **Configurações** abre seus próprios subtópicos na barra lateral.
+A barra lateral tem atalhos diretos em **Workspace** e **Setores**. No dashboard, as operações são agrupadas em oito setores conforme as permissões da conta. **Configurações** abre em **Empresa**. Seus subtópicos são Empresa, Integrações, LGPD, Usuários, Perfis e permissões e Auditoria. A visibilidade dos setores depende das permissões da conta.
 
 | Setor no dashboard | Operações e tópicos |
 | --- | --- |
@@ -58,7 +58,7 @@ A barra lateral tem atalhos diretos em **Workspace** e **Setores**. No dashboard
 
 ### Fluxo de projetos, tarefas e horas
 
-1. A administração configura as unidades, as contas e os perfis. A unidade vinculada e as regras dos perfis determinam o recorte que cada conta pode operar.
+1. A administração vincula contas e perfis às unidades existentes. Unidades novas podem ser cadastradas por importação. A unidade vinculada e as regras dos perfis determinam o recorte que cada conta pode operar.
 2. Uma conta autorizada cadastra o projeto sob uma unidade superior ativa. Nome e código identificam o projeto. Responsável, datas e descrição complementam o cadastro. O prazo, quando informado com a data inicial, precisa ser igual ou posterior a ela.
 3. Na ficha do projeto, a equipe cria tarefas, define responsável e prazo e move cada tarefa entre **A fazer**, **Em andamento** e **Concluída**. O progresso usa a proporção de tarefas concluídas dentro do conjunto que a conta pode consultar.
 4. Em **Apontamentos de horas**, a conta autorizada registra título, tipo, data, duração e observações. Os tipos do sistema são **Atividade**, **Reunião** e **Revisão**. Cada lançamento aceita de 0,01 a 24 horas, com até duas casas decimais. A API atribui a titularidade a quem registrou e a preserva nas correções. O total soma os lançamentos visíveis no período selecionado.
@@ -67,8 +67,8 @@ A barra lateral tem atalhos diretos em **Workspace** e **Setores**. No dashboard
 ### Fluxos corporativos
 
 - **Solicitações internas.** A pessoa solicitante pode acompanhar a própria solicitação. Outra conta autorizada aprova ou devolve em **Aprovações**. A decisão gera uma notificação para quem solicitou. O sistema aplica o bloqueio de autoaprovação no servidor e grava a decisão e a leitura das notificações.
-- **Importações.** A interface lê arquivos CSV ou JSON em UTF-8 de até 1 MB e 500 registros. Permite mapear campos e revisar erros e duplicidades. A API revalida as linhas mapeadas e grava os registros aceitos, o resumo do lote e as referências de origem por linha. A importação de unidades exige permissão de cadastro na estrutura organizacional.
-- **Relatórios e metas.** A interface permite consultar e exportar recortes de usuários, estrutura organizacional e aprovações, conforme as permissões. A meta de conclusão considera as tarefas dos projetos ativos visíveis para a conta.
+- **Importações.** A interface lê arquivos CSV ou JSON em UTF-8 de até 1 MB e 500 registros. Permite mapear campos e revisar erros e duplicidades. A API revalida as linhas mapeadas e grava os registros aceitos, o resumo do lote e as referências de origem por linha. A importação de unidades exige as permissões de consulta e cadastro de **Importação de unidades**, além das permissões gerais do módulo.
+- **Relatórios e metas.** A interface permite consultar e exportar recortes de usuários, unidades organizacionais e aprovações, conforme as permissões. A meta de conclusão considera as tarefas dos projetos ativos visíveis para a conta.
 
 ## 4. Arquitetura técnica
 
@@ -102,7 +102,7 @@ O diagrama representa o sistema com login corporativo habilitado. O DBeaver é u
 | `project_hours` | Apontamento vinculado ao projeto e à conta titular. A duração é armazenada em centésimos inteiros de hora. |
 | `work_records` | Registros gerenciais por área, com unidade, responsável e vínculo ao projeto quando aplicável. Inclui documentos, comunicados e metas. |
 | `internal_requests`, `notification_reads` | Solicitações por conta e unidade, decisões com identificação do avaliador e marcador de leitura por conta. |
-| `workspace_settings` | Nome, fuso horário e áreas habilitadas no workspace. |
+| `workspace_settings` | Nome e fuso horário do workspace, usados em exibições, auditoria e regras de vigência. |
 | `import_batches`, `import_entries`, `service_catalog` | Resumo do lote, rastreio da linha importada e catálogo de serviços. |
 | `audit_events`, `migrations` | Eventos de auditoria com autor e referências disponíveis ao registro alterado, além do controle das migrações aplicadas. |
 

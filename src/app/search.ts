@@ -1,4 +1,3 @@
-import { orgTypes } from '../domain/model'
 import { requestTarget } from '../domain/requests'
 import { normalize } from '../ui/components'
 import type { WorkspaceContext } from './context'
@@ -12,7 +11,6 @@ type SearchEntry = Pick<NavItem, 'path' | 'name' | 'icon'> & {
 
 export function recordPath(path: string, id: string) {
   const params = new URLSearchParams({ registro: id })
-  if (path === '/organizacao') params.set('exibicao', 'lista')
   return `${path}?${params}`
 }
 
@@ -28,11 +26,6 @@ function availableRecords({ state, user, links, can }: WorkspaceContext): Search
   if (visible.has('profiles')) {
     entries.push(...state.profiles.map(item => ({
       path: recordPath('/perfis', item.id), name: item.name, detail: 'Perfil de acesso', terms: item.description, icon: 'shield' as const,
-    })))
-  }
-  if (visible.has('organization')) {
-    entries.push(...state.org.filter(item => item.type !== 'project' || !visible.has('projetos')).map(item => ({
-      path: recordPath('/organizacao', item.id), name: item.name, detail: `${orgTypes[item.type]} · ${item.code}`, icon: 'org' as const,
     })))
   }
   if (visible.has('projetos')) {

@@ -8,7 +8,7 @@ import { audit, requireAccess, requireArea, writeWithAccess, type DirectoryAcces
 import type { Actor } from './security'
 
 export async function readImports(db: PoolClient, access: DirectoryAccess) {
-  if (!access.settings.enabledAreas.includes('importacoes') || !access.can('importacoes', 'read')) {
+  if (!access.can('importacoes', 'read')) {
     return { importHistory: [], serviceCatalog: [] }
   }
   const { rows } = await db.query<Omit<PersistedImportBatch, 'createdAt'> & { createdAt: Date }>(`
@@ -30,7 +30,7 @@ export class ImportsService {
       requireAccess(access.can('importacoes', 'create') && access.can('importacoes', 'execute'))
       const isUnit = input.destination === 'units'
       if (isUnit) {
-        requireAccess(access.can('organization', 'read') && access.can('organization', 'create'))
+        requireAccess(access.can('importacoes.unidades', 'read') && access.can('importacoes.unidades', 'create'))
         const parent = access.org.find(unit => unit.id === input.parentId)
         if (!parent?.active || !parentTypes[input.unitType].includes(parent.type)) throw new BadRequestException('Selecione uma unidade superior ativa e compatível.')
       }

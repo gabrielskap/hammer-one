@@ -1,12 +1,9 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
 import { useState } from 'react'
-import { api, auditKey, useWorkspaceMutation } from '../../api/client'
-import { apiClient } from '../../api/http-client'
+import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { requestTarget } from '../../domain/requests'
 import type { Activity, Approval, RequestDecision } from '../../domain/model'
-import { Button, Empty, ErrorText, Field, Loading, Modal, Notice, PageHeading } from '../../ui/components'
+import { Button, Empty, ErrorText, Modal, Notice, PageHeading } from '../../ui/components'
 import { icons } from '../../ui/icons'
 import { RequestListTools, RequestStatusBadge, useRequestList } from './RequestList'
 
@@ -27,55 +24,6 @@ export function ActivityList({ events, timeZone }: { events: Activity[]; timeZon
       <time dateTime={event.at}>{date.format(new Date(event.at))}</time>
     </li>
   })}</ul>
-}
-
-const auditLabels = {
-  all: 'Todas', users: 'Usuários', profiles: 'Perfis', organization: 'Organização', settings: 'Configurações',
-  requests: 'Solicitações', approvals: 'Aprovações', projects: 'Projetos', tasks: 'Tarefas de projetos', records: 'Registros',
-  hours: 'Horas', imports: 'Importações', finance: 'Financeiro', purchases: 'Compras', contracts: 'Contratos', people: 'Pessoas',
-  payroll: 'Folha',
-}
-
-/** Auditoria paginada no servidor, com período e exportação. */
-function AuditList({ filter, timeZone }: { filter: string; timeZone: string }) {
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const query = { category: filter === 'all' ? undefined : filter, from: from || undefined, to: to || undefined }
-  const pages = useInfiniteQuery({
-    queryKey: [...auditKey, query],
-    queryFn: ({ pageParam }) => apiClient.auditPage({ ...query, before: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: page => page.next,
-    networkMode: 'always',
-  })
-  const events = pages.data?.pages.flatMap(page => page.events) ?? []
-  return <>
-    <div className="filter-line">
-      <Field label="De"><input type="date" max={to || undefined} value={from} onChange={event => setFrom(event.target.value)} /></Field>
-      <Field label="Até"><input type="date" min={from || undefined} value={to} onChange={event => setTo(event.target.value)} /></Field>
-      <a className="button button-outline self-end" href={apiClient.auditExportUrl(query)} download>
-        <Download size={16} /> Exportar CSV
-      </a>
-    </div>
-    <section className="panel">
-      {pages.isPending ? <Loading label="Carregando auditoria…" /> : <ActivityList timeZone={timeZone} events={events} />}
-      <ErrorText error={pages.error} />
-      {pages.hasNextPage && <Button variant="outline" disabled={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>
-        {pages.isFetchingNextPage ? 'Carregando…' : 'Carregar mais'}
-      </Button>}
-    </section>
-  </>
-}
-
-export function Audit() {
-  const { state } = useApp()
-  const [filter, setFilter] = useState('all')
-  return <div className="page-stack">
-    <PageHeading title="Auditoria" description="Consulte quem realizou cada operação, filtre por período e exporte o resultado." />
-    <div className="tabs" aria-label="Filtrar atividade">{Object.entries(auditLabels)
-      .map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
-    <AuditList filter={filter} timeZone={state.settings.timeZone} />
-  </div>
 }
 
 export function Approvals() {

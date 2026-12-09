@@ -5,7 +5,7 @@ import { orgAncestors } from '../../src/domain/access'
 import { projectHoursBook } from '../../src/domain/books'
 import { parentTypes, type Activity, type WorkspaceState, type ProjectInput, type ProjectPlan, type ProjectTask, type TaskInput, type TaskStatus, type WorkRecord } from '../../src/domain/model'
 import { hundredthsOfHour, type ProjectHoursInput } from '../../src/domain/project-hours'
-import { draftProjectTarget, projectTarget, projectTaskResource } from '../../src/domain/projects'
+import { draftProjectTarget, projectTarget, projectTaskResource, taskStatuses } from '../../src/domain/projects'
 import { Database, transaction } from './database'
 import { assignable, audit, authorize, readDirectory, requireAccess, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
 import { readImports } from './imports'
@@ -30,8 +30,7 @@ export class ProjectsService {
         FROM hammer_one.projects
       `)
       const targetState = { org: access.org, projectPlans: plans }
-      const projectPlans = access.settings.enabledAreas.includes('projetos') ?
-        plans.filter(plan => access.can('projetos', 'read', projectTarget(targetState, plan.projectId, plan.ownerId))) : []
+      const projectPlans = plans.filter(plan => access.can('projetos', 'read', projectTarget(targetState, plan.projectId, plan.ownerId)))
       const projectIds = new Set(projectPlans.map(plan => plan.projectId))
       const { rows: tasks } = await db.query<ProjectTask>(`
         SELECT id, project_id AS "projectId", title, description, COALESCE(assignee_id, '') AS "assigneeId",
@@ -126,7 +125,6 @@ export class ProjectsService {
 
   async saveProject(actor: Actor, input: ProjectInput, id?: string) {
     await writeWithAccess(this.database.pool, actor, async (db, access) => {
-      requireAccess(access.settings.enabledAreas.includes('projetos'))
       const current = id ? await activeProject(db, access, id) : undefined
       if (current) requireAccess(access.can('projetos', 'update', current.target))
       else requireAccess(access.hasAction('projetos', 'create'))
@@ -184,7 +182,9 @@ export class ProjectsService {
         INSERT INTO hammer_one.tasks (title, description, assignee_id, due_on, status, id, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
       `, [...data, taskId, projectId])
       const title = input.status === 'done' && current?.status !== 'done' ? 'Tarefa concluída' : id ? 'Tarefa atualizada' : 'Tarefa cadastrada'
-      await audit(db, actor, 'tasks', title, `${input.title} · ${project.name}`, { projectId, taskId })
+      const changes = current && current.status !== input.status ?
+        [{ field: 'Situação', before: taskStatuses[current.status], after: taskStatuses[input.status] }] : undefined
+      await audit(db, actor, 'tasks', title, `${input.title} · ${project.name}`, { projectId, taskId }, { changes })
     })
   }
 
@@ -197,7 +197,8 @@ export class ProjectsService {
       if (task.status === status) return
       await db.query('UPDATE hammer_one.tasks SET status = $1, updated_at = now() WHERE id = $2 AND project_id = $3', [status, id, projectId])
       await audit(db, actor, 'tasks', status === 'done' ? 'Tarefa concluída' : 'Situação da tarefa atualizada',
-        `${task.title} · ${project.name}`, { projectId, taskId: id })
+        `${task.title} · ${project.name}`, { projectId, taskId: id },
+        { changes: [{ field: 'Situação', before: taskStatuses[task.status], after: taskStatuses[status] }] })
     })
   }
 

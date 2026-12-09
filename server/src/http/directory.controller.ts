@@ -1,11 +1,11 @@
 import { Body, Controller, HttpCode, Param, Patch, Post, Put, Req, UseGuards } from '@nestjs/common'
 import { z } from 'zod'
-import { orgInputSchema, accountInputSchema, profileInputSchema } from '../../../src/domain/model'
+import { accountInputSchema, profileInputSchema } from '../../../src/domain/model'
 import { AdminService } from '../admin'
 import { SessionGuard, type AuthenticatedRequest } from '../security'
 import { parse, parseId, requireJson } from './common'
 
-const directory = z.enum(['users', 'profiles', 'units'])
+const directory = z.enum(['users', 'profiles'])
 const activation = z.object({ active: z.boolean() })
 
 @Controller('directory')
@@ -18,7 +18,6 @@ export class DirectoryController {
     switch (parse(directory, collection)) {
       case 'users': return this.admin.saveUser(request.actor, parse(accountInputSchema, body), id)
       case 'profiles': return this.admin.saveProfile(request.actor, parse(profileInputSchema, body), id)
-      case 'units': return this.admin.saveUnit(request.actor, parse(orgInputSchema, body), id)
     }
   }
 
@@ -43,7 +42,6 @@ export class DirectoryController {
     switch (parse(directory, collection)) {
       case 'users': return this.admin.setUserActive(request.actor, itemId, active)
       case 'profiles': return this.admin.setProfileActive(request.actor, itemId, active)
-      case 'units': return this.admin.setUnitActive(request.actor, itemId, active)
     }
   }
 }

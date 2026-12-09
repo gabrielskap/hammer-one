@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ClipboardCheck, ListChecks, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, ClipboardCheck, ListChecks, ShieldCheck, UsersRound, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../../app/context'
 import { areaPath, projectPath, projectsPath } from '../../app/navigation'
@@ -78,7 +78,6 @@ export function Dashboard() {
   const shortcuts = [
     { label: 'Gerenciar usuários', detail: 'Cadastros e acessos', path: '/usuarios', id: 'users', Icon: UsersRound, color: 'mint' },
     { label: 'Perfis e permissões', detail: 'Regras e escopos', path: '/perfis', id: 'profiles', Icon: ShieldCheck, color: 'blue' },
-    { label: 'Estrutura organizacional', detail: 'Unidades, equipes e cargos', path: '/organizacao', id: 'organization', Icon: Building2, color: 'mint' },
     { label: 'Central de aprovações', detail: 'Análise de solicitações', path: '/aprovacoes', id: 'approvals', Icon: ClipboardCheck, color: 'blue' },
   ].filter(item => links.some(link => link.id === item.id))
   const last = finance?.at(-1)
@@ -88,7 +87,7 @@ export function Dashboard() {
   const cards = [
     { show: financeVisible && last, label: 'Contas a receber', value: last ? exactMoney.format(last.income * 1000) : '',
       note: `Em aberto · ${last?.month ?? ''}`, trend: percent, up: (trend ?? 0) >= 0, icon: Wallet, color: 'mint', path: areaPath('financeiro') },
-    { show: projectsVisible, label: 'Projetos ativos', value: activeProjects.length, note: 'Da estrutura organizacional', icon: BriefcaseBusiness, color: 'blue', path: projectsPath },
+    { show: projectsVisible, label: 'Projetos ativos', value: activeProjects.length, icon: BriefcaseBusiness, color: 'blue', path: projectsPath },
     { show: tasksVisible, label: 'Tarefas de projetos concluídas', value: `${progress.done} de ${progress.total}`, note: 'Nos projetos ativos', icon: ListChecks, color: 'mint', path: projectsPath },
     { show: can('users', 'read'), label: 'Usuários ativos', value: activeUsers, note: `${state.users.length} cadastrados`, icon: UsersRound, color: 'mint', path: '/usuarios' },
     { show: approvalsVisible, label: 'Aprovações pendentes', value: approvalCount, note: 'Solicitações para análise', icon: ClipboardCheck, color: 'blue', path: '/aprovacoes' },
@@ -112,7 +111,9 @@ export function Dashboard() {
         <div className="metric-top"><span className={`tile-icon tile-${card.color}`}><card.icon size={19} /></span><ArrowUpRight size={16} className="metric-arrow" /></div>
         <span className="metric-label">{card.label}</span>
         <strong>{card.value}</strong>
-        <div className="metric-note">{card.trend && <span className="trend">{card.up ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{card.trend}</span>}{card.note}</div>
+        {(card.note || card.trend) && <div className="metric-note">
+          {card.trend && <span className="trend">{card.up ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{card.trend}</span>}{card.note}
+        </div>}
       </Link>)}
     </section>}
     {(financeVisible || shortcuts.length > 0) && <div className={`dashboard-grid ${!financeVisible || !shortcuts.length ? 'dashboard-grid-single' : ''}`}>

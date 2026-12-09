@@ -2,7 +2,6 @@ import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Req, Res, Us
 import type { Response } from 'express'
 import { z } from 'zod'
 import { auditQuerySchema } from '../../../src/domain/audit'
-import { settingsSchema } from '../../../src/domain/model'
 import { companyProfileSchema, integrationIds, integrationInputSchema, lgpdPolicySchema } from '../../../src/domain/settings-modules'
 import { AuditService } from '../audit'
 import { AuthConfig } from '../auth-config'
@@ -55,12 +54,11 @@ export class WorkspaceController {
     return this.audit.exportCsv(request.actor, parse(auditQuerySchema, request.query))
   }
 
-  @Put('settings')
+  @Get('audit/print')
   @UseGuards(SessionGuard)
-  @HttpCode(204)
-  saveSettings(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
-    requireJson(request)
-    return this.operations.saveSettings(request.actor, parse(settingsSchema, body))
+  @Header('Cache-Control', 'no-store')
+  auditPrint(@Req() request: AuthenticatedRequest) {
+    return this.audit.exportData(request.actor, parse(auditQuerySchema, request.query))
   }
 
   @Put('settings/company')

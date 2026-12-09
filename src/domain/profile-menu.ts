@@ -153,7 +153,9 @@ export const permissionGroups: readonly PermissionGroup[] = [
         icon: 'upload',
         actions: profileActions.importacoes ?? ['read', 'create', 'execute'],
         scopable: false,
-        submenus: [],
+        submenus: [
+          submenu('importacoes.unidades', 'Importação de unidades', 'Consulta e cadastro de unidades por lote.', { scopable: false }),
+        ],
       },
     ],
   },
@@ -243,6 +245,7 @@ export const permissionGroups: readonly PermissionGroup[] = [
         actions: profileActions.relatorios ?? ['read', 'export'],
         scopable: false,
         submenus: [
+          submenu('relatorios.unidades', 'Relatório de unidades', 'Consulta dos vínculos entre unidades.', { scopable: false }),
           submenu('relatorios.metas', 'Metas e indicadores', 'Cadastro e edição de metas operacionais.'),
         ],
       },
@@ -271,7 +274,7 @@ export const permissionGroups: readonly PermissionGroup[] = [
   {
     id: 'administracao',
     title: 'Administração e Governança',
-    description: 'Configurações do workspace, controle de acessos, unidades e auditoria.',
+    description: 'Configurações do workspace, controle de acessos e auditoria.',
     menus: [
       {
         id: 'users',
@@ -294,16 +297,6 @@ export const permissionGroups: readonly PermissionGroup[] = [
         submenus: [],
       },
       {
-        id: 'organization',
-        resource: 'organization',
-        title: 'Estrutura organizacional',
-        description: 'Empresas, filiais, departamentos, centros de custo e equipes.',
-        icon: 'org',
-        actions: profileActions.organization ?? ['read', 'create', 'update', 'deactivate'],
-        scopable: false,
-        submenus: [],
-      },
-      {
         id: 'audit',
         resource: 'audit',
         title: 'Auditoria',
@@ -317,7 +310,7 @@ export const permissionGroups: readonly PermissionGroup[] = [
         id: 'settings',
         resource: 'settings',
         title: 'Configurações do workspace',
-        description: 'Preferências gerais, empresa, integrações, LGPD e disponibilidade das operações.',
+        description: 'Dados da empresa, integrações e política LGPD.',
         icon: 'settings',
         actions: profileActions.settings ?? ['read', 'update'],
         scopable: false,

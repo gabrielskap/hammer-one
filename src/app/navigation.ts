@@ -14,10 +14,10 @@ export const approvals: NavItem = { path: '/aprovacoes', name: 'Aprovações', i
 const adminLinks: NavItem[] = [
   { path: '/usuarios', name: 'Usuários', icon: 'people', id: 'users' },
   { path: '/perfis', name: 'Perfis e permissões', icon: 'shield', id: 'profiles' },
-  { path: '/organizacao', name: 'Estrutura organizacional', icon: 'org', id: 'organization' },
   { path: '/auditoria', name: 'Auditoria', icon: 'audit', id: 'audit' },
   { path: '/configuracoes', name: 'Configurações', icon: 'settings', id: 'settings' },
 ]
+export const companySettingsPath = '/configuracoes?operacao=empresa'
 export const projectsPath = areaPath('projetos')
 
 export function projectPath(id: string) {
@@ -25,13 +25,12 @@ export function projectPath(id: string) {
 }
 
 export function visibleLinks(state: WorkspaceState, user: User) {
-  // Só aparecem as áreas habilitadas que já têm funcionalidade.
-  const enabled = areaLinks.filter(item => state.settings.enabledAreas.some(id => item.id === id) && isAvailableArea(item.id as AreaId))
+  const available = areaLinks.filter(item => isAvailableArea(item.id as AreaId))
   const date = activeDate(state.settings.timeZone)
   const scopedReads = new Set(state.profiles.filter(profile => profile.active && user.profileIds.includes(profile.id))
     .flatMap(profile => profile.grants.filter(grant => scopableResource(grant.resource) && grant.actions.includes('read') &&
       (!grant.expiresOn || grant.expiresOn >= date)).map(grant => grant.resource)))
-  return [home, approvals, ...adminLinks, ...enabled].filter(item =>
+  return [home, approvals, ...adminLinks, ...available].filter(item =>
     scopedReads.has(item.id) || userAccess(state, user, { resource: item.id, action: 'read', target: {} }),
   )
 }
