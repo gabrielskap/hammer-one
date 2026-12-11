@@ -1,4 +1,4 @@
-CREATE TABLE hammer_one.crm_entries (
+CREATE TABLE IF NOT EXISTS hammer_one.crm_entries (
   id text PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('proposal', 'activity', 'goal')),
   title text NOT NULL CHECK (char_length(title) BETWEEN 2 AND 120),
@@ -24,5 +24,5 @@ CREATE TABLE hammer_one.crm_entries (
           AND entry_date IS NOT NULL AND previous_id IS NULL AND sent_on IS NULL))
 );
 
-CREATE INDEX crm_entries_deal ON hammer_one.crm_entries(deal_id) WHERE deal_id IS NOT NULL;
-CREATE INDEX crm_entries_client ON hammer_one.crm_entries(client_id) WHERE client_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS crm_entries_deal ON hammer_one.crm_entries(deal_id) WHERE deal_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS crm_entries_client ON hammer_one.crm_entries(client_id) WHERE client_id IS NOT NULL;
