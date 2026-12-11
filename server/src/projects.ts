@@ -16,6 +16,13 @@ import { requireCurrentVersion } from './concurrency'
 import { activeProject } from './project-access'
 import type { Actor } from './security'
 
+async function hasHoursTaskLinks(db: PoolClient) {
+  const { rows: [result] } = await db.query<{ enabled: boolean }>(`
+    SELECT to_regclass('hammer_one.project_hours_task_links') IS NOT NULL AS enabled
+  `)
+  return result.enabled
+}
+
 @Injectable()
 export class ProjectsService {
   constructor(private readonly database: Database) {}
@@ -45,9 +52,19 @@ export class ProjectsService {
           (duration_hundredths::numeric / 100)::numeric(4,2)::text AS number, detail, updated_at AS "updatedAt", review_status AS review
         FROM hammer_one.project_hours WHERE project_id = ANY($1::text[]) AND archived_at IS NULL ORDER BY worked_on DESC, updated_at DESC, id
       `, [[...projectIds]])).rows : []
-      const workRecords: WorkRecord[] = hours.filter(row => access.can(projectHoursBook, 'read', projectTarget(targetState, row.projectId, row.ownerId)))
-        .map(({ review, ...row }) => ({ ...row, book: projectHoursBook, reference: '', status: hoursRecordStatus[review],
-          updatedAt: row.updatedAt.toISOString() }))
+      const visibleHours = hours.filter(row => access.can(projectHoursBook, 'read', projectTarget(targetState, row.projectId, row.ownerId)))
+      const projectHoursTaskLinks = access.hasAction(projectHoursBook, 'read') && projectIds.size > 0 && await hasHoursTaskLinks(db)
+      const { rows: links } = projectHoursTaskLinks && visibleHours.length ? await db.query<{ hoursId: string; taskId: string }>(`
+        SELECT hours_id AS "hoursId", task_id AS "taskId" FROM hammer_one.project_hours_task_links WHERE hours_id = ANY($1::text[])
+      `, [visibleHours.map(row => row.id)]) : { rows: [] }
+      const taskLinks = new Map(links.map(link => [link.hoursId, link.taskId]))
+      const visibleTaskIds = new Set(projectTasks.map(task => task.id))
+      const workRecords: WorkRecord[] = visibleHours.map(({ review, ...row }) => {
+        const linkedTaskId = taskLinks.get(row.id)
+        const taskId = linkedTaskId && visibleTaskIds.has(linkedTaskId) ? linkedTaskId : undefined
+        return { ...row, book: projectHoursBook, reference: '', status: hoursRecordStatus[review], updatedAt: row.updatedAt.toISOString(),
+          taskId, taskLinkRestricted: Boolean(linkedTaskId && !taskId) }
+      })
       const { records, approvals, selectable, notificationsSeenAt } = await readOperations(db, access, projectPlans)
       const imports = await readImports(db, access)
       const companyProfile = await readCompanyProfile(db)
@@ -111,7 +128,7 @@ export class ProjectsService {
         state: {
           version: 4, users, profiles: access.admin ? access.profiles : access.assignedProfiles, org, approvals,
           settings: access.settings, companyProfile, lgpdPrompt,
-          activity, projectPlans, projectTasks, workRecords: [...workRecords, ...records], notificationsSeenAt, ...imports,
+          activity, projectPlans, projectTasks, projectHoursTaskLinks, workRecords: [...workRecords, ...records], notificationsSeenAt, ...imports,
         },
       }
     }, true)
@@ -245,6 +262,13 @@ export class ProjectsService {
       const ownerId = current?.ownerId ?? actor.id
       const target = { ...project.target, owner: ownerId }
       requireAccess(access.can(projectHoursBook, 'read', target) && access.can(projectHoursBook, id ? 'update' : 'create', target))
+      if (input.taskId !== undefined && !(await hasHoursTaskLinks(db))) {
+        throw new BadRequestException('O vínculo com tarefas ainda não está disponível neste ambiente.')
+      }
+      if (input.taskId) {
+        const task = await this.currentTask(db, access, projectId, input.taskId)
+        requireAccess(access.can(projectTaskResource, 'read', { ...project.target, owner: task.assigneeId ?? undefined }))
+      }
 
       const hoursId = id ?? randomUUID()
       const duration = hundredthsOfHour(input.number)
@@ -266,6 +290,11 @@ export class ProjectsService {
         INSERT INTO hammer_one.project_hours (title,kind,worked_on,duration_hundredths,detail,id,project_id,owner_id)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
       `, [...fields, ownerId])
+      if (input.taskId) await db.query(`
+        INSERT INTO hammer_one.project_hours_task_links (hours_id, task_id) VALUES ($1, $2)
+        ON CONFLICT (hours_id) DO UPDATE SET task_id = EXCLUDED.task_id
+      `, [hoursId, input.taskId])
+      else if (id && input.taskId === '') await db.query('DELETE FROM hammer_one.project_hours_task_links WHERE hours_id = $1', [hoursId])
       await audit(db, actor, 'hours', id ? 'Apontamento atualizado' : 'Horas registradas',
         `${input.title} · ${project.name}`, { projectId, hoursId })
     })

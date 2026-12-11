@@ -146,6 +146,7 @@ export const requestDecisionSchema = z.enum(['approved', 'returned'])
 export const workRecordInputSchema = z.object({
   book: z.enum(bookIds),
   projectId: z.string(),
+  taskId: z.string().max(120).optional(),
   title: z.string().trim().min(2, 'Informe um título com pelo menos 2 caracteres.').max(100),
   kind: z.string(),
   ownerId: z.string(),
@@ -158,6 +159,9 @@ export const workRecordInputSchema = z.object({
 
 export const workRecordFields = workRecordInputSchema.superRefine((input, context) => {
   const book = bookDefinition(input.book)
+  if (input.taskId !== undefined && input.book !== 'projetos.horas') {
+    context.addIssue({ code: 'custom', path: ['taskId'], message: 'Vincule tarefas apenas aos apontamentos de horas.' })
+  }
   if (!book.kinds.includes(input.kind)) context.addIssue({ code: 'custom', path: ['kind'], message: 'Selecione um tipo de registro válido.' })
   if (book.publication && input.status === 'tracking' && !input.detail) {
     context.addIssue({ code: 'custom', path: ['detail'], message: 'Informe o conteúdo para publicar.' })
@@ -169,7 +173,7 @@ export const workRecordFields = workRecordInputSchema.superRefine((input, contex
   }
 })
 
-const workRecordSchema = workRecordFields.safeExtend({ id, updatedAt: z.iso.datetime(), scopeUnitId: id.optional() })
+const workRecordSchema = workRecordFields.safeExtend({ id, updatedAt: z.iso.datetime(), scopeUnitId: id.optional(), taskLinkRestricted: z.boolean().optional() })
 
 const approvalSchema = z.object({
   id, title: z.string(), description: z.string().optional(), ownerId: id, team: z.string(), date: z.iso.date(),
@@ -215,6 +219,7 @@ export const workspaceStateSchema = stateSchema.extend({
   notificationsSeenAt: z.iso.datetime().optional(),
   companyProfile: companyProfileSchema.optional(),
   lgpdPrompt: lgpdPromptSchema.optional(),
+  projectHoursTaskLinks: z.boolean().optional(),
 })
 
 export type AccountInput = z.infer<typeof accountInputSchema>

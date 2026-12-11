@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Req, UseGuards } from '@nestjs/common'
 import { z } from 'zod'
 import { clientInputSchema, contractInputSchema, dealInputSchema, signatureInputSchema, stageChangeSchema, templateInputSchema } from '../../../src/domain/contracts'
+import { crmEntryInputSchema, crmEntryTransitionSchema } from '../../../src/domain/crm'
 import { ContractsService } from '../contracts'
 import { SessionGuard, type AuthenticatedRequest } from '../security'
 import { parse, parseId, requireJson } from './common'
@@ -53,6 +54,24 @@ export class ContractsController {
   @Get('crm')
   @Header('Cache-Control', 'no-store')
   crm(@Req() request: AuthenticatedRequest) { return this.contracts.crmOverview(request.actor) }
+
+  @Get('crm/records')
+  @Header('Cache-Control', 'no-store')
+  entries(@Req() request: AuthenticatedRequest) { return this.contracts.crmEntries(request.actor) }
+
+  @Post('crm/records')
+  @HttpCode(204)
+  createEntry(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    requireJson(request)
+    return this.contracts.createCrmEntry(request.actor, parse(crmEntryInputSchema, body))
+  }
+
+  @Patch('crm/records/:id/status')
+  @HttpCode(204)
+  transitionEntry(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) {
+    requireJson(request)
+    return this.contracts.transitionCrmEntry(request.actor, parseId(id), parse(crmEntryTransitionSchema, body).status)
+  }
 
   @Post('crm/clients')
   @HttpCode(204)

@@ -61,6 +61,14 @@ function AreaRoute() {
   if (!area) return <NotFound />
   if (!links.some(item => item.id === id)) return <AccessDenied />
   const params = new URLSearchParams(search)
+  if (area.id === 'comercial' && params.get('operacao') === 'oportunidades') {
+    params.delete('operacao')
+    return <Navigate to={{ pathname, search: params.toString() }} replace />
+  }
+  if (area.id === 'comercial' && params.get('operacao') === 'contatos') {
+    params.set('operacao', 'clientes')
+    return <Navigate to={{ pathname, search: params.toString() }} replace />
+  }
   if (area.id === 'rh-dp' && params.get('operacao') === 'visao-geral') {
     return <Navigate to={areaPath('rh-dp')} replace />
   }

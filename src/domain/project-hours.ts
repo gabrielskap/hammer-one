@@ -12,12 +12,13 @@ export const projectHoursInputSchema = z.strictObject({
     'Informe de 0,01 a 24 horas, com até duas casas decimais.',
   ),
   detail: record.detail,
+  taskId: record.taskId,
 })
 
 export type ProjectHoursInput = z.infer<typeof projectHoursInputSchema>
 
-export function projectHoursData({ title, kind, date, number, detail }: WorkRecordInput) {
-  return { title, kind, date, number, detail }
+export function projectHoursData({ title, kind, date, number, detail, taskId }: WorkRecordInput) {
+  return { title, kind, date, number, detail, ...(taskId === undefined ? {} : { taskId }) }
 }
 
 export function hundredthsOfHour(value: string) {

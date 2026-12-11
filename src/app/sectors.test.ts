@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { currentGroup, financeGroupId, groupOperations, rhDpGroupId, settingsGroupId, visibleGroups } from './sectors'
+import { crmGroupId, currentGroup, financeGroupId, groupOperations, projectsGroupId, rhDpGroupId, settingsGroupId, visibleGroups } from './sectors'
 import { seed } from '../test/fixtures'
 import { companySettingsPath, visibleLinks } from './navigation'
 import type { NavItem } from './navigation'
 import type { WorkspaceState } from '../domain/model'
 
 describe('navegação de setores com submenus', () => {
+  it('agrupa as cinco operações no setor Projetos e Operações e preserva a rota de horas', () => {
+    const path = '/setores/projetos'
+    const links: NavItem[] = [{ id: 'projetos', path, name: 'Projetos e Operações', icon: 'briefcase' }]
+    const groups = visibleGroups(links, seed, () => true)
+    const operations = groupOperations(groups.find(group => group.id === projectsGroupId)!)
+    expect(operations.map(operation => operation.sidebarName ?? operation.name)).toEqual([
+      'Visão Geral', 'Projetos', 'Tarefas e Entregas', 'Apontamento de Horas', 'Squads e Alocação',
+    ])
+    expect(currentGroup(groups, path, '?projeto=projeto-teste')?.operation?.name).toBe('Lista de projetos')
+    expect(currentGroup(groups, path, '?operacao=horas')?.operation?.projectBook).toBe('projetos.horas')
+    expect(groupOperations(visibleGroups(links, seed, () => false)[0]).some(operation => operation.slug === 'horas')).toBe(false)
+  })
+  it('resolve os cinco submenus do CRM e mantém o funil na rota principal', () => {
+    const path = '/setores/comercial'
+    const groups = visibleGroups([{ id: 'comercial', path, name: 'Comercial e CRM', icon: 'handshake' }], seed, () => true)
+    const crm = groups.find(group => group.id === crmGroupId)!
+    expect(groupOperations(crm).map(operation => operation.name)).toEqual([
+      'Visão Geral', 'Funil de Vendas', 'Clientes e Contas', 'Propostas Comerciais', 'Atividades e Follow-ups',
+    ])
+    expect(currentGroup(groups, path, '')?.operation?.name).toBe('Funil de Vendas')
+    expect(currentGroup(groups, path, '?operacao=atividades')?.operation?.kind).toBe('atividades')
+    expect(visibleGroups([], seed, () => true)).toEqual([])
+  })
   it('lista as seis operações de Configurações e aplica as permissões dos setores', () => {
     const [admin, viewer] = seed.users
     const adminLinks = visibleLinks(seed, admin)

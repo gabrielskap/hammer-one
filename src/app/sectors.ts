@@ -4,7 +4,7 @@ import { canReadProjectBook } from '../domain/work-records'
 import type { WorkspaceContext } from './context'
 import type { NavItem } from './navigation'
 
-type Operation = { id: string; name?: string; slug?: string; kind?: string; projectBook?: BookId; icon?: NavItem['icon'] }
+type Operation = { id: string; name?: string; sidebarName?: string; slug?: string; kind?: string; projectBook?: BookId; icon?: NavItem['icon'] }
 type Subdivision = { name?: string; operations: Operation[] }
 type Group = { id: string; name: string; icon: NavItem['icon']; subdivisions: Subdivision[] }
 export type SectorOperation = NavItem & Operation
@@ -20,17 +20,32 @@ const subdivision = (name: string, ...operations: Operation[]): Subdivision => (
 export const settingsGroupId = 'configuracoes'
 export const financeGroupId = 'financeiro'
 export const rhDpGroupId = 'recursos-humanos-dp'
+export const crmGroupId = 'comercial'
+export const projectsGroupId = 'projetos'
 
 /** Operações por setor. Só entram áreas com funcionalidade real; as que dependem de levantamento ficam fora do menu. */
 const groupOrder: Group[] = [
   { id: 'produto-tecnologia', name: 'Produto e Tecnologia', icon: 'code', subdivisions: [
-    subdivision('Engenharia/Dev', page('projetos', 'Lista de projetos'), page('tarefas'), projectRecord('projetos.horas')),
+    subdivision('Engenharia/Dev', page('tarefas')),
     subdivision('Dados', page('importacoes')),
   ] },
-  { id: 'comercial', name: 'Comercial (Vendas)', icon: 'handshake', subdivisions: [
-    subdivision('Pré-vendas (SDR/BDR)', record('comercial', 'contatos', 'Contatos', 'Contato'),
-      record('comercial', 'oportunidades', 'Oportunidades', 'Oportunidade')),
-    subdivision('Closers', record('comercial', 'propostas', 'Propostas', 'Proposta')),
+  { id: crmGroupId, name: 'Comercial e CRM', icon: 'handshake', subdivisions: [
+    { operations: [
+      { id: 'comercial', slug: 'visao-geral', name: 'Visão Geral', kind: 'visao-geral', icon: 'home' },
+      { id: 'comercial', name: 'Funil de Vendas', icon: 'workflow' },
+      { id: 'comercial', slug: 'clientes', name: 'Clientes e Contas', kind: 'clientes', icon: 'company' },
+      { id: 'comercial', slug: 'propostas', name: 'Propostas Comerciais', kind: 'propostas', icon: 'file' },
+      { id: 'comercial', slug: 'atividades', name: 'Atividades e Follow-ups', kind: 'atividades', icon: 'calendar' },
+    ] },
+  ] },
+  { id: projectsGroupId, name: 'Projetos e Operações', icon: 'briefcase', subdivisions: [
+    { operations: [
+      { id: 'projetos', slug: 'visao-geral', name: 'Visão Geral', icon: 'home' },
+      { id: 'projetos', name: 'Lista de projetos', sidebarName: 'Projetos', icon: 'briefcase' },
+      { id: 'projetos', slug: 'tarefas', name: 'Tarefas e Entregas', icon: 'approvals' },
+      { ...projectRecord('projetos.horas', 'Apontamento de Horas'), icon: 'calendar' },
+      { id: 'projetos', slug: 'squads', name: 'Squads e Alocação', icon: 'people' },
+    ] },
   ] },
   { id: financeGroupId, name: 'Financeiro', icon: 'wallet', subdivisions: [
     subdivision('Gestão financeira',

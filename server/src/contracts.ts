@@ -6,6 +6,7 @@ import {
   daysToExpiry, expiryAlertDays, renderTemplate, type ClientInput, type ContractInput, type ContractStatus, type DealInput, type DealStage,
   type TemplateInput,
 } from '../../src/domain/contracts'
+import type { CrmEntry, CrmEntryInput, CrmEntryTransition } from '../../src/domain/crm'
 import { Database, transaction } from './database'
 import { audit, authorize, readDirectory, requireAccess, requireArea, requireSession, writeWithAccess, type DirectoryAccess } from './directory'
 import type { Actor } from './security'
@@ -132,14 +133,19 @@ export class ContractsService {
         SELECT id, name, document, segment, contact_name AS "contactName", contact_email AS "contactEmail", owner_id AS "ownerId", unit_id AS "unitId"
         FROM hammer_one.crm_clients ORDER BY name
       `)
-      const { rows: deals } = await db.query<{ id: string; clientId: string; title: string; stage: DealStage; value: string; expectedClose: string; lostReason: string; ownerId: string; unitId: string }>(`
-        SELECT id, client_id AS "clientId", title, stage, value::text AS value, COALESCE(to_char(expected_close, 'YYYY-MM-DD'), '') AS "expectedClose",
-          lost_reason AS "lostReason", owner_id AS "ownerId", unit_id AS "unitId"
-        FROM hammer_one.crm_deals ORDER BY updated_at DESC
-      `)
+      const { rows: deals } = await db.query<{ id: string; clientId: string; title: string; stage: DealStage; value: string; expectedClose: string; closedOn: string; lostReason: string; ownerId: string; ownerName: string; unitId: string }>(`
+        SELECT d.id, d.client_id AS "clientId", d.title, d.stage, d.value::text AS value,
+          COALESCE(to_char(d.expected_close, 'YYYY-MM-DD'), '') AS "expectedClose",
+          CASE WHEN d.stage IN ('won', 'lost') THEN to_char(d.updated_at AT TIME ZONE $1, 'YYYY-MM-DD') ELSE '' END AS "closedOn",
+          d.lost_reason AS "lostReason", d.owner_id AS "ownerId", u.name AS "ownerName", d.unit_id AS "unitId"
+        FROM hammer_one.crm_deals d JOIN hammer_one.users u ON u.id=d.owner_id ORDER BY d.updated_at DESC
+      `, [access.settings.timeZone])
       const visible = <T extends { unitId: string; ownerId: string }>(row: T) => access.can(crm, 'read', scoped(access, row.unitId, row.ownerId))
       const units = access.org.filter(unit => unit.active && unit.type !== 'project' && unit.type !== 'position')
-        .filter(unit => access.can(crm, 'create', scoped(access, unit.id, actor.id))).map(unit => ({ id: unit.id, name: unit.name }))
+        .filter(unit => {
+          const scope = scoped(access, unit.id, actor.id)
+          return access.can(crm, 'read', scope) && access.can(crm, 'create', scope)
+        }).map(unit => ({ id: unit.id, name: unit.name }))
       return {
         clients: clients.filter(visible),
         deals: deals.filter(visible).map(deal => ({ ...deal, canMove: access.can(crm, 'update', scoped(access, deal.unitId, deal.ownerId)) })),
@@ -165,8 +171,10 @@ export class ContractsService {
       requireArea(access, 'comercial')
       const scope = scoped(access, input.unitId, actor.id)
       requireAccess(access.can(crm, 'read', scope) && access.can(crm, 'create', scope))
-      const { rowCount } = await db.query('SELECT 1 FROM hammer_one.crm_clients WHERE id=$1', [input.clientId])
-      if (!rowCount) throw new BadRequestException('Selecione um cliente cadastrado.')
+      const { rows: [client] } = await db.query<CrmScope>(
+        'SELECT unit_id AS "unitId", owner_id AS "ownerId" FROM hammer_one.crm_clients WHERE id=$1', [input.clientId])
+      if (!client) throw new BadRequestException('Selecione um cliente cadastrado.')
+      requireAccess(access.can(crm, 'read', scoped(access, client.unitId, client.ownerId)))
       await db.query(`
         INSERT INTO hammer_one.crm_deals (id, client_id, title, value, expected_close, owner_id, unit_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
       `, [randomUUID(), input.clientId, input.title, input.value, input.expectedClose || null, actor.id, input.unitId])
@@ -186,4 +194,94 @@ export class ContractsService {
       await audit(db, actor, 'contracts', 'Oportunidade movida', `${deal.title} · ${change.stage}`)
     })
   }
+
+  async crmEntries(actor: Actor) {
+    return transaction(this.database.pool, async db => {
+      const access = await reader(db, actor)
+      requireArea(access, 'comercial')
+      requireAccess(access.hasAction(crm, 'read'))
+      const { rows } = await db.query<Omit<CrmEntry, 'canUpdate'>>(`
+        SELECT id, kind, title, COALESCE(to_char(entry_date, 'YYYY-MM-DD'), '') AS date, value::text, notes,
+          deal_id AS "dealId", client_id AS "clientId", previous_id AS "previousId", revision, status, recipient,
+          to_char(sent_on, 'YYYY-MM-DD') AS "sentOn", activity_type AS type, owner_id AS "ownerId", unit_id AS "unitId",
+          EXISTS(SELECT 1 FROM hammer_one.crm_entries successor WHERE successor.previous_id=e.id) AS superseded
+        FROM hammer_one.crm_entries e ORDER BY e.created_at DESC, e.id
+      `)
+      return rows.flatMap(row => {
+        const target = scoped(access, row.unitId, row.ownerId)
+        return access.can(crm, 'read', target) ? [{ ...row, canUpdate: !row.superseded && access.can(crm, 'update', target) }] : []
+      })
+    }, true)
+  }
+
+  async createCrmEntry(actor: Actor, input: CrmEntryInput) {
+    await writeWithAccess(this.database.pool, actor, async (db, access) => {
+      requireArea(access, 'comercial')
+      let unitId: string
+      let revision = 1
+      let ownerId = actor.id
+      if (input.kind === 'goal') {
+        unitId = input.unitId
+        requireAccess(access.org.some(unit => unit.id === unitId && unit.active && unit.type !== 'project' && unit.type !== 'position'))
+      } else {
+        const result = input.kind === 'proposal'
+          ? await db.query<CrmScope>('SELECT unit_id AS "unitId", owner_id AS "ownerId" FROM hammer_one.crm_deals WHERE id=$1', [input.dealId])
+          : await db.query<CrmScope>('SELECT unit_id AS "unitId", owner_id AS "ownerId" FROM hammer_one.crm_clients WHERE id=$1', [input.clientId])
+        const linked = result.rows[0]
+        if (!linked) throw new BadRequestException('Selecione um registro comercial disponível.')
+        unitId = linked.unitId
+        requireAccess(access.can(crm, 'read', scoped(access, unitId, linked.ownerId)))
+      }
+      const createTarget = scoped(access, unitId, actor.id)
+      requireAccess(access.can(crm, 'read', createTarget) && access.can(crm, 'create', createTarget))
+      if (input.kind === 'proposal' && input.previousId) {
+        const { rows: [previous] } = await db.query<CrmScope & { revision: number }>(`
+          SELECT unit_id AS "unitId", owner_id AS "ownerId", revision FROM hammer_one.crm_entries
+          WHERE id=$1 AND deal_id=$2 AND kind='proposal' FOR UPDATE
+        `, [input.previousId, input.dealId])
+        if (!previous) throw new BadRequestException('Selecione uma proposta da mesma oportunidade.')
+        requireAccess(access.can(crm, 'read', scoped(access, previous.unitId, previous.ownerId)))
+        const { rowCount } = await db.query('SELECT 1 FROM hammer_one.crm_entries WHERE previous_id=$1', [input.previousId])
+        if (rowCount) throw new ConflictException('Esta proposta já possui uma versão mais recente.')
+        revision = previous.revision + 1
+        ownerId = previous.ownerId
+        const target = scoped(access, unitId, ownerId)
+        requireAccess(access.can(crm, 'read', target) && access.can(crm, 'create', target))
+      }
+      const proposal = input.kind === 'proposal' ? input : undefined
+      const activity = input.kind === 'activity' ? input : undefined
+      await db.query(`
+        INSERT INTO hammer_one.crm_entries
+          (id, kind, title, entry_date, value, notes, deal_id, client_id, previous_id, revision, status, recipient, activity_type, owner_id, unit_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      `, [randomUUID(), input.kind, input.title, input.date || null, 'value' in input ? input.value : '0',
+        'notes' in input ? input.notes : '', proposal?.dealId ?? null, activity?.clientId ?? null, proposal?.previousId ?? null,
+        revision, proposal ? 'draft' : activity ? 'pending' : 'active', proposal?.recipient ?? '', activity?.type ?? '', ownerId, unitId])
+      const action = proposal ? (revision === 1 ? 'Proposta cadastrada' : 'Versão de proposta cadastrada') : activity ? 'Atividade comercial cadastrada' : 'Meta comercial cadastrada'
+      await audit(db, actor, 'contracts', action, input.title)
+    })
+  }
+
+  async transitionCrmEntry(actor: Actor, id: string, status: CrmEntryTransition) {
+    await writeWithAccess(this.database.pool, actor, async (db, access) => {
+      requireArea(access, 'comercial')
+      const { rows: [entry] } = await db.query<CrmScope & Pick<CrmEntry, 'title' | 'status' | 'kind'>>(`
+        SELECT title, status, kind, unit_id AS "unitId", owner_id AS "ownerId"
+        FROM hammer_one.crm_entries WHERE id=$1 FOR UPDATE
+      `, [id])
+      if (!entry) throw new NotFoundException('Registro comercial não encontrado.')
+      const target = scoped(access, entry.unitId, entry.ownerId)
+      requireAccess(access.can(crm, 'read', target) && access.can(crm, 'update', target))
+      const valid = status === 'done' ? entry.kind === 'activity' && entry.status === 'pending' :
+        entry.kind === 'proposal' && (status === 'sent' ? entry.status === 'draft' : entry.status === 'sent')
+      const { rowCount: superseded } = await db.query('SELECT 1 FROM hammer_one.crm_entries WHERE previous_id=$1', [id])
+      if (!valid || superseded) throw new ConflictException('A situação atual do registro não permite esta operação.')
+      await db.query('UPDATE hammer_one.crm_entries SET status=$1, sent_on=COALESCE($2::date,sent_on) WHERE id=$3',
+        [status, status === 'sent' ? activeDate(access.settings.timeZone) : null, id])
+      const actions = { sent: 'Envio de proposta registrado', accepted: 'Aceite de proposta registrado', declined: 'Recusa de proposta registrada', done: 'Atividade comercial concluída' }
+      await audit(db, actor, 'contracts', actions[status], entry.title)
+    })
+  }
 }
+
+type CrmScope = { unitId: string; ownerId: string }

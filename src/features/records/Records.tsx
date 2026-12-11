@@ -36,11 +36,13 @@ function displayNumber(record: WorkRecord) {
   return amount
 }
 
-function RecordEditor({ book, projectId, kind, row, onClose, onSaved }: {
-  book: BookId; projectId: string; kind?: string; row?: WorkRecord; onClose: () => void; onSaved: () => void
+function RecordEditor({ book, projectId, kind, row, initialTaskId, onClose, onSaved }: {
+  book: BookId; projectId: string; kind?: string; row?: WorkRecord; initialTaskId?: string; onClose: () => void; onSaved: () => void
 }) {
   const { state, user, can } = useApp()
   const projectHours = book === projectHoursBook
+  const taskOptions = projectHours && state.projectHoursTaskLinks && !row?.taskLinkRestricted ? state.projectTasks.filter(task =>
+    task.projectId === projectId && can(projectTaskResource, 'read', projectTarget(state, projectId, task.assigneeId))) : []
   const definition = bookDefinition(book)
   const resource = bookResource(book)
   const allows = (ownerId: string) => {
@@ -55,6 +57,7 @@ function RecordEditor({ book, projectId, kind, row, onClose, onSaved }: {
     defaultValues: row ?? {
       book, projectId, title: '', kind: kind ?? definition.kinds[0], ownerId: initialOwner,
       date: '', number: '', reference: '', status: projectHours ? 'tracking' : 'draft', detail: '',
+      taskId: taskOptions.some(task => task.id === initialTaskId) ? initialTaskId : undefined,
     },
   })
   const mutation = useWorkspaceMutation((input: WorkRecordInput) => api.saveWorkRecord(input, row?.id, row?.updatedAt))
@@ -80,6 +83,11 @@ function RecordEditor({ book, projectId, kind, row, onClose, onSaved }: {
           {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
         </select></Field>}
         <Field label={definition.date} error={errors.date?.message}><input type="date" {...register('date')} /></Field>
+        {taskOptions.length > 0 && <Field label="Tarefa vinculada" error={errors.taskId?.message}>
+          <select {...register('taskId')}><option value="">Sem tarefa vinculada</option>
+            {taskOptions.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
+          </select>
+        </Field>}
         {definition.reference && <Field label={definition.reference} error={errors.reference?.message}><input maxLength={100} {...register('reference')} /></Field>}
         {definition.number && <Field label={numberLabels[definition.number]} error={errors.number?.message}>
           <input inputMode="decimal" placeholder="0,00" {...register('number')} />
@@ -106,13 +114,14 @@ function downloadDocument(row: WorkRecord) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function Records({ book, project, kind, title, embedded = false }: {
-  book: BookId; project?: OrgUnit; kind?: string; title?: string; embedded?: boolean
+export function Records({ book, project, kind, title, embedded = false, initialTaskId = '' }: {
+  book: BookId; project?: OrgUnit; kind?: string; title?: string; embedded?: boolean; initialTaskId?: string
 }) {
   const { state, can, user } = useApp()
   const projectHours = book === projectHoursBook
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [taskFilter, setTaskFilter] = useState(initialTaskId)
   const [startsOn, setStartsOn] = useState('')
   const [endsOn, setEndsOn] = useState('')
   const [editing, setEditing] = useState<'new' | WorkRecord>()
@@ -125,12 +134,17 @@ export function Records({ book, project, kind, title, embedded = false }: {
   const heading = title ?? definition.title
   const resource = bookResource(book)
   const statuses = bookStatuses(book)
+  const projectTasks = projectHours && state.projectHoursTaskLinks ? state.projectTasks.filter(task =>
+    task.projectId === projectId && can(projectTaskResource, 'read', projectTarget(state, projectId, task.assigneeId))) : []
+  const taskNames = new Map(projectTasks.map(task => [task.id, task.title]))
+  const selectedTask = taskNames.has(taskFilter) ? taskFilter : ''
   const rows = state.workRecords.filter(row => row.book === book && row.projectId === projectId && (!kind || row.kind === kind) &&
     canReadWorkRecord(state, can, row))
   const query = normalize(search)
   const results = rows.filter(row => (status === 'all' || row.status === status) &&
     (!startsOn || row.date >= startsOn) && (!endsOn || row.date <= endsOn) &&
-    normalize(`${row.title} ${row.kind} ${row.reference}`).includes(query))
+    (!selectedTask || row.taskId === selectedTask) &&
+    normalize(`${row.title} ${row.kind} ${row.reference} ${taskNames.get(row.taskId ?? '') ?? ''}`).includes(query))
   const activeOwners = state.users.filter(person => person.active).map(person => person.id)
   const possibleOwners = projectHours ? [user.id] : activeOwners
   const canCreate = (!project || project.active) && possibleOwners.some(ownerId => {
@@ -162,6 +176,9 @@ export function Records({ book, project, kind, title, embedded = false }: {
       {!projectHours && <select className="compact-select" aria-label="Filtrar registros por situação" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="all">Todas as situações</option>{recordStatuses.map(value => <option value={value} key={value}>{statuses[value]}</option>)}
       </select>}
+      {projectTasks.length > 0 && <select className="compact-select" aria-label="Filtrar apontamentos por tarefa" value={selectedTask} onChange={event => setTaskFilter(event.target.value)}>
+        <option value="">Todas as tarefas</option>{projectTasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
+      </select>}
     </div>
     {projectHours && <>
       <div className="form-grid">
@@ -186,6 +203,7 @@ export function Records({ book, project, kind, title, embedded = false }: {
         </Badge></div>
         <h3>{row.title}</h3>
         <p className="muted">{row.reference || state.users.find(owner => owner.id === row.ownerId)?.name || 'Sem responsável'}</p>
+        {row.taskId && taskNames.has(row.taskId) && <p className="muted">Tarefa · {taskNames.get(row.taskId)}</p>}
         <div className="record-card-meta">
           <span>{definition.date} <strong>{dateLabel(row.date)}</strong></span>
           {definition.number && <strong>{displayNumber(row)}</strong>}
@@ -203,7 +221,7 @@ export function Records({ book, project, kind, title, embedded = false }: {
       </article>)}
     </div> : <div className="panel"><Empty title={projectHours ? 'Nenhum apontamento encontrado' : 'Nenhum registro encontrado'}
       description={projectHours ? 'Os apontamentos visíveis no período aparecem aqui.' : 'Revise os filtros para consultar os registros disponíveis.'} /></div>}
-    {editing && <RecordEditor book={book} projectId={projectId} kind={kind} row={editing === 'new' ? undefined : editing}
+    {editing && <RecordEditor book={book} projectId={projectId} kind={kind} row={editing === 'new' ? undefined : editing} initialTaskId={selectedTask}
       onClose={() => setEditing(undefined)} onSaved={() => {
         setEditing(undefined); setSearch(''); setStatus('all'); setStartsOn(''); setEndsOn(''); setSaved(true)
       }} />}
@@ -213,6 +231,7 @@ export function Records({ book, project, kind, title, embedded = false }: {
       onConfirm={() => archive.mutate(archiving, { onSuccess: () => setArchiving(undefined) })} />}
     {view && <Modal title={view.title} description={`${view.kind} · ${projectHours ? dateLabel(view.date) : statuses[view.status]}`} onClose={() => setView(undefined)}>
       <div className="form-body">
+        {view.taskId && taskNames.has(view.taskId) && <p className="muted">Tarefa · {taskNames.get(view.taskId)}</p>}
         <p className="record-text">{view.detail || 'Sem observações.'}</p>
         {book === 'documentos' && view.detail && <Button variant="outline" onClick={() => downloadDocument(view)}><Download size={16} /> Baixar texto</Button>}
         {!projectHours && <RecordAttachments recordId={view.id} />}

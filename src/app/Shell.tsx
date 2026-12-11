@@ -7,10 +7,10 @@ import { icons } from '../ui/icons'
 import { Badge, Button, Empty, ErrorText, IconButton, initials, Loading, Modal } from '../ui/components'
 import { AccountDialog } from './AccountDialog'
 import { useApp } from './context'
-import { companySettingsPath, type NavItem } from './navigation'
+import { companySettingsPath, projectsPath, type NavItem } from './navigation'
 import { Brand } from './Brand'
 import { findWorkspaceMatches, recordPath } from './search'
-import { currentGroup, financeGroupId, rhDpGroupId, settingsGroupId, type SectorOperation } from './sectors'
+import { crmGroupId, currentGroup, financeGroupId, projectsGroupId, rhDpGroupId, settingsGroupId, type SectorOperation } from './sectors'
 
 type SessionActions = { signOut: () => void; busySigningOut?: boolean; onAccount?: () => void }
 const version = `V${__HAMMER_VERSION__}`
@@ -18,6 +18,8 @@ const workspaceShortcutIds = ['dashboard', 'approvals', 'solicitacoes', 'portal'
 const expandableSectors: Record<string, { groupId: string; ariaLabel: string }> = {
   financeiro: { groupId: financeGroupId, ariaLabel: 'Submenus do Financeiro' },
   'rh-dp': { groupId: rhDpGroupId, ariaLabel: 'Submenus de RH e DP' },
+  comercial: { groupId: crmGroupId, ariaLabel: 'Submenus de Comercial e CRM' },
+  projetos: { groupId: projectsGroupId, ariaLabel: 'Submenus de Projetos e Operações' },
 }
 
 function SectorAccordion({
@@ -25,27 +27,24 @@ function SectorAccordion({
   operations,
   ariaLabel,
   activeOperationPath,
-  locationKey,
-  pathname,
+  isOpen,
+  isActive,
   collapsed,
-  onExpand,
+  onToggle,
   onNavigate,
 }: {
   item: NavItem
   operations: SectorOperation[]
   ariaLabel: string
   activeOperationPath?: string
-  locationKey: string
-  pathname: string
+  isOpen: boolean
+  isActive: boolean
   collapsed: boolean
-  onExpand?: () => void
+  onToggle: () => void
   onNavigate?: () => void
 }) {
-  const [selection, setSelection] = useState<{ locationKey: string; open: boolean }>()
   const subNavId = useId()
   const Icon = icons[item.icon]
-  const isActive = operations.some(op => op.path === activeOperationPath) || pathname === item.path
-  const isOpen = !collapsed && (selection?.locationKey === locationKey ? selection.open : isActive)
 
   return (
     <li>
@@ -56,10 +55,7 @@ function SectorAccordion({
         aria-label={item.name}
         aria-expanded={isOpen}
         aria-controls={subNavId}
-        onClick={() => {
-          setSelection({ locationKey, open: !isOpen })
-          if (collapsed) onExpand?.()
-        }}
+        onClick={onToggle}
       >
         <Icon size={17} aria-hidden="true" />
         <span>{item.name}</span>
@@ -69,20 +65,18 @@ function SectorAccordion({
         <ul aria-label={ariaLabel}>
           {operations.map(operation => {
             const SubIcon = icons[operation.icon]
-            const isCurrent =
-              activeOperationPath === operation.path ||
-              (!activeOperationPath && pathname === item.path && operation.path === item.path)
+            const isCurrent = activeOperationPath === operation.path
             return (
               <li key={operation.path}>
                 <Link
                   to={operation.path}
-                  title={operation.name}
+                  title={operation.sidebarName ?? operation.name}
                   onClick={onNavigate}
                   className="side-operation"
                   aria-current={isCurrent ? 'page' : undefined}
                 >
                   <SubIcon size={15} aria-hidden="true" />
-                  <span>{operation.name}</span>
+                  <span>{operation.sidebarName ?? operation.name}</span>
                 </Link>
               </li>
             )
@@ -101,6 +95,8 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
   const navigate = useNavigate()
   const active = currentGroup(navigation, location.pathname, location.search)
   const [selection, setSelection] = useState<{ locationKey: string; open: boolean }>()
+  const [sectorSelection, setSectorSelection] = useState<{ locationKey: string; id?: string }>()
+  const openSector = collapsed ? undefined : sectorSelection?.locationKey === location.key ? sectorSelection.id : active?.group.id
   const settingsActive = active?.group.id === settingsGroupId
   const settingsOpen = !collapsed && (selection?.locationKey === location.key ? selection.open : settingsActive)
   const navId = useId()
@@ -129,10 +125,13 @@ function Sidebar({ collapsed = false, onExpand, onNavigate, signOut, busySigning
             operations={operations}
             ariaLabel={accordion.ariaLabel}
             activeOperationPath={active?.operation?.path}
-            locationKey={location.key}
-            pathname={location.pathname}
+            isOpen={openSector === accordion.groupId}
+            isActive={active?.group.id === accordion.groupId || location.pathname === item.path}
             collapsed={collapsed}
-            onExpand={onExpand}
+            onToggle={() => {
+              setSectorSelection({ locationKey: location.key, id: openSector === accordion.groupId ? undefined : accordion.groupId })
+              if (collapsed) onExpand?.()
+            }}
             onNavigate={onNavigate}
           />
         )
@@ -221,7 +220,8 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
     : location.pathname.startsWith('/perfis/') && location.pathname.endsWith('/editar')
       ? 'Editar perfil'
       : current?.name
-  const sectorName = active?.group.name !== current?.name ? active?.group.name : undefined
+  const projectSection = location.pathname === projectsPath
+  const sectorName = projectSection ? 'Projetos e Operações' : active?.group.name !== current?.name ? active?.group.name : undefined
   const results = panel === 'search' ? findWorkspaceMatches(workspace, search) : []
   const close = () => setPanel(null)
 
@@ -254,21 +254,22 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Pular para o conteúdo</a>
     <aside className="sidebar" aria-label="Menu lateral">
-      <div className="side-brand"><Link to="/" aria-label="Ir para a página inicial"><Brand /></Link><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
+      <div className="side-brand"><Link to="/" aria-label="Ir para a página inicial"><Brand sidebar /></Link><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
         {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
       </IconButton></div>
       <Sidebar collapsed={collapsed} onExpand={toggleSidebar} onAccount={() => setPanel('account')} {...session} />
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <div className="breadcrumbs">
+        <nav className={`breadcrumbs${projectSection ? ' breadcrumbs-projects' : ''}`} aria-label="Caminho da página">
           <IconButton className="mobile-trigger" label="Abrir menu" onClick={() => setPanel('menu')}><Menu size={21} /></IconButton>
           <Link className="mobile-brand" to="/" aria-label="Ir para a página inicial"><Brand adaptive /></Link>
           <span className="crumb-root">{state.settings.workspaceName}</span>
           <ChevronRight size={14} className="crumb-chevron" aria-hidden="true" />
+          {projectSection && <><span className="crumb-sector crumb-category">Setores</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
           {sectorName && <><span className="crumb-sector">{sectorName}</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
           <strong>{pageTitle ?? 'Workspace'}</strong>
-        </div>
+        </nav>
         <div className="top-actions">
           <button type="button" aria-label="Buscar no workspace" className="search-button" onClick={() => { setSearch(''); setPanel('search') }}>
             <Search size={17} /><span>Buscar no workspace</span><kbd>Ctrl K</kbd>

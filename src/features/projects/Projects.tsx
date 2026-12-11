@@ -1,17 +1,20 @@
-import { ArrowUpRight, BriefcaseBusiness, ListChecks, Pencil, Plus, Search } from 'lucide-react'
+import { ListChecks, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
-import { projectPath, projectsPath } from '../../app/navigation'
-import { bookDefinition, type BookId } from '../../domain/books'
-import { parentTypes } from '../../domain/model'
+import { projectsPath } from '../../app/navigation'
+import { activeDate } from '../../domain/access'
+import { bookDefinition, projectHoursBook, type BookId } from '../../domain/books'
 import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
-import { draftProjectTarget, projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
+import { projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { canReadProjectBook } from '../../domain/work-records'
-import { Badge, Button, Empty, ErrorText, Field, IconButton, LinkButton, normalize, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, Empty, ErrorText, Field, IconButton, LinkButton, Notice, PageHeading } from '../../ui/components'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
 import { ProjectFinance } from './ProjectFinance'
+import { CrossProjectTasks, SquadAllocation } from './ProjectOperationsViews'
+import { OperationsOverview, ProjectDirectory } from './ProjectPortfolio'
+import { portfolioProjects } from './portfolioModel'
 import { ProjectRecords, Records } from '../records/Records'
 import './projects.css'
 
@@ -32,72 +35,6 @@ function useProjectTasks(project: OrgUnit) {
     tasks,
     canReadTasks: tasks.length > 0 || can(projectTaskResource, 'read', projectTarget(state, project.id, '')),
   }
-}
-
-function ProjectCard({ project }: { project: OrgUnit }) {
-  const { state } = useApp()
-  const { tasks, canReadTasks } = useProjectTasks(project)
-  const plan = state.projectPlans.find(item => item.projectId === project.id)
-  const unit = state.org.find(item => item.id === project.parentId)
-  const progress = projectProgress(tasks)
-  return <article className="panel project-card">
-    <div className="project-card-top">
-      <span className="tile-icon tile-blue"><BriefcaseBusiness size={19} /></span>
-      <Badge tone={project.active && progress.status === 'done' ? 'green' : 'blue'}>
-        {project.active ? canReadTasks ? projectStatuses[progress.status] : 'Ativo' : 'Arquivado'}
-      </Badge>
-    </div>
-    <div>
-      <span className="project-code">{project.code}</span>
-      <h2><Link className="project-card-link" to={projectPath(project.id)}>{project.name}<ArrowUpRight size={15} aria-hidden="true" /></Link></h2>
-      <p className="muted">{unit?.name ?? 'Sem unidade superior'}</p>
-    </div>
-    <div className="project-card-footer">
-      <span>Entrega {showDate(plan?.dueOn)}</span>
-      {canReadTasks && <strong>{progress.done} de {progress.total} concluídas</strong>}
-    </div>
-  </article>
-}
-
-function ProjectDirectory() {
-  const { state, can } = useApp()
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('active')
-  const [creating, setCreating] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const possibleOwners = ['', ...state.users.filter(user => user.active).map(user => user.id)]
-  const canCreate = state.org.some(unit => unit.active && parentTypes.project.includes(unit.type) && possibleOwners.some(owner => {
-    const target = draftProjectTarget('', unit.id, state.org, owner)
-    return can('projetos', 'create', target) && can('projetos', 'read', target)
-  }))
-  const projects = state.org.filter(unit => unit.type === 'project')
-  const visible = projects.filter(project => {
-    const team = state.org.find(unit => unit.id === project.parentId)
-    return (status === 'all' || project.active === (status === 'active')) &&
-      normalize(`${project.name} ${project.code} ${team?.name ?? ''}`).includes(normalize(search))
-  })
-
-  return <div className="page-stack">
-    <PageHeading title="Projetos e Operações" description="Organize as entregas e acompanhe o progresso das tarefas."
-      action={canCreate && <Button onClick={() => { setCreating(true); setSaved(false) }}><Plus size={17} /> Novo projeto</Button>} />
-    {saved && <Notice>Projeto cadastrado.</Notice>}
-    <div className="filter-line">
-      <label className="filter-search"><Search size={17} />
-        <input type="search" value={search} onChange={event => setSearch(event.target.value)} aria-label="Buscar projetos" placeholder="Buscar por nome, código ou unidade…" />
-      </label>
-      <select className="compact-select" aria-label="Filtrar projetos por situação" value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="active">Projetos ativos</option><option value="archived">Arquivados</option><option value="all">Todos os projetos</option>
-      </select>
-    </div>
-    {visible.length ? <div className="project-directory">{visible.map(project => <ProjectCard key={project.id} project={project} />)}</div> :
-      <section className="panel"><Empty title="Nenhum projeto encontrado" description="Revise os filtros para localizar os projetos disponíveis." /></section>}
-    {creating && <ProjectEditor onClose={() => setCreating(false)} onSaved={() => {
-      setCreating(false)
-      setSearch('')
-      setStatus('active')
-      setSaved(true)
-    }} />}
-  </div>
 }
 
 function TaskCard({ task, assignee, editable, changing, onEdit, onMove }: {
@@ -210,13 +147,22 @@ function ProjectDetail({ project }: { project: OrgUnit }) {
 }
 
 export function Projects() {
-  const { state } = useApp()
+  const workspace = useApp()
+  const { state, can } = workspace
   const [params] = useSearchParams()
+  const operation = params.get('operacao')
   const id = params.get('projeto')
-  if (!id) return <ProjectDirectory />
-  const project = state.org.find(unit => unit.type === 'project' && unit.id === id)
-  return project ? <ProjectDetail key={project.id} project={project} /> :
-    <section className="panel"><Empty title="Projeto indisponível" description="Confira o endereço ou volte ao diretório." action={<LinkButton to={projectsPath} back>Todos os projetos</LinkButton>} /></section>
+  if (id && !operation) {
+    const project = state.org.find(unit => unit.type === 'project' && unit.id === id)
+    return project && can('projetos', 'read', projectTarget(state, id)) ? <ProjectDetail key={project.id} project={project} /> :
+      <section className="panel"><Empty title="Projeto indisponível" description="Confira o endereço ou volte ao diretório." action={<LinkButton to={projectsPath} back>Todos os projetos</LinkButton>} /></section>
+  }
+  const rows = portfolioProjects(workspace, activeDate(state.settings.timeZone))
+  if (operation === 'visao-geral') return <OperationsOverview rows={rows} />
+  if (operation === 'tarefas') return <CrossProjectTasks rows={rows} />
+  if (operation === 'squads') return <SquadAllocation rows={rows} />
+  const area = params.get('area') ?? ''
+  return <ProjectDirectory key={area} rows={rows} initialArea={rows.some(row => row.areas.some(unit => unit.id === area)) ? area : ''} />
 }
 
 export function ProjectOperation({ book, title = bookDefinition(book).title }: { book: BookId; title?: string }) {
@@ -225,20 +171,22 @@ export function ProjectOperation({ book, title = bookDefinition(book).title }: {
   const projects = state.org.filter(unit => unit.type === 'project' && can('projetos', 'read', projectTarget(state, unit.id)) &&
     canReadProjectBook(state, can, unit.id, book))
   const project = projects.find(unit => unit.id === params.get('projeto'))
+  const taskId = book === projectHoursBook ? params.get('tarefa') ?? '' : ''
 
-  return <div className="page-stack">
-    <PageHeading title={title} description="Selecione o projeto que deseja consultar." />
+  return <div className="page-stack portfolio-page">
+    <PageHeading title={title} description={book === projectHoursBook ? 'Consulte o total de horas e registre o tempo trabalhado em cada projeto.' : 'Selecione o projeto que deseja consultar.'} />
     {projects.length > 0 ? <section className="panel project-operation-picker">
       <Field label="Projeto"><select value={project?.id ?? ''} onChange={event => {
         const next = new URLSearchParams(params)
         if (event.target.value) next.set('projeto', event.target.value)
         else next.delete('projeto')
+        next.delete('tarefa')
         setParams(next)
       }}>
         <option value="">Selecione um projeto</option>
         {projects.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
       </select></Field>
     </section> : <section className="panel"><Empty title="Nenhum projeto disponível" description="A operação exige acesso a um projeto e aos registros desse tipo." /></section>}
-    {project && <Records key={`${book}:${project.id}`} book={book} project={project} title={project.name} embedded />}
+    {project && <Records key={`${book}:${project.id}:${taskId}`} book={book} project={project} title={project.name} initialTaskId={taskId} embedded />}
   </div>
 }
