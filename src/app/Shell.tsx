@@ -254,7 +254,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Pular para o conteúdo</a>
     <aside className="sidebar" aria-label="Menu lateral">
-      <div className="side-brand"><Link to="/" aria-label="Ir para a página inicial"><Brand sidebar /></Link><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
+      <div className="side-brand"><Link to="/" aria-label="Ir para a página inicial"><Brand /></Link><IconButton className="collapse-button" label={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
         {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
       </IconButton></div>
       <Sidebar collapsed={collapsed} onExpand={toggleSidebar} onAccount={() => setPanel('account')} {...session} />

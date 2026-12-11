@@ -2352,31 +2352,3 @@ input[type="radio"] {
 .server-unavailable-hint code {
   font-size: 12px;
 }
-
-/* Marca fornecida para o menu lateral. */
-.side-brand .brand-sidebar {
-  width: 190px;
-  padding: 6px;
-  border-radius: 6px;
-  background: transparent;
-}
-
-.side-brand .brand-sidebar img {
-  width: 178px;
-  height: auto;
-}
-
-.shell-collapsed .side-brand {
-  padding-inline: 17px;
-}
-
-.shell-collapsed .side-brand .brand-sidebar {
-  width: 36px;
-  padding: 3px;
-}
-
-.shell-collapsed .side-brand .brand-sidebar img {
-  width: auto;
-  height: 36px;
-  max-width: none;
-}
