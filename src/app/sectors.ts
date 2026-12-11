@@ -22,6 +22,7 @@ export const financeGroupId = 'financeiro'
 export const rhDpGroupId = 'recursos-humanos-dp'
 export const crmGroupId = 'comercial'
 export const projectsGroupId = 'projetos'
+export const purchasesGroupId = 'compras'
 
 /** Operações por setor. Só entram áreas com funcionalidade real; as que dependem de levantamento ficam fora do menu. */
 const groupOrder: Group[] = [
@@ -74,9 +75,16 @@ const groupOrder: Group[] = [
     subdivision('Contratos', record('contratos', 'servicos', 'Prestação de serviços', 'Prestação de serviço'),
       record('contratos', 'fornecimento', 'Fornecimento', 'Fornecimento'), record('contratos', 'aditivos', 'Aditivos', 'Aditivo')),
   ] },
+  { id: purchasesGroupId, name: 'Compras e Fornecedores', icon: 'cart', subdivisions: [
+    { operations: [
+      { id: 'compras', slug: 'visao-geral', kind: 'visao-geral', name: 'Visão Geral', icon: 'home' },
+      { id: 'compras', name: 'Solicitações de Compra', icon: 'approvals' },
+      { id: 'compras', slug: 'cotacoes', kind: 'cotacoes', name: 'Cotações e Comparativos', icon: 'tags' },
+      { id: 'compras', slug: 'pedidos', kind: 'pedidos', name: 'Pedidos e Recebimento', icon: 'receipt' },
+      { id: 'compras', slug: 'fornecedores', kind: 'fornecedores', name: 'Fornecedores', icon: 'company' },
+    ] },
+  ] },
   { id: 'administrativo-operacoes', name: 'Administrativo e Operações', icon: 'briefcase', subdivisions: [
-    subdivision('Compras (Procurement)', record('compras', 'solicitacoes', 'Solicitações de compra', 'Solicitação de compra'),
-      record('compras', 'cotacoes', 'Cotações', 'Cotação'), record('compras', 'fornecedores', 'Fornecedores', 'Fornecedor')),
     subdivision('Operações internas', page('solicitacoes'), page('approvals'), page('documentos', 'Central de documentos'),
       projectRecord('projetos.medicoes'), projectRecord('projetos.custos')),
   ] },

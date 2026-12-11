@@ -10,7 +10,7 @@ import { useApp } from './context'
 import { companySettingsPath, projectsPath, type NavItem } from './navigation'
 import { Brand } from './Brand'
 import { findWorkspaceMatches, recordPath } from './search'
-import { crmGroupId, currentGroup, financeGroupId, projectsGroupId, rhDpGroupId, settingsGroupId, type SectorOperation } from './sectors'
+import { crmGroupId, currentGroup, financeGroupId, projectsGroupId, purchasesGroupId, rhDpGroupId, settingsGroupId, type SectorOperation } from './sectors'
 
 type SessionActions = { signOut: () => void; busySigningOut?: boolean; onAccount?: () => void }
 const version = `V${__HAMMER_VERSION__}`
@@ -19,6 +19,7 @@ const expandableSectors: Record<string, { groupId: string; ariaLabel: string }> 
   financeiro: { groupId: financeGroupId, ariaLabel: 'Submenus do Financeiro' },
   'rh-dp': { groupId: rhDpGroupId, ariaLabel: 'Submenus de RH e DP' },
   comercial: { groupId: crmGroupId, ariaLabel: 'Submenus de Comercial e CRM' },
+  compras: { groupId: purchasesGroupId, ariaLabel: 'Submenus de Compras e Fornecedores' },
   projetos: { groupId: projectsGroupId, ariaLabel: 'Submenus de Projetos e Operações' },
 }
 
@@ -220,8 +221,8 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
     : location.pathname.startsWith('/perfis/') && location.pathname.endsWith('/editar')
       ? 'Editar perfil'
       : current?.name
-  const projectSection = location.pathname === projectsPath
-  const sectorName = projectSection ? 'Projetos e Operações' : active?.group.name !== current?.name ? active?.group.name : undefined
+  const showSectorBreadcrumb = location.pathname === projectsPath || active?.group.id === purchasesGroupId
+  const sectorName = showSectorBreadcrumb || active?.group.name !== current?.name ? active?.group.name : undefined
   const results = panel === 'search' ? findWorkspaceMatches(workspace, search) : []
   const close = () => setPanel(null)
 
@@ -261,12 +262,12 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <nav className={`breadcrumbs${projectSection ? ' breadcrumbs-projects' : ''}`} aria-label="Caminho da página">
+        <nav className={`breadcrumbs${showSectorBreadcrumb ? ' breadcrumbs-projects' : ''}`} aria-label="Caminho da página">
           <IconButton className="mobile-trigger" label="Abrir menu" onClick={() => setPanel('menu')}><Menu size={21} /></IconButton>
           <Link className="mobile-brand" to="/" aria-label="Ir para a página inicial"><Brand adaptive /></Link>
           <span className="crumb-root">{state.settings.workspaceName}</span>
           <ChevronRight size={14} className="crumb-chevron" aria-hidden="true" />
-          {projectSection && <><span className="crumb-sector crumb-category">Setores</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
+          {showSectorBreadcrumb && <><span className="crumb-sector crumb-category">Setores</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
           {sectorName && <><span className="crumb-sector">{sectorName}</span><ChevronRight size={14} className="crumb-chevron" aria-hidden="true" /></>}
           <strong>{pageTitle ?? 'Workspace'}</strong>
         </nav>

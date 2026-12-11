@@ -69,6 +69,10 @@ function AreaRoute() {
     params.set('operacao', 'clientes')
     return <Navigate to={{ pathname, search: params.toString() }} replace />
   }
+  if (area.id === 'compras' && params.get('operacao') === 'solicitacoes') {
+    params.delete('operacao')
+    return <Navigate to={{ pathname, search: params.toString() }} replace />
+  }
   if (area.id === 'rh-dp' && params.get('operacao') === 'visao-geral') {
     return <Navigate to={areaPath('rh-dp')} replace />
   }

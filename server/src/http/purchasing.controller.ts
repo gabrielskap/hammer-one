@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
-import { purchaseDecisionSchema, purchaseRequestInputSchema, quoteInputSchema, receiptInputSchema } from '../../../src/domain/purchasing'
+import { purchaseDecisionSchema, purchaseRequestInputSchema, quoteInputSchema, receiptInputSchema, supplierInputSchema } from '../../../src/domain/purchasing'
 import { PurchasingService } from '../purchasing'
 import { SessionGuard, type AuthenticatedRequest } from '../security'
 import { parse, parseId, requireJson } from './common'
@@ -18,6 +18,13 @@ export class PurchasingController {
   create(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     requireJson(request)
     return this.purchasing.create(request.actor, parse(purchaseRequestInputSchema, body))
+  }
+
+  @Post('suppliers')
+  @HttpCode(204)
+  createSupplier(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    requireJson(request)
+    return this.purchasing.createSupplier(request.actor, parse(supplierInputSchema, body))
   }
 
   @Post(':id/quotes')

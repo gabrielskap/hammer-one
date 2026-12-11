@@ -27,12 +27,22 @@ export const purchaseRequestInputSchema = z.strictObject({
 })
 export type PurchaseRequestInput = z.infer<typeof purchaseRequestInputSchema>
 
+export const supplierInputSchema = z.strictObject({
+  name: z.string().trim().min(2, 'Informe o nome do fornecedor.').max(120),
+  cnpj: z.string().trim().transform(value => value.replace(/[./\s-]/g, '').toUpperCase())
+    .refine(value => /^[A-Z0-9]{12}[0-9]{2}$/.test(value), 'Informe um CNPJ com 14 caracteres.'),
+  category: z.string().trim().min(2, 'Informe a categoria.').max(80),
+  contact: z.string().trim().min(2, 'Informe o contato.').max(160),
+})
+export type SupplierInput = z.infer<typeof supplierInputSchema>
+
 export const quoteInputSchema = z.strictObject({
-  supplier: z.string().trim().min(2, 'Informe o fornecedor.').max(120),
+  supplier: z.string().trim().min(2, 'Informe o fornecedor.').max(120).optional(),
+  supplierId: z.uuid().optional(),
   amount: money,
   deliveryDays: z.coerce.number().int().min(0).max(365),
   notes: z.string().trim().max(300),
-})
+}).refine(input => input.supplierId || input.supplier, { path: ['supplierId'], message: 'Selecione o fornecedor.' })
 export type QuoteInput = z.infer<typeof quoteInputSchema>
 
 export const purchaseDecisionSchema = z.strictObject({
