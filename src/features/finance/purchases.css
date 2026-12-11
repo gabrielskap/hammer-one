@@ -1,0 +1,56 @@
+.purchases-page, .purchase-list { min-width: 0; }
+.purchases-page > .page-heading { flex-wrap: wrap; }
+.purchases-page > .page-heading > div { min-width: 0; }
+.purchase-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.purchase-card { padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; overflow-wrap: anywhere; container: purchase / inline-size; }
+.purchase-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.purchase-heading h2 { font-size: 17px; font-weight: 720; line-height: 1.45; min-width: 0; }
+.purchase-heading .badge { flex: none; margin-top: 2px; }
+.purchase-meta { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }
+.purchase-meta dt { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.purchase-meta dd { margin: 5px 0 0; font-size: 13px; font-weight: 600; }
+.purchase-card h3 { font-size: 13px; font-weight: 700; }
+.purchase-description p, .purchase-justification p { margin-top: 6px; line-height: 1.6; white-space: pre-wrap; font-size: 13px; }
+.purchase-description p { color: var(--muted); }
+.purchase-section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; margin-bottom: 9px; }
+.purchase-section-heading > span { color: var(--muted); font-size: 12px; }
+.purchase-quote-list { display: grid; gap: 8px; }
+.purchase-quote-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 18px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 9px; }
+.purchase-quote-list > .purchase-quote-chosen { border-color: color-mix(in srgb, var(--brand-green) 40%, var(--line)); background: color-mix(in srgb, var(--brand-green) 5%, var(--surface)); }
+.purchase-supplier { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; min-width: 0; }
+.purchase-supplier > strong { font-size: 13px; font-weight: 680; }
+.purchase-supplier .badge { font-size: 10px; }
+.purchase-quote-value { font-size: 14px; font-weight: 730; text-align: right; font-variant-numeric: tabular-nums; }
+.purchase-quote-details { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 18px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.purchase-quote-details > span { display: inline-flex; align-items: center; gap: 5px; }
+.purchase-quote-details p { min-width: 0; white-space: pre-wrap; }
+.purchase-no-quotes { color: var(--muted); font-size: 13px; padding-block: 8px; }
+.purchase-justification { border-inline-start: 3px solid var(--line); padding: 2px 0 2px 12px; }
+.purchase-workflow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+.purchase-quote-form { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.purchase-quote-form > .field:nth-of-type(4) { grid-column: 1 / -1; }
+.purchase-quote-form > .button { grid-column: 1 / -1; justify-self: end; }
+.purchase-quote-form > .error-text { grid-column: 1 / -1; }
+.purchase-decision { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.purchase-decision > :is(.purchase-actions, .error-text) { grid-column: 1 / -1; }
+.purchase-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.purchase-footer { border-top: 1px solid var(--line); padding-top: 16px; }
+.purchase-dialog-body { grid-template-columns: minmax(0, 1fr); }
+.modal:has(> .purchase-dialog-body) .modal-header > div { min-width: 0; overflow-wrap: anywhere; }
+
+@container purchase (max-width: 600px) {
+  .purchase-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .purchase-quote-form, .purchase-decision { grid-template-columns: minmax(0, 1fr); }
+  .purchase-quote-form > .button { justify-self: stretch; }
+}
+@container purchase (max-width: 380px) {
+  .purchase-heading { flex-wrap: wrap; }
+  .purchase-meta { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .purchase-quote-list > li { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .purchase-quote-value { text-align: left; }
+}
+@media (max-width: 480px) {
+  .purchase-card { padding: 15px; gap: 16px; }
+  .purchases-page > .page-heading > .button { width: 100%; }
+  .purchase-actions .button, .purchase-dialog-body .form-footer > .button { flex: 1 1 auto; min-height: 44px; }
+}

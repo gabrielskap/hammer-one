@@ -1,7 +1,80 @@
-/* Tela de modelos de contrato e a folha do documento. */
+/* Visão geral de Contratos. */
+.contracts-page { min-width: 0; container: contracts-page / inline-size; }
+.contracts-page > .page-heading { flex-wrap: wrap; }
+.contracts-page > .page-heading > div { min-width: 0; }
+.contracts-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.contracts-list { container: contracts-list / inline-size; }
+.contracts-section-heading { align-items: center; flex-wrap: wrap; padding: 16px 18px; }
+.contracts-count { color: var(--muted); font-size: 12px; }
+.contracts-list .empty, .contracts-models .empty { border-top: 1px solid var(--line); }
+.contracts-list .empty { padding-block: clamp(28px, 5vw, 54px); }
+.contracts-models .empty { padding: 24px 18px; }
+.contracts-models .empty h2 { font-size: 15px; }
+.contracts-models .empty p { font-size: 13px; max-width: 26ch; }
+.contracts-model-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 9px; border-top: 1px solid var(--line); padding: 13px 15px; }
+.contracts-model-list .tile-icon { width: 34px; height: 34px; }
+.contracts-model-info { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.contracts-model-info strong { font-size: 13px; font-weight: 680; }
+.contracts-model-info small { color: var(--muted); font-size: 12px; }
+.contracts-model-info .badge { margin-top: 2px; }
 
-.designer { display: grid; gap: 16px; }
+.contracts-table { min-width: 0; table-layout: fixed; }
+.contracts-table th, .contracts-table td { padding: 12px 14px; }
+.contracts-table th:first-child { width: 33%; }
+.contracts-table th:nth-child(2) { width: 23%; }
+.contracts-table th:nth-child(3) { width: 16%; }
+.contracts-table td { vertical-align: top; overflow-wrap: anywhere; }
+.contracts-identity > strong { font-size: 14px; }
+.contracts-table td small, .contracts-cell-label { font-size: 12px; }
+.contracts-cell-label { display: none; color: var(--muted); font-weight: 640; }
+.contracts-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.contracts-row-actions .button { min-height: 36px; padding: 6px 9px; }
+
+.contracts-expiry { border: 1px solid color-mix(in srgb, #d59123 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, #d59123 9%, var(--surface)); }
+.contracts-expiry summary { display: flex; align-items: flex-start; gap: 9px; padding: 12px 15px; list-style: none; overflow-wrap: anywhere; }
+.contracts-expiry summary::-webkit-details-marker { display: none; }
+.contracts-expiry summary > svg { margin-top: 1px; }
+.contracts-expiry summary small { display: block; margin-top: 2px; color: var(--muted); }
+.contracts-expiry-chevron { margin-inline-start: auto; }
+.contracts-expiry[open] .contracts-expiry-chevron { rotate: 180deg; }
+.contracts-expiry ul { border-top: 1px solid color-mix(in srgb, #d59123 30%, var(--line)); padding: 6px 15px; }
+.contracts-expiry li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 0; overflow-wrap: anywhere; }
+
+.contract-dialog-body { grid-template-columns: minmax(0, 1fr); }
+.modal:has(> .contract-dialog-body) .modal-header > div { min-width: 0; overflow-wrap: anywhere; }
+.contract-print { justify-self: end; }
+
+@container contracts-page (min-width: 1060px) {
+  .contracts-layout-with-models { grid-template-columns: minmax(0, 1fr) minmax(270px, 29%); }
+}
+
+@container contracts-list (max-width: 679px) {
+  .contracts-table, .contracts-table tbody { display: grid; }
+  .contracts-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .contracts-table tbody { padding: 0 12px 12px; gap: 9px; }
+  .contracts-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 10px; }
+  .contracts-table td { border: 0; min-width: 0; padding: 9px 11px; }
+  .contracts-table :is(.contracts-identity, .contracts-actions-cell) { grid-column: 1 / -1; }
+  .contracts-table .contracts-identity { border-bottom: 1px solid var(--line); }
+  .contracts-table .contracts-actions-cell { border-top: 1px solid var(--line); }
+  .contracts-cell-label { display: block; margin-bottom: 3px; }
+  .contracts-row-actions .button { min-height: 42px; }
+}
+
+@media (max-width: 480px) {
+  .contracts-page > .page-heading > .button { width: 100%; }
+  .contracts-section-heading { padding: 13px; }
+  .contracts-model-list > li { padding-inline: 11px; }
+  .contracts-model-list li > .button { min-height: 42px; padding-inline: 6px; }
+  .contract-print { justify-self: stretch; }
+  .contract-dialog-body .form-footer > .button { flex: 1 1 auto; }
+}
+
+/* Editor de modelos e folha do documento. */
+
+.designer { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .designer-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.designer-top > div { min-width: 0; overflow-wrap: anywhere; }
 .designer-top h1 { font-size: clamp(24px, 2.6vw, 30px); font-weight: 730; letter-spacing: -.05em; line-height: 1.2; }
 .designer-top p { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .designer-back { margin-bottom: 6px; font-size: 12px; color: var(--muted); }
@@ -17,14 +90,14 @@
 
 .designer-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .designer-form { padding: 22px; display: grid; gap: 16px; }
-.designer-module { display: grid; gap: 15px; }
+.designer-module { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; overflow-wrap: anywhere; }
 .designer-module-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .designer-module-heading h2 { font-size: 16px; font-weight: 720; letter-spacing: -.02em; }
 .designer-module-heading h3 { font-size: 13px; font-weight: 700; }
 .designer-module-heading p { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.5; }
 .designer-hint { color: var(--muted); font-size: 11.5px; line-height: 1.5; }
 .designer-hint code, .variable-rows code { font-size: 11px; }
-.designer-text { display: grid; gap: 6px; }
+.designer-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .designer-text textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; line-height: 1.6; }
 .designer-box { display: grid; gap: 10px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--soft); }
 .designer-box h3 { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
@@ -57,13 +130,13 @@
 .designer-picker {border: 1px dashed var(--line); border-radius: 9px; padding: 8px 11px; }
 .designer-picker summary { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-size: 12px; font-weight: 700; }
 .designer-picker[open] summary { margin-bottom: 10px; }
-.designer-picker-body { display: grid; gap: 10px; }
+.designer-picker-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .designer-picker-body p { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 7px; padding: 5px 9px; font-size: 11.5px; font-weight: 600; }
 .chip:hover:not(:disabled) { background: var(--mint); color: var(--mint-ink); border-color: var(--mint-ink); }
 
-.clause-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.clause-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0; margin: 0; list-style: none; }
 .clause-list > li { border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
 .clause-list > li.is-open { border-color: var(--primary); }
 .clause-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 6px 5px 10px; }
@@ -72,7 +145,7 @@
 .clause-toggle svg { color: var(--muted); }
 .clause-tools { display: flex; gap: 2px; }
 .clause-tools .icon-button { width: 31px; height: 31px; }
-.clause-body { display: grid; gap: 12px; border-top: 1px solid var(--line); padding: 13px; }
+.clause-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--line); padding: 13px; }
 
 .signature-rows { display: grid; gap: 8px; }
 .signature-rows li { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; }
@@ -92,10 +165,9 @@
 .designer-preview-head span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
 .designer-preview-head i { width: 10px; height: 10px; border-radius: 3px; background: #fde68a; border: 1px dashed #d99a06; }
 .paper-scroll { background: color-mix(in srgb, var(--brand-blue) 9%, var(--bg)); border: 1px solid var(--line); border-radius: 13px; padding: 14px; max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.paper-reading { max-height: 62dvh; }
 
 /* A folha é sempre branca, como o papel impresso, também no tema escuro. */
-.paper { background: #fff; color: #1d2430; font: 13px/1.62 Georgia, "Times New Roman", serif; padding: 46px 50px 56px; border-radius: 4px; box-shadow: 0 1px 3px #0002, 0 8px 28px #0b2a4a14; }
+.paper { overflow-wrap: anywhere; background: #fff; color: #1d2430; font: 13px/1.62 Georgia, "Times New Roman", serif; padding: 46px 50px 56px; border-radius: 4px; box-shadow: 0 1px 3px #0002, 0 8px 28px #0b2a4a14; }
 .paper h1 { font-size: 14.5px; font-weight: 700; text-align: center; text-transform: uppercase; line-height: 1.45; margin: 0 0 22px; color: #0d1b2a; }
 .paper h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; margin: 18px 0 8px; color: #0d1b2a; }
 .paper p { margin: 0 0 8px; text-align: justify; hyphens: auto; }
@@ -104,7 +176,7 @@
 .paper-section:empty { display: none; }
 .paper-focus { outline-color: #f5b014; }
 .paper-placeholder { color: #9aa3ad; }
-.paper-blank { background: #fef3c7; color: #8a5a00; border-bottom: 1px dashed #d99a06; border-radius: 3px; padding: 0 4px; font-family: "Inter Variable", Inter, system-ui, sans-serif; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.paper-blank { background: #fef3c7; color: #8a5a00; border-bottom: 1px dashed #d99a06; border-radius: 3px; padding: 0 4px; font-family: "Inter Variable", Inter, system-ui, sans-serif; font-size: 11px; font-weight: 600; }
 .paper-signatures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 36px; margin-top: 44px; }
 .paper-signatures > div { display: grid; justify-items: center; text-align: center; gap: 2px; }
 .paper-signatures span { width: 100%; border-top: 1px solid #1d2430; margin-bottom: 5px; }
@@ -118,8 +190,16 @@
 }
 @media (max-width: 640px) {
   .designer-form { padding: 15px; }
+  .designer-tabs { flex-wrap: wrap; overflow: visible; }
+  .designer-tabs button { flex: 1 1 8rem; min-width: 0; }
+  .paper-scroll { padding: 8px; }
+  .paper-scroll.paper-reading { max-height: none; }
   .paper { padding: 26px 20px 34px; }
   .designer-stats { grid-template-columns: minmax(0, 1fr); }
   .signature-rows li, .variable-rows li { grid-template-columns: minmax(0, 1fr); }
   .paper-signatures { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 641px) {
+  .paper-scroll.paper-reading { max-height: 62dvh; }
 }

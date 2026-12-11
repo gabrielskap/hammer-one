@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileSignature, Plus, Printer } from 'lucide-react'
+import { CalendarClock, ChevronDown, FileSignature, FileText, Plus, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
@@ -54,7 +54,7 @@ function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void
     set({ values: { ...form.values, ...imported } })
   }
   return <Modal wide title="Redigir contrato" description="O texto é preenchido a partir do modelo; após a emissão ele não muda mais." onClose={() => { if (!save.isPending) onClose() }}>
-    <div className="form-body">
+    <div className="form-body contract-dialog-body">
       {canImportCompany && <div className="settings-actions">
         <Button variant="outline" onClick={importCompany}>Importar dados da empresa</Button>
       </div>}
@@ -93,7 +93,7 @@ function SignatureDialog({ contract, onClose }: { contract: Contract; onClose: (
   const [reference, setReference] = useState('')
   const sign = useWorkspaceMutation(() => apiClient.write(`contracts/${encodeURIComponent(contract.id)}/signature`, 'PATCH', { signedOn, reference }), [key])
   return <Modal title="Registrar assinatura" description="Informe a data e a referência do envelope ou do protocolo de assinatura." onClose={() => { if (!sign.isPending) onClose() }}>
-    <div className="form-body"><div className="form-grid">
+    <div className="form-body contract-dialog-body"><div className="form-grid">
       <Field label="Assinado em"><input type="date" value={signedOn} onChange={event => setSignedOn(event.target.value)} /></Field>
       <Field label="Referência"><input maxLength={120} value={reference} onChange={event => setReference(event.target.value)} /></Field>
     </div><ErrorText error={sign.error} />
@@ -134,42 +134,107 @@ export function ContractsPage() {
       onSaved={message => { setNotice(message); openTemplate(null) }} />
   }
 
-  return <div className="page-stack">
-    <PageHeading title="Contratos" description="Modelos reutilizáveis, emissão, assinatura e vigências. Regras provisórias."
-      action={data.canCreate && data.templates.some(item => item.active) && <Button onClick={() => setCreating(true)}><Plus size={16} /> Redigir contrato</Button>} />
+  const hasActiveTemplate = data.templates.some(item => item.active)
+  const canDraft = data.canCreate && hasActiveTemplate
+  const showTemplates = data.canEditTemplates || data.templates.length > 0
+  const showPrimaryTemplateAction = data.canEditTemplates && !hasActiveTemplate
+  const contractCount = data.contracts.length
+  const expiryCount = expiring.length
+  const statusTones = { draft: 'neutral', issued: 'blue', signed: 'green', cancelled: 'danger' } as const
+
+  return <div className="page-stack contracts-page">
+    <PageHeading title="Contratos" description="Gerencie documentos, modelos reutilizáveis, assinaturas e vigências."
+      action={canDraft ? <Button onClick={() => setCreating(true)}><Plus size={17} /> Redigir contrato</Button> :
+        showPrimaryTemplateAction ? <Button onClick={() => openTemplate('novo')}><Plus size={17} /> Novo modelo</Button> : undefined} />
+
     {notice && <Notice>{notice}</Notice>}
-    {expiring.length > 0 && <p className="error-text" role="status">
-      {expiring.length} contrato(s) vencem em até {expiryAlertDays} dias: {expiring.map(item => item.title).join(', ')}.</p>}
+    {expiryCount > 0 && <details className="contracts-expiry">
+      <summary>
+        <CalendarClock size={18} aria-hidden="true" />
+        <span>
+          <strong>{expiryCount === 1 ? '1 contrato com vigência a revisar' : expiryCount + ' contratos com vigência a revisar'}</strong>
+          <small>Vencidos ou com vencimento em até {expiryAlertDays} dias.</small>
+        </span>
+        <ChevronDown size={16} className="contracts-expiry-chevron" aria-hidden="true" />
+      </summary>
+      <ul>{expiring.map(item => <li key={item.id}><strong>{item.title}</strong><span>{dateLabel(item.endsOn)}</span></li>)}</ul>
+    </details>}
     <ErrorText error={act.error} />
-    {data.contracts.length ? <section className="panel table-panel"><div className="table-scroll" role="region" aria-label="Contratos" tabIndex={0}><table>
-      <thead><tr><th scope="col">Contrato</th><th scope="col">Vigência</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
-      <tbody>{data.contracts.map(item => <tr key={item.id}>
-        <td><strong>{item.title}</strong><small>{item.counterparty} · {item.templateName} v{item.templateVersion}{item.parentId && ' · aditivo'}</small></td>
-        <td>{dateLabel(item.startsOn)} a {dateLabel(item.endsOn)}{item.adjustmentIndex && <small>Reajuste: {item.adjustmentIndex}</small>}</td>
-        <td><Badge tone={item.status === 'signed' ? 'green' : 'blue'}>{contractStatuses[item.status]}</Badge>
-          {item.signatureRef && <small>{item.signatureRef}</small>}</td>
-        <td className="row-actions">
-          <Button variant="ghost" onClick={() => setReading(item)}>Ler</Button>
-          {item.canIssue && <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: item.id, action: 'issue' },
-            { onSuccess: () => setNotice('Contrato emitido. O texto agora é definitivo.') })}>Emitir</Button>}
-          {item.canSign && <Button variant="outline" onClick={() => setSigning(item)}><FileSignature size={15} /> Assinatura</Button>}
-          {item.canCancel && <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ id: item.id, action: 'cancel' },
-            { onSuccess: () => setNotice('Contrato cancelado.') })}>Cancelar</Button>}
-        </td></tr>)}</tbody></table></div></section> :
-      <section className="panel"><Empty title="Nenhum contrato" description="Crie um modelo e redija o primeiro contrato." /></section>}
-    {(data.canEditTemplates || data.templates.length > 0) && <section className="panel page-stack" aria-label="Modelos">
-      <div className="record-heading"><h2>Modelos</h2>
-        {data.canEditTemplates && <Button variant="outline" onClick={() => openTemplate('novo')}><Plus size={16} /> Novo modelo</Button>}</div>
-      <ul className="activity-list">{data.templates.map(item => <li key={item.id}>
-        <span><strong>{item.name}</strong><small>{contractKinds[item.kind]} · versão {item.version} · {templateVariables(item.body).length} variáveis</small></span>
-        {data.canEditTemplates && <Button variant="ghost" onClick={() => openTemplate(item.id)}>Revisar</Button>}
-      </li>)}</ul>
-    </section>}
+
+    <div className={'contracts-layout' + (showTemplates ? ' contracts-layout-with-models' : '')}>
+      <section className="panel contracts-list" aria-label="Documentos">
+        <div className="panel-heading contracts-section-heading">
+          <h2>Documentos</h2>
+          {contractCount > 0 && <span className="contracts-count">{contractCount} {contractCount === 1 ? 'contrato' : 'contratos'}</span>}
+        </div>
+        {contractCount ? <table className="contracts-table" role="table" aria-label="Contratos">
+          <thead role="rowgroup"><tr role="row">
+            <th role="columnheader" scope="col">Contrato</th>
+            <th role="columnheader" scope="col">Vigência</th>
+            <th role="columnheader" scope="col">Situação</th>
+            <th role="columnheader" scope="col">Ações</th>
+          </tr></thead>
+          <tbody role="rowgroup">{data.contracts.map(item => <tr key={item.id} role="row">
+            <td role="cell" className="contracts-identity">
+              <strong>{item.title}</strong>
+              <small>{item.counterparty}</small>
+              <small>{item.templateName} · v{item.templateVersion}{item.parentId && ' · Aditivo'}</small>
+            </td>
+            <td role="cell">
+              <span className="contracts-cell-label" aria-hidden="true">Vigência</span>
+              <span>{dateLabel(item.startsOn)} a {dateLabel(item.endsOn)}</span>
+              {item.adjustmentIndex && <small>Reajuste · {item.adjustmentIndex}</small>}
+            </td>
+            <td role="cell">
+              <span className="contracts-cell-label" aria-hidden="true">Situação</span>
+              <Badge tone={statusTones[item.status]}>{contractStatuses[item.status]}</Badge>
+              {item.signatureRef && <small>{item.signatureRef}</small>}
+            </td>
+            <td role="cell" className="contracts-actions-cell">
+              <div className="contracts-row-actions">
+                <Button variant="outline" onClick={() => setReading(item)}>Ler</Button>
+                {item.canIssue && <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: item.id, action: 'issue' },
+                  { onSuccess: () => setNotice('Contrato emitido. O texto agora é definitivo.') })}>Emitir</Button>}
+                {item.canSign && <Button variant="outline" onClick={() => setSigning(item)}><FileSignature size={15} /> Assinatura</Button>}
+                {item.canCancel && <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ id: item.id, action: 'cancel' },
+                  { onSuccess: () => setNotice('Contrato cancelado.') })}>Cancelar</Button>}
+              </div>
+            </td>
+          </tr>)}</tbody>
+        </table> : <Empty title="Nenhum contrato" description={canDraft ? 'Use um modelo ativo para redigir o primeiro contrato.' :
+          data.canCreate && data.canEditTemplates ? 'Crie um modelo para começar a redigir contratos.' :
+          data.canCreate ? 'Um modelo ativo é necessário para redigir contratos.' : 'Os contratos disponíveis para sua conta aparecerão aqui.'} />}
+      </section>
+
+      {showTemplates && <section className="panel contracts-models" aria-label="Modelos">
+        <div className="panel-heading contracts-section-heading">
+          <h2>Modelos</h2>
+          {data.canEditTemplates && !showPrimaryTemplateAction &&
+            <Button variant="outline" onClick={() => openTemplate('novo')}><Plus size={16} /> Novo modelo</Button>}
+        </div>
+        {data.templates.length ? <ul className="contracts-model-list">{data.templates.map(item => {
+          const variables = templateVariables(item.body).length
+          return <li key={item.id}>
+            <span className="tile-icon tile-mint" aria-hidden="true"><FileText size={17} /></span>
+            <div className="contracts-model-info">
+              <strong>{item.name}</strong>
+              <small>{contractKinds[item.kind]} · v{item.version}</small>
+              <small>{variables} {variables === 1 ? 'campo variável' : 'campos variáveis'}</small>
+              {!item.active && <Badge>Inativo</Badge>}
+            </div>
+            {data.canEditTemplates && <Button variant="ghost" onClick={() => openTemplate(item.id)}>Revisar</Button>}
+          </li>
+        })}</ul> : <Empty title="Nenhum modelo" description="Os modelos guardam cláusulas e campos para reutilizar em novos contratos." />}
+      </section>}
+    </div>
+
     {creating && <ContractEditor data={data} onClose={() => setCreating(false)} />}
     {signing && <SignatureDialog contract={signing} onClose={() => setSigning(undefined)} />}
     {reading && <Modal wide title={reading.title} description={`${reading.counterparty} · ${contractStatuses[reading.status]}`} onClose={() => setReading(undefined)}>
-      <div className="form-body"><div className="paper-scroll paper-reading"><ContractDocument content={reading.content} /></div>
-        <Button variant="outline" className="self-start" onClick={() => printContract(reading)}><Printer size={16} /> Imprimir ou salvar em PDF</Button></div>
+      <div className="form-body contract-dialog-body">
+        <Button variant="outline" className="contract-print" onClick={() => printContract(reading)}><Printer size={16} /> Imprimir ou salvar em PDF</Button>
+        <div className="paper-scroll paper-reading"><ContractDocument content={reading.content} /></div>
+      </div>
     </Modal>}
   </div>
 }
