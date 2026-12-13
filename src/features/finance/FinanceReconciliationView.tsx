@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useWorkspaceMutation } from '../../api/client'
 import { reconcileResultSchema, type FinanceOverview } from '../../domain/finance-titles'
 import { Badge, Button, Empty, ErrorText, PageHeading, normalize } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 import { brl, computeFinanceMetrics, type FinanceInstallment, type FinanceTitle } from './financeModel'
 
@@ -244,17 +245,15 @@ export function FinanceReconciliationView({
                 onChange={event => setSearch(event.target.value)}
               />
             </label>
-            <select
-              className="compact-select fin-select"
+            <Select
+              className="select-compact fin-select"
               aria-label="Filtrar baixas por conta bancária"
               value={bankFilter}
-              onChange={event => setBankFilter(event.target.value)}
-            >
-              <option value="">Todas as contas bancárias</option>
-              {data.bankAccounts.map(account => (
-                <option key={account.id} value={account.id}>{account.name} · {account.bank}</option>
-              ))}
-            </select>
+              onValueChange={setBankFilter}
+              options={[
+                { value: '', label: 'Todas as contas bancárias' },
+                ...data.bankAccounts.map(account => ({ value: account.id, label: `${account.name} · ${account.bank}` })),
+              ]} />
           </div>
         </div>
 
@@ -361,5 +360,4 @@ export function FinanceReconciliationView({
     </div>
   )
 }
-
 

@@ -14,7 +14,9 @@ import {
   minimumQuotes, purchaseRequestInputSchema, purchaseStatuses, quoteBlock, quoteInputSchema, singleQuoteCents, supplierInputSchema,
   type PurchaseRequestInput, type QuoteInput, type SupplierInput,
 } from '../../domain/purchasing'
-import { Badge, Button, Empty, ErrorText, Field, FormFooter, Loading, Modal, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, Empty, ErrorText, Field, FormFooter, Loading, Modal, ModalClose, Notice, PageHeading } from '../../ui/components'
+import { DatePicker, FormDatePicker } from '../../ui/DatePicker'
+import { FormSelect, Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 import { financeOverviewKey } from './FinancePage'
 import './purchases.css'
@@ -41,25 +43,27 @@ type Supplier = Overview['suppliers'][number]
 const path = (id: string, action: string) => `purchases/${encodeURIComponent(id)}/${action}`
 
 function RequestEditor({ data, onClose }: { data: Overview; onClose: () => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm<PurchaseRequestInput>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<PurchaseRequestInput>({
     resolver: zodResolver(purchaseRequestInputSchema),
     defaultValues: { title: '', description: '', unitId: data.units[0]?.id ?? '', categoryId: data.categories[0]?.id ?? '', neededBy: '' },
   })
   const save = useWorkspaceMutation((input: PurchaseRequestInput) => apiClient.write('purchases', 'POST', input), [purchasesKey])
-  return <Modal title="Nova solicitação de compra" description={`Até ${currency.format(singleQuoteCents / 100)} basta uma cotação; acima, ${minimumQuotes}.`} onClose={() => { if (!save.isPending) onClose() }}>
-    <form className="form-body purchase-dialog-body" noValidate onSubmit={handleSubmit(input => save.mutate(input, { onSuccess: onClose }))}>
+  return <Modal title="Nova solicitação de compra" description={`Até ${currency.format(singleQuoteCents / 100)} basta uma cotação; acima, ${minimumQuotes}.`} pending={save.isPending} onClose={onClose}
+    form={{ noValidate: true, onSubmit: handleSubmit(input => save.mutate(input, { onSuccess: onClose })) }}
+    footer={<FormFooter pending={save.isPending} submit="Abrir solicitação" />}
+  >
+    <div className="form-body purchase-dialog-body">
       <Field label="Item ou serviço" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
       <div className="form-grid">
-        <Field label="Centro de custo ou unidade" error={errors.unitId?.message}><select {...register('unitId')}>
-          {data.units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></Field>
-        <Field label="Categoria de despesa" error={errors.categoryId?.message}><select {...register('categoryId')}>
-          {data.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-        <Field label="Necessário até" error={errors.neededBy?.message}><input type="date" {...register('neededBy')} /></Field>
+        <FormSelect label="Centro de custo ou unidade" error={errors.unitId?.message} control={control} name="unitId" searchable
+          options={data.units.map(unit => ({ value: unit.id, label: unit.name }))} />
+        <FormSelect label="Categoria de despesa" error={errors.categoryId?.message} control={control} name="categoryId" searchable
+          options={data.categories.map(item => ({ value: item.id, label: item.name }))} />
+        <FormDatePicker label="Necessário até" error={errors.neededBy?.message} control={control} name="neededBy" />
       </div>
       <Field label="Detalhes" error={errors.description?.message}><textarea rows={3} maxLength={600} {...register('description')} /></Field>
       <ErrorText error={save.error} />
-      <FormFooter onClose={onClose} pending={save.isPending} submit="Abrir solicitação" />
-    </form>
+    </div>
   </Modal>
 }
 
@@ -68,13 +72,16 @@ const searchText = (value: string) => value.normalize('NFD').replace(/\p{Diacrit
 const supplierLabel = (supplier: Supplier) => `${supplier.name} · ${cnpjLabel(supplier.cnpj)}`
 const cnpjLabel = (cnpj: string) => cnpj.replace(/^(..)(...)(...)(....)(..)$/, '$1.$2.$3/$4-$5')
 
-function SupplierForm({ onSaved, onClose }: { onSaved: (supplier: SupplierInput) => void; onClose: () => void }) {
+function SupplierForm({ onSaved, onClose, inModal = false }: {
+  onSaved: (supplier: SupplierInput) => void; onClose: () => void; inModal?: boolean
+}) {
   const { register, handleSubmit, formState: { errors } } = useForm<SupplierInput>({
     resolver: zodResolver(supplierInputSchema),
     defaultValues: { name: '', cnpj: '', category: '', contact: '' },
   })
   const save = useWorkspaceMutation((input: SupplierInput) => apiClient.write('purchases/suppliers', 'POST', input), [purchasesKey])
-  return <form className="purchase-stack" onSubmit={handleSubmit(input => save.mutate(input, { onSuccess: () => onSaved(input) }))}>
+  const submit = handleSubmit(input => save.mutate(input, { onSuccess: () => onSaved(input) }))
+  const fields = <>
     <Field label="Nome do fornecedor" error={errors.name?.message}><input autoFocus maxLength={120} {...register('name')} /></Field>
     <div className="form-grid">
       <Field label="CNPJ" error={errors.cnpj?.message}><input maxLength={22} {...register('cnpj')} /></Field>
@@ -82,31 +89,33 @@ function SupplierForm({ onSaved, onClose }: { onSaved: (supplier: SupplierInput)
     </div>
     <Field label="Contato comercial" error={errors.contact?.message}><input maxLength={160} {...register('contact')} /></Field>
     <ErrorText error={save.error} />
-    <FormFooter onClose={onClose} pending={save.isPending} submit="Cadastrar fornecedor" />
+  </>
+  return inModal ? <Modal title="Novo fornecedor" description="Cadastre os dados comerciais do fornecedor homologado."
+    pending={save.isPending} onClose={onClose} form={{ onSubmit: submit }}
+    footer={<FormFooter pending={save.isPending} submit="Cadastrar fornecedor" />}>
+    <div className="form-body">{fields}</div>
+  </Modal> : <form className="purchase-stack" onSubmit={submit}>
+    {fields}<FormFooter onClose={onClose} pending={save.isPending} submit="Cadastrar fornecedor" />
   </form>
 }
 
 function QuoteForm({ request, data, onSaved }: { request: Request; data: Overview; onSaved: () => void }) {
-  const [search, setSearch] = useState('')
   const [addingSupplier, setAddingSupplier] = useState(false)
-  const [registered, setRegistered] = useState(false)
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<z.input<typeof quoteInputSchema>, unknown, QuoteInput>({
+  const [registered, setRegistered] = useState<SupplierInput>()
+  const { control, register, handleSubmit, formState: { errors } } = useForm<z.input<typeof quoteInputSchema>, unknown, QuoteInput>({
     resolver: zodResolver(quoteInputSchema), defaultValues: { supplierId: undefined, amount: '', deliveryDays: 0, notes: '' },
   })
-  const selectedId = watch('supplierId')
-  const options = data.suppliers.filter(supplier => supplier.id === selectedId || [supplierLabel(supplier), supplier.cnpj, supplier.category]
-    .some(value => searchText(value).includes(searchText(search))))
   const save = useWorkspaceMutation((input: QuoteInput) => apiClient.write(path(request.id, 'quotes'), 'POST', input), [purchasesKey])
   return <div className="purchase-stack">
-    {registered && <Notice>Fornecedor cadastrado. Selecione-o para registrar a cotação.</Notice>}
+    {registered && <Notice>{registered.name} foi cadastrado. Selecione-o para registrar a cotação.</Notice>}
     <form className="purchase-stack" noValidate onSubmit={handleSubmit(input => save.mutate(input, { onSuccess: onSaved }))}>
-      <div className="form-grid">
-        <Field label="Buscar fornecedor"><input type="search" value={search} placeholder="Nome, CNPJ ou categoria" onChange={event => setSearch(event.target.value)} /></Field>
-        <Field label="Fornecedor" error={errors.supplierId?.message}><select {...register('supplierId', { setValueAs: value => value || undefined })}>
-          <option value="">{options.length ? 'Selecione um fornecedor' : 'Nenhum fornecedor encontrado'}</option>
-          {options.map(supplier => <option key={supplier.id} value={supplier.id}>{supplierLabel(supplier)}</option>)}
-        </select></Field>
-      </div>
+      <FormSelect label="Fornecedor" control={control} name="supplierId" parseValue={next => next || undefined}
+        placeholder={data.suppliers.length ? 'Selecione um fornecedor' : 'Nenhum fornecedor encontrado'}
+        helperText="Pesquise por nome, CNPJ ou categoria." searchable clearable
+        options={data.suppliers.map(supplier => ({
+          value: supplier.id, label: supplier.name, description: cnpjLabel(supplier.cnpj),
+          badge: supplier.category || undefined, keywords: supplier.cnpj,
+        }))} />
       {data.canCreateSupplier && !addingSupplier && <div><Button variant="ghost" onClick={() => setAddingSupplier(true)}><Plus size={14} /> Cadastrar fornecedor</Button></div>}
       <div className="form-grid">
         <Field label="Valor (R$)" error={errors.amount?.message}><input inputMode="decimal" {...register('amount')} /></Field>
@@ -114,13 +123,12 @@ function QuoteForm({ request, data, onSaved }: { request: Request; data: Overvie
       </div>
       <Field label="Observações" error={errors.notes?.message}><textarea rows={2} maxLength={300} {...register('notes')} /></Field>
       <ErrorText error={save.error} />
-      <div className="purchase-actions"><Button type="submit" disabled={save.isPending || !data.suppliers.length || addingSupplier}>Registrar cotação</Button></div>
+      <div className="purchase-actions"><Button type="submit" loading={save.isPending} disabled={!data.suppliers.length || addingSupplier}>Registrar cotação</Button></div>
     </form>
     {addingSupplier && <section className="purchase-workflow">
       <h3>Cadastrar fornecedor</h3>
       <SupplierForm onClose={() => setAddingSupplier(false)} onSaved={supplier => {
-        setRegistered(true)
-        setSearch(cnpjLabel(supplier.cnpj))
+        setRegistered(supplier)
         setAddingSupplier(false)
       }} />
     </section>}
@@ -129,16 +137,25 @@ function QuoteForm({ request, data, onSaved }: { request: Request; data: Overvie
 function Receipt({ request, today, onClose, onDone }: { request: Request; today: string; onClose: () => void; onDone: () => void }) {
   const [values, setValues] = useState({ receivedOn: today, firstDueDate: today, installments: 1, documentRef: '' })
   const receive = useWorkspaceMutation(() => apiClient.write(path(request.id, 'receipt'), 'PATCH', values), [purchasesKey, financeOverviewKey])
-  return <Modal title="Registrar recebimento" description="Gera a conta a pagar da cotação vencedora." onClose={() => { if (!receive.isPending) onClose() }}>
+  return <Modal title="Registrar recebimento" description="Gera a conta a pagar da cotação vencedora." pending={receive.isPending} onClose={onClose}
+    footer={<>
+      <ModalClose asChild><Button variant="outline" disabled={receive.isPending}>Cancelar</Button></ModalClose>
+      <Button loading={receive.isPending} onClick={() => receive.mutate(undefined, { onSuccess: onDone })}>
+        {receive.isPending ? 'Registrando…' : 'Confirmar recebimento'}
+      </Button>
+    </>}
+  >
     <div className="form-body purchase-dialog-body"><div className="form-grid">
-      <Field label="Recebido em"><input type="date" value={values.receivedOn} onChange={event => setValues({ ...values, receivedOn: event.target.value })} /></Field>
-      <Field label="Primeiro vencimento"><input type="date" value={values.firstDueDate} onChange={event => setValues({ ...values, firstDueDate: event.target.value })} /></Field>
+      <DatePicker label="Recebido em"
+        value={values.receivedOn}
+        onValueChange={nextDate => setValues({ ...values, receivedOn: nextDate })} />
+      <DatePicker label="Primeiro vencimento"
+        value={values.firstDueDate}
+        onValueChange={nextDate => setValues({ ...values, firstDueDate: nextDate })} />
       <Field label="Parcelas"><input type="number" min={1} max={12} value={values.installments} onChange={event => setValues({ ...values, installments: Number(event.target.value) })} /></Field>
       <Field label="Nota fiscal"><input maxLength={60} value={values.documentRef} onChange={event => setValues({ ...values, documentRef: event.target.value })} /></Field>
     </div>
     <ErrorText error={receive.error} />
-    <div className="form-footer"><Button variant="outline" onClick={onClose}>Cancelar</Button>
-      <Button disabled={receive.isPending} onClick={() => receive.mutate(undefined, { onSuccess: onDone })}>Confirmar recebimento</Button></div>
     </div>
   </Modal>
 }
@@ -213,7 +230,7 @@ function RequestDrawer({ request, data, today, onClose, onNotice }: {
 
   return receiving ? <Receipt request={request} today={today} onClose={() => setReceiving(false)}
     onDone={() => { setReceiving(false); announce('Recebimento registrado e conta a pagar gerada.') }} />
-    : <Modal sidePanel title={request.title} description="Detalhes da solicitação de compra" onClose={onClose}>
+    : <Modal placement="right" title={request.title} description="Detalhes da solicitação de compra" onClose={onClose}>
       <div className="form-body purchase-drawer-body">
         <div><Status request={request} /></div>
         {notice && <Notice>{notice}</Notice>}
@@ -402,26 +419,28 @@ export function PurchasesPage({ kind = 'solicitacoes' }: { kind?: string }) {
           <div className="panel purchase-toolbar">
             <Field label="Buscar solicitações"><span className="purchase-search"><Search size={16} aria-hidden="true" />
               <input type="search" value={search} placeholder="Item, solicitante ou fornecedor" onChange={event => setSearch(event.target.value)} /></span></Field>
-            <Field label="Status"><select value={status} onChange={event => setStatus(event.target.value)}>
-              <option value="">Todas</option>
-              {!deliveries && <><option value="quoting">Em cotação</option><option value="ready">Aguardando aprovação</option></>}
-              {kind !== 'cotacoes' && <><option value="approved">Aprovadas</option><option value="ordered">Pedidos emitidos</option><option value="received">Recebidas</option></>}
-              {kind === 'solicitacoes' && <><option value="rejected">Reprovadas</option><option value="cancelled">Canceladas</option></>}
-            </select></Field>
-            <Field label="Unidade / Centro de custo"><select value={unit} onChange={event => setUnit(event.target.value)}>
-              <option value="">Todos</option>{units.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select></Field>
-            <Field label="Ordenar por prazo"><select value={sort} onChange={event => setSort(event.target.value)}>
-              <option value="">Mais recentes</option><option value="soonest">{dateLabelText} · mais próximo</option><option value="latest">{dateLabelText} · mais distante</option>
-            </select></Field>
+            <Select label="Status" value={status} onValueChange={setStatus}
+              options={[
+                { value: '', label: 'Todas' },
+                ...(!deliveries ? [{ value: 'quoting', label: 'Em cotação' }, { value: 'ready', label: 'Aguardando aprovação' }] : []),
+                ...(kind !== 'cotacoes' ? [{ value: 'approved', label: 'Aprovadas' }, { value: 'ordered', label: 'Pedidos emitidos' }, { value: 'received', label: 'Recebidas' }] : []),
+                ...(kind === 'solicitacoes' ? [{ value: 'rejected', label: 'Reprovadas' }, { value: 'cancelled', label: 'Canceladas' }] : []),
+              ]} />
+            <Select label="Unidade / Centro de custo" value={unit} onValueChange={setUnit} searchable
+              options={[{ value: '', label: 'Todos' }, ...units.map(([id, name]) => ({ value: id, label: name }))]} />
+            <Select label="Ordenar por prazo" value={sort} onValueChange={setSort}
+              options={[
+                { value: '', label: 'Mais recentes' },
+                { value: 'soonest', label: `${dateLabelText} · mais próximo` },
+                { value: 'latest', label: `${dateLabelText} · mais distante` },
+              ]} />
           </div>
           <Requests requests={filtered} today={today} deliveries={deliveries} onOpen={setOpenId} />
         </>}
     </>)}
     {creating && data && (suppliers ?
-      <Modal title="Novo fornecedor" description="Cadastre os dados comerciais do fornecedor homologado." onClose={() => setCreating(false)}>
-        <div className="form-body"><SupplierForm onClose={() => setCreating(false)} onSaved={() => { setCreating(false); setNotice('Fornecedor cadastrado.') }} /></div>
-      </Modal> : <RequestEditor data={data} onClose={() => setCreating(false)} />)}
+      <SupplierForm inModal onClose={() => setCreating(false)} onSaved={() => { setCreating(false); setNotice('Fornecedor cadastrado.') }} />
+      : <RequestEditor data={data} onClose={() => setCreating(false)} />)}
     {openRequest && data && <RequestDrawer key={openRequest.id} request={openRequest} data={data} today={today}
       onClose={() => setOpenId('')} onNotice={setNotice} />}
   </div>

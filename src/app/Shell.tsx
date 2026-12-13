@@ -314,7 +314,7 @@ export function Shell({ dark, onTheme, workspaceError, retry, ...session }: Sess
           : <Empty title="Nenhuma notificação" description="As atualizações disponíveis aparecerão aqui." />}
       </div>
     </Modal>}
-    {panel === 'menu' && <Modal title="Menu" description="Selecione a página que deseja abrir." onClose={close} drawer>
+    {panel === 'menu' && <Modal title="Menu" description="Selecione a página que deseja abrir." onClose={close} placement="navigation" footer={null}>
       <div className="mobile-nav"><Sidebar onNavigate={close} onAccount={() => setPanel('account')} {...session} /></div>
     </Modal>}
     {panel === 'account' && <AccountDialog onClose={close} />}

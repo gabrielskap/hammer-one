@@ -11,7 +11,9 @@ import {
 } from '../../domain/contracts'
 import { documentHtml, variableLabel } from '../../domain/contractTemplate'
 import { companyToContractValues } from '../../domain/settings-modules'
-import { Badge, Button, Empty, ErrorText, Field, Loading, Modal, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, Empty, ErrorText, Field, Loading, Modal, ModalClose, Notice, PageHeading } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
+import { Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 import { ContractDocument } from './ContractDocument'
 import './contracts.css'
@@ -53,29 +55,34 @@ function ContractEditor({ data, onClose }: { data: Overview; onClose: () => void
     }
     set({ values: { ...form.values, ...imported } })
   }
-  return <Modal wide title="Redigir contrato" description="O texto é preenchido a partir do modelo; após a emissão ele não muda mais." onClose={() => { if (!save.isPending) onClose() }}>
+  return <Modal size="lg" title="Redigir contrato" description="O texto é preenchido a partir do modelo; após a emissão ele não muda mais." pending={save.isPending} onClose={onClose}
+    footer={<>
+      <ModalClose asChild><Button variant="outline" disabled={save.isPending}>Cancelar</Button></ModalClose>
+      <Button loading={save.isPending} disabled={!template} onClick={() => save.mutate(undefined, { onSuccess: onClose })}>
+        {save.isPending ? 'Salvando…' : 'Salvar rascunho'}
+      </Button>
+    </>}
+  >
     <div className="form-body contract-dialog-body">
       {canImportCompany && <div className="settings-actions">
         <Button variant="outline" onClick={importCompany}>Importar dados da empresa</Button>
       </div>}
       <div className="form-grid">
-        <Field label="Modelo"><select value={form.templateId} onChange={event => set({ templateId: event.target.value, values: {} })}>
-          {active.map(item => <option key={item.id} value={item.id}>{item.name} · v{item.version}</option>)}</select></Field>
-        <Field label="Título"><input maxLength={120} value={form.title} onChange={event => set({ title: event.target.value })} /></Field>
+        <Field label="Título" className="form-span"><input maxLength={120} value={form.title} onChange={event => set({ title: event.target.value })} /></Field>
+        <Select label="Modelo" value={form.templateId} onValueChange={nextValue => set({ templateId: nextValue, values: {} })} searchable
+          options={active.map(item => ({ value: item.id, label: item.name, badge: `v${item.version}` }))} />
         <Field label="Contraparte"><input maxLength={120} value={form.counterparty} onChange={event => set({ counterparty: event.target.value })} /></Field>
-        <Field label="Unidade responsável"><select value={form.unitId} onChange={event => set({ unitId: event.target.value })}>
-          {data.units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></Field>
-        <Field label="Início da vigência"><input type="date" value={form.startsOn} onChange={event => set({ startsOn: event.target.value })} /></Field>
-        <Field label="Fim da vigência"><input type="date" value={form.endsOn} onChange={event => set({ endsOn: event.target.value })} /></Field>
+        <Select label="Unidade responsável" value={form.unitId} onValueChange={nextValue => set({ unitId: nextValue })} searchable
+          options={data.units.map(unit => ({ value: unit.id, label: unit.name }))} />
+        <DatePicker label="Início da vigência" value={form.startsOn} onValueChange={nextDate => set({ startsOn: nextDate })} />
+        <DatePicker label="Fim da vigência" value={form.endsOn} onValueChange={nextDate => set({ endsOn: nextDate })} />
         <Field label="Índice de reajuste"><input maxLength={40} placeholder="IPCA, IGP-M…" value={form.adjustmentIndex} onChange={event => set({ adjustmentIndex: event.target.value })} /></Field>
-        <Field label="Aditivo de"><select value={form.parentId ?? ''} onChange={event => set({ parentId: event.target.value })}>
-          <option value="">Contrato novo</option>{issued.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></Field>
+        <Select label="Aditivo de" value={form.parentId ?? ''} onValueChange={nextValue => set({ parentId: nextValue })} searchable
+          options={[{ value: '', label: 'Contrato novo' }, ...issued.map(item => ({ value: item.id, label: item.title }))]} />
         {template && templateVariables(template.body).map(name => <Field key={name} label={variableLabel(name)}>
           <input maxLength={2000} value={form.values[name] ?? ''} onChange={event => set({ values: { ...form.values, [name]: event.target.value } })} /></Field>)}
       </div>
       <ErrorText error={save.error} />
-      <div className="form-footer"><Button variant="outline" onClick={onClose}>Cancelar</Button>
-        <Button disabled={save.isPending || !template} onClick={() => save.mutate(undefined, { onSuccess: onClose })}>Salvar rascunho</Button></div>
     </div>
   </Modal>
 }
@@ -92,13 +99,19 @@ function SignatureDialog({ contract, onClose }: { contract: Contract; onClose: (
   const [signedOn, setSignedOn] = useState(new Date().toISOString().slice(0, 10))
   const [reference, setReference] = useState('')
   const sign = useWorkspaceMutation(() => apiClient.write(`contracts/${encodeURIComponent(contract.id)}/signature`, 'PATCH', { signedOn, reference }), [key])
-  return <Modal title="Registrar assinatura" description="Informe a data e a referência do envelope ou do protocolo de assinatura." onClose={() => { if (!sign.isPending) onClose() }}>
+  return <Modal title="Registrar assinatura" description="Informe a data e a referência do envelope ou do protocolo de assinatura." pending={sign.isPending} onClose={onClose}
+    footer={<>
+      <ModalClose asChild><Button variant="outline" disabled={sign.isPending}>Cancelar</Button></ModalClose>
+      <Button loading={sign.isPending} disabled={reference.trim().length < 3} onClick={() => sign.mutate(undefined, { onSuccess: onClose })}>
+        {sign.isPending ? 'Registrando…' : 'Registrar'}
+      </Button>
+    </>}
+  >
     <div className="form-body contract-dialog-body"><div className="form-grid">
-      <Field label="Assinado em"><input type="date" value={signedOn} onChange={event => setSignedOn(event.target.value)} /></Field>
+      <DatePicker label="Assinado em" value={signedOn} onValueChange={setSignedOn} />
       <Field label="Referência"><input maxLength={120} value={reference} onChange={event => setReference(event.target.value)} /></Field>
     </div><ErrorText error={sign.error} />
-    <div className="form-footer"><Button variant="outline" onClick={onClose}>Cancelar</Button>
-      <Button disabled={sign.isPending || reference.trim().length < 3} onClick={() => sign.mutate(undefined, { onSuccess: onClose })}>Registrar</Button></div></div>
+    </div>
   </Modal>
 }
 
@@ -230,9 +243,13 @@ export function ContractsPage() {
 
     {creating && <ContractEditor data={data} onClose={() => setCreating(false)} />}
     {signing && <SignatureDialog contract={signing} onClose={() => setSigning(undefined)} />}
-    {reading && <Modal wide title={reading.title} description={`${reading.counterparty} · ${contractStatuses[reading.status]}`} onClose={() => setReading(undefined)}>
+    {reading && <Modal size="xl" title={reading.title} description={`${reading.counterparty} · ${contractStatuses[reading.status]}`}
+      bodyLabel="Documento do contrato" onClose={() => setReading(undefined)}
+      footer={<>
+        <ModalClose asChild><Button variant="outline">Fechar</Button></ModalClose>
+        <Button onClick={() => printContract(reading)}><Printer size={16} /> Imprimir ou salvar em PDF</Button>
+      </>}>
       <div className="form-body contract-dialog-body">
-        <Button variant="outline" className="contract-print" onClick={() => printContract(reading)}><Printer size={16} /> Imprimir ou salvar em PDF</Button>
         <div className="paper-scroll paper-reading"><ContractDocument content={reading.content} /></div>
       </div>
     </Modal>}

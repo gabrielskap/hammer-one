@@ -26,8 +26,12 @@ function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => v
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title="Nova solicitação" description="Descreva o pedido para a equipe responsável pela análise." onClose={close}>
-    <form className="form-body" onSubmit={handleSubmit(send)} noValidate>
+  return <Modal title="Nova solicitação" description="Descreva o pedido para a equipe responsável pela análise." onClose={close}
+    form={{ onSubmit: handleSubmit(send), noValidate: true }}
+    pending={mutation.isPending}
+    footer={<FormFooter pending={mutation.isPending} submit="Enviar solicitação" />}
+  >
+    <div className="form-body">
       <Field label="Título" error={errors.title?.message}>
         <input autoFocus {...register('title')} aria-invalid={Boolean(errors.title)} maxLength={100} />
       </Field>
@@ -35,8 +39,7 @@ function RequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => v
         <textarea {...register('description')} aria-invalid={Boolean(errors.description)} maxLength={600} rows={4} />
       </Field>
       <ErrorText error={mutation.error} />
-      <FormFooter onClose={close} pending={mutation.isPending} submit="Enviar solicitação" />
-    </form>
+    </div>
   </Modal>
 }
 

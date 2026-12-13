@@ -6,6 +6,7 @@ import { projectPath, projectsPath } from '../../app/navigation'
 import { parentTypes } from '../../domain/model'
 import { draftProjectTarget } from '../../domain/projects'
 import { Badge, Button, Empty, normalize, Notice, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { ProjectEditor } from './ProjectForms'
 import { portfolioMetrics, portfolioStatuses, shortProjectDate, type PortfolioProject } from './portfolioModel'
 
@@ -112,13 +113,25 @@ export function ProjectDirectory({ rows, initialArea = '' }: { rows: PortfolioPr
         <Button variant="outline" className="portfolio-filter-toggle" aria-expanded={filtersOpen} aria-controls="portfolio-filters"
           onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={15} aria-hidden="true" /> Filtros <ChevronDown size={14} aria-hidden="true" /></Button>
         <div id="portfolio-filters" className="portfolio-filters" data-open={filtersOpen}>
-          <select className="compact-select" aria-label="Filtrar projetos por status" value={status} onChange={event => setStatus(event.target.value)}>
-            <option value="all">Todos os status</option><option value="inProgress">Em andamento</option><option value="planned">Planejamento</option>
-            <option value="overdue">Atrasados</option><option value="done">Concluídos</option><option value="archived">Arquivados</option>
-          </select>
-          <select className="compact-select" aria-label="Filtrar por squad ou área" value={area} onChange={event => setArea(event.target.value)}>
-            <option value="">Todos os squads e áreas</option>{areas.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-          </select>
+          <Select
+            className="select-compact"
+            aria-label="Filtrar projetos por status"
+            value={status}
+            onValueChange={setStatus}
+            options={[
+              { value: 'all', label: 'Todos os status' },
+              { value: 'inProgress', label: 'Em andamento' },
+              { value: 'planned', label: 'Planejamento' },
+              { value: 'overdue', label: 'Atrasados' },
+              { value: 'done', label: 'Concluídos' },
+              { value: 'archived', label: 'Arquivados' },
+            ]} />
+          <Select
+            className="select-compact"
+            aria-label="Filtrar por squad ou área"
+            value={area}
+            onValueChange={setArea}
+            options={[{ value: '', label: 'Todos os squads e áreas' }, ...areas.map(unit => ({ value: unit.id, label: unit.name }))]} />
         </div>
         <div className="portfolio-switch" role="group" aria-label="Visualização dos projetos">
           <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={16} aria-hidden="true" /> Cards</button>

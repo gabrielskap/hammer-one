@@ -9,6 +9,7 @@ import { useFinanceOverview } from '../finance/FinancePage'
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { requestTarget } from '../../domain/requests'
 import { Button, ErrorText, LinkButton, Loading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { ActivityList } from '../workspace/Activity'
 
 type FinancePoint = { month: string; income: number; costs: number }
@@ -30,9 +31,12 @@ function FinanceChart({ series }: { series: FinancePoint[] }) {
   return <section className="panel chart-panel">
     <div className="panel-heading">
       <div><h2>Panorama financeiro</h2><p>Contas em aberto por mês de vencimento</p></div>
-      <select className="compact-select" aria-label="Período do gráfico" value={period} onChange={event => { setPeriod(Number(event.target.value)); setSelected(undefined) }}>
-        <option value={6}>6 meses</option><option value={12}>12 meses</option>
-      </select>
+      <Select
+        className="select-compact"
+        aria-label="Período do gráfico"
+        value={String(period)}
+        onValueChange={nextValue => { setPeriod(Number(nextValue)); setSelected(undefined) }}
+        options={[{ value: '6', label: '6 meses' }, { value: '12', label: '12 meses' }]} />
     </div>
     <div className="chart-legend"><span><i />{income}</span><span><i />{costs}</span></div>
     <div className="plot" aria-label="Contas abertas por vencimento">

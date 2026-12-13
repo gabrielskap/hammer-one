@@ -3,27 +3,34 @@ import { useWorkspaceMutation } from '../../api/client'
 import { apiClient } from '../../api/http-client'
 import { activityTypes, type Client, type CrmEntry, type CrmOverview, type Deal } from '../../domain/crm'
 import { ErrorText, Field, FormFooter, Modal } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
+import { Select, type SelectOption } from '../../ui/Select'
 
 export const crmKey = ['crm'] as const
 export const crmEntriesKey = ['crm', 'records'] as const
-type Option = { value: string; label: string }
-type InputField = { name: string; label: string; options?: Option[]; type?: string; required?: boolean; initial?: string; maxLength?: number }
+type InputField = {
+  name: string; label: string; options?: SelectOption[]; type?: string; required?: boolean
+  initial?: string; maxLength?: number; fullWidth?: boolean
+}
 export type CrmForm = { kind: 'client' | 'deal' | 'proposal' | 'activity' | 'goal'; client?: Client; source?: CrmEntry; deal?: Deal } |
   { kind: 'loss'; deal: Deal }
 
 function formDefinition(form: CrmForm, data: CrmOverview, today: string): { title: string; path: string; fields: InputField[] } {
   const units = data.units.map(unit => ({ value: unit.id, label: unit.name }))
-  const clients = data.clients.map(client => ({ value: client.id, label: client.name }))
+  const clientOption = (client: Client) => ({
+    value: client.id, label: client.name, description: client.document || undefined, keywords: client.document.replace(/\D/g, ''),
+  })
+  const clients = data.clients.map(clientOption)
   const canCreateIn = new Set(units.map(unit => unit.value))
   const unit: InputField = { name: 'unitId', label: 'Unidade responsável', options: units, required: true }
-  const notes: InputField = { name: 'notes', label: 'Observações', type: 'textarea', maxLength: 6000 }
-  const title: InputField = { name: 'title', label: 'Título', required: true, maxLength: 120 }
+  const notes: InputField = { name: 'notes', label: 'Observações', type: 'textarea', maxLength: 6000, fullWidth: true }
+  const title: InputField = { name: 'title', label: 'Título', required: true, maxLength: 120, fullWidth: true }
   const date: InputField = { name: 'date', label: 'Data', type: 'date' }
   const value: InputField = { name: 'value', label: 'Valor (R$)', type: 'decimal', required: true, initial: '0' }
 
   switch (form.kind) {
     case 'client': return { title: 'Novo cliente', path: 'crm/clients', fields: [
-      { name: 'name', label: 'Razão social', required: true, maxLength: 120 }, { name: 'document', label: 'CNPJ (opcional)', maxLength: 20 },
+      { name: 'name', label: 'Razão social', required: true, maxLength: 120, fullWidth: true }, { name: 'document', label: 'CNPJ (opcional)', maxLength: 20 },
       { name: 'segment', label: 'Segmento', maxLength: 60 }, { name: 'contactName', label: 'Contato', maxLength: 120 },
       { name: 'contactEmail', label: 'E-mail do contato', type: 'email' }, unit,
     ] }
@@ -42,7 +49,7 @@ function formDefinition(form: CrmForm, data: CrmOverview, today: string): { titl
     ] }
     case 'activity': return { title: 'Nova atividade', path: 'crm/records', fields: [
       title, { name: 'clientId', label: 'Cliente', required: true, initial: form.client?.id,
-        options: data.clients.filter(client => canCreateIn.has(client.unitId)).map(client => ({ value: client.id, label: client.name })) },
+        options: data.clients.filter(client => canCreateIn.has(client.unitId)).map(clientOption) },
       { name: 'type', label: 'Tipo de atividade', required: true, initial: 'Tarefa', options: activityTypes.map(type => ({ value: type, label: type })) },
       { ...date, label: 'Data da atividade', required: true }, notes,
     ] }
@@ -77,17 +84,27 @@ export function CrmFormDialog({ form, data, today, onClose, onSaved }: {
     save.mutate(fields, { onSuccess: onSaved })
   }
 
-  return <Modal title={definition.title} description={form.kind === 'loss' ? form.deal.title : 'Preencha os dados do registro comercial.'} onClose={close} sidePanel>
-    <form className="form-body" onSubmit={submit}>
-      <div className="form-grid">{definition.fields.map(field => <Field key={field.name} label={field.label}>
-        {field.options ? <select name={field.name} required={field.required} defaultValue={field.initial ?? (field.name === 'unitId' ? field.options[0]?.value : '')}>
-          <option value="" disabled>Selecione</option>{field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={field.initial} rows={form.kind === 'proposal' ? 6 : 3}
-          maxLength={field.maxLength} required={field.required} /> : <input name={field.name} type={field.type === 'decimal' ? 'text' : field.type ?? 'text'}
-          inputMode={field.type === 'decimal' ? 'decimal' : undefined} defaultValue={field.initial} required={field.required} maxLength={field.maxLength} />}
-      </Field>)}</div>
+  return <Modal title={definition.title} description={form.kind === 'loss' ? form.deal.title : 'Preencha os dados do registro comercial.'} onClose={close} placement="right"
+    form={{ onSubmit: submit }}
+    pending={save.isPending}
+    footer={<FormFooter pending={save.isPending} submit={form.kind === 'loss' ? 'Registrar perda' : form.kind === 'proposal' && form.source ? 'Criar versão' : 'Cadastrar'} />}
+  >
+    <div className="form-body">
+      <div className="form-grid">{definition.fields.map(field =>
+        <div key={field.name} className={field.fullWidth ? 'form-span' : undefined}>
+          {field.options ? <Select label={field.label} name={field.name} required={field.required}
+            defaultValue={field.initial ?? (field.name === 'unitId' ? field.options[0]?.value : '')}
+            searchable={field.name !== 'type'} options={field.options} /> :
+            field.type === 'date' || field.type === 'month' ? <DatePicker label={field.label} name={field.name}
+              granularity={field.type === 'month' ? 'month' : 'day'} required={field.required}
+              defaultValue={field.initial} today={today} /> :
+            <Field label={field.label}>
+              {field.type === 'textarea' ? <textarea name={field.name} defaultValue={field.initial} rows={form.kind === 'proposal' ? 6 : 3}
+                maxLength={field.maxLength} required={field.required} /> : <input name={field.name} type={field.type === 'decimal' ? 'text' : field.type ?? 'text'}
+                inputMode={field.type === 'decimal' ? 'decimal' : undefined} defaultValue={field.initial} required={field.required} maxLength={field.maxLength} />}
+            </Field>}
+        </div>)}</div>
       <ErrorText error={lossError || save.error} />
-      <FormFooter onClose={close} pending={save.isPending} submit={form.kind === 'loss' ? 'Registrar perda' : form.kind === 'proposal' && form.source ? 'Criar versão' : 'Cadastrar'} />
-    </form>
+    </div>
   </Modal>
 }

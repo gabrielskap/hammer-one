@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import '@fontsource-variable/inter'
 import { App } from './app/App'
 import './styles.css'
+import './ui/design-system.css'
 
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } })
 

@@ -1,14 +1,21 @@
-import * as Dialog from '@radix-ui/react-dialog'
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Inbox, LoaderCircle, X } from 'lucide-react'
-import { useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Inbox, LoaderCircle } from 'lucide-react'
+import { type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { Modal, ModalClose } from './Modal'
+
+export { Modal, ModalClose } from './Modal'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'outline' | 'ghost' | 'danger'
+  loading?: boolean
 }
 
-export function Button({ variant = 'primary', className = '', type = 'button', ...props }: ButtonProps) {
-  return <button type={type} {...props} className={`button button-${variant} ${className}`} />
+export function Button({ variant = 'primary', className = '', type = 'button', loading, disabled, children, ...props }: ButtonProps) {
+  return <button type={type} {...props} disabled={disabled || loading} aria-busy={loading || props['aria-busy']}
+    className={`button button-${variant} ${className}`}>
+    {loading && <LoaderCircle className="animate-spin motion-reduce:animate-none" size={16} aria-hidden="true" />}
+    {children}
+  </button>
 }
 
 export function IconButton({ label, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
@@ -42,56 +49,36 @@ export function Notice({ children }: { children: ReactNode }) {
   return <p className="success-text" role="status"><Check size={16} />{children}</p>
 }
 
-export function Modal({ title, description, onClose, children, wide = false, drawer = false, sidePanel = false }: {
-  title: string; description: string; onClose: () => void; children: ReactNode; wide?: boolean; drawer?: boolean; sidePanel?: boolean
+export function Field({ label, error, className = '', children }: {
+  label: string; error?: string; className?: string; children: ReactNode
 }) {
-  const returnFocus = useRef<HTMLElement | null>(null)
-  return <Dialog.Root open onOpenChange={open => { if (!open) onClose() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="modal-overlay" />
-      <Dialog.Content className={`modal${wide ? ' modal-wide' : ''}${drawer ? ' modal-drawer' : ''}${sidePanel ? ' modal-side-panel' : ''}`}
-        onOpenAutoFocus={() => {
-          if (sidePanel && document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement
-        }} onCloseAutoFocus={event => {
-        if (document.activeElement !== document.body) return
-        const focusTarget = returnFocus.current?.isConnected ? returnFocus.current :
-          document.querySelector<HTMLElement>('[data-modal-return], .page-heading button, main')
-        focusTarget?.focus()
-        event.preventDefault()
-      }}>
-        <div className="modal-header">
-          <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description></div>
-          <Dialog.Close asChild><IconButton label="Fechar"><X size={19} /></IconButton></Dialog.Close>
-        </div>
-        {children}
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
+  return <label className={`field ${className}`}><span>{label}</span>{children}{error && <small role="alert">{error}</small>}</label>
 }
 
-export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
-  return <label className="field"><span>{label}</span>{children}{error && <small role="alert">{error}</small>}</label>
+/** Dentro de Modal, passe como footer. Informe onClose para uso em formulários inline. */
+export function FormFooter({ onClose, pending, submit = 'Salvar alterações' }: { onClose?: () => void; pending: boolean; submit?: string }) {
+  const cancel = <Button variant="outline" onClick={onClose} disabled={pending}>Cancelar</Button>
+  const save = <Button type="submit" loading={pending}>{pending ? 'Salvando…' : submit}</Button>
+  return onClose
+    ? <div className="form-footer">{cancel}{save}</div>
+    : <><ModalClose asChild>{cancel}</ModalClose>{save}</>
 }
 
-export function FormFooter({ onClose, pending, submit = 'Salvar alterações' }: { onClose: () => void; pending: boolean; submit?: string }) {
-  return <div className="form-footer">
-    <Button variant="outline" onClick={onClose}>Cancelar</Button>
-    <Button type="submit" disabled={pending}>{pending ? 'Salvando…' : submit}</Button>
-  </div>
-}
-
-/** Confirmação de uma ação que retira algo da operação (arquivar, cancelar). */
-export function ConfirmDialog({ title, description, confirm, pending, error, onConfirm, onClose }: {
-  title: string; description: string; confirm: string; pending: boolean; error?: unknown; onConfirm: () => void; onClose: () => void
+/** Confirmação de uma ação. Use destructive para ações como arquivar ou descartar. */
+export function ConfirmDialog({ title, description, message, confirm, pending, destructive = true, error, onConfirm, onClose }: {
+  title: string; description?: string; message?: string; confirm: string; pending?: boolean; destructive?: boolean
+  error?: unknown; onConfirm: () => void; onClose: () => void
 }) {
-  return <Modal title={title} description={description} onClose={() => { if (!pending) onClose() }}>
-    <div className="form-body">
-      <ErrorText error={error} />
-      <div className="form-footer">
-        <Button variant="outline" onClick={onClose} disabled={pending}>Cancelar</Button>
-        <Button variant="danger" onClick={onConfirm} disabled={pending}>{pending ? 'Aguarde…' : confirm}</Button>
-      </div>
-    </div>
+  return <Modal title={title} description={description} size="sm" pending={pending} onClose={onClose}
+    indicator={destructive && <CircleAlert className="modal-danger-indicator" size={23} aria-hidden="true" />}
+    footer={<>
+      <ModalClose asChild><Button variant="outline" autoFocus disabled={pending}>Cancelar</Button></ModalClose>
+      <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm} loading={pending}>
+        {pending ? 'Aguarde…' : confirm}
+      </Button>
+    </>}>
+    {message && <p>{message}</p>}
+    {error != null && <ErrorText error={error} />}
   </Modal>
 }
 

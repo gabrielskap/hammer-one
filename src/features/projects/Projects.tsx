@@ -9,7 +9,8 @@ import { bookDefinition, projectHoursBook, type BookId } from '../../domain/book
 import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
 import { projectProgress, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { canReadProjectBook } from '../../domain/work-records'
-import { Badge, Button, Empty, ErrorText, Field, IconButton, LinkButton, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, Empty, ErrorText, IconButton, LinkButton, Notice, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
 import { ProjectFinance } from './ProjectFinance'
 import { CrossProjectTasks, SquadAllocation } from './ProjectOperationsViews'
@@ -48,13 +49,16 @@ function TaskCard({ task, assignee, editable, changing, onEdit, onMove }: {
     {task.description && <p className="muted">{task.description}</p>}
     <dl className="project-task-meta"><div><dt>Responsável</dt><dd>{assignee ?? 'Sem responsável'}</dd></div>
       <div><dt>Prazo</dt><dd>{showDate(task.dueOn)}</dd></div></dl>
-    {editable && <label className="project-task-status">
+    {editable && <div className="project-task-status">
       <span>Situação</span>
-      <select className="compact-select" aria-label={`Situação de ${task.title}`} value={task.status} disabled={changing}
-        onChange={event => onMove(event.target.value as TaskStatus)}>
-        {columns.map(column => <option value={column} key={column}>{taskStatuses[column]}</option>)}
-      </select>
-    </label>}
+      <Select
+        className="select-compact"
+        aria-label={`Situação de ${task.title}`}
+        value={task.status}
+        disabled={changing}
+        onValueChange={nextValue => onMove(nextValue as TaskStatus)}
+        options={columns.map(column => ({ value: column, label: taskStatuses[column] }))} />
+    </div>}
   </article>
 }
 
@@ -176,16 +180,14 @@ export function ProjectOperation({ book, title = bookDefinition(book).title }: {
   return <div className="page-stack portfolio-page">
     <PageHeading title={title} description={book === projectHoursBook ? 'Consulte o total de horas e registre o tempo trabalhado em cada projeto.' : 'Selecione o projeto que deseja consultar.'} />
     {projects.length > 0 ? <section className="panel project-operation-picker">
-      <Field label="Projeto"><select value={project?.id ?? ''} onChange={event => {
+      <Select label="Projeto" value={project?.id ?? ''} onValueChange={nextValue => {
         const next = new URLSearchParams(params)
-        if (event.target.value) next.set('projeto', event.target.value)
+        if (nextValue) next.set('projeto', nextValue)
         else next.delete('projeto')
         next.delete('tarefa')
         setParams(next)
-      }}>
-        <option value="">Selecione um projeto</option>
-        {projects.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-      </select></Field>
+      }} searchable
+        options={[{ value: '', label: 'Selecione um projeto' }, ...projects.map(unit => ({ value: unit.id, label: unit.name }))]} />
     </section> : <section className="panel"><Empty title="Nenhum projeto disponível" description="A operação exige acesso a um projeto e aos registros desse tipo." /></section>}
     {project && <Records key={`${book}:${project.id}:${taskId}`} book={book} project={project} title={project.name} initialTaskId={taskId} embedded />}
   </div>

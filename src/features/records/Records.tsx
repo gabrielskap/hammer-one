@@ -13,6 +13,8 @@ import { hundredthsOfHour, projectHoursData, projectHoursInputSchema } from '../
 import { projectProgress, projectTarget, projectTaskResource } from '../../domain/projects'
 import { canReadProjectBook, canReadWorkRecord, workRecordTarget } from '../../domain/work-records'
 import { Badge, Button, ConfirmDialog, Empty, ErrorText, Field, FormFooter, IconButton, Modal, normalize, Notice, PageHeading } from '../../ui/components'
+import { DatePicker, FormDatePicker } from '../../ui/DatePicker'
+import { FormSelect, Select } from '../../ui/Select'
 import { RecordAttachments } from './RecordAttachments'
 import './records.css'
 
@@ -52,7 +54,7 @@ function RecordEditor({ book, projectId, kind, row, initialTaskId, onClose, onSa
   }
   const owners = projectHours ? [] : state.users.filter(person => (person.active || person.id === row?.ownerId) && allows(person.id))
   const initialOwner = projectHours ? user.id : (owners.find(person => person.id === user.id) ?? owners[0])?.id ?? ''
-  const { register, handleSubmit, formState: { errors } } = useForm<WorkRecordInput>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<WorkRecordInput>({
     resolver: zodResolver(projectHours ? hoursFormFields : workRecordFields),
     defaultValues: row ?? {
       book, projectId, title: '', kind: kind ?? definition.kinds[0], ownerId: initialOwner,
@@ -69,25 +71,23 @@ function RecordEditor({ book, projectId, kind, row, initialTaskId, onClose, onSa
 
   const title = projectHours ? (row ? 'Editar apontamento' : 'Novo apontamento') : (row ? 'Editar registro' : 'Novo registro')
   return <Modal title={title} description={projectHours ? 'Informe a atividade, a data e o tempo dedicado ao projeto.' :
-    definition.title} onClose={close}>
-    <form className="form-body" noValidate onSubmit={handleSubmit(save)}>
+    definition.title} onClose={close}
+    form={{ noValidate: true, onSubmit: handleSubmit(save) }}
+    pending={mutation.isPending}
+    footer={<FormFooter pending={mutation.isPending} submit={row ? 'Salvar alterações' : projectHours ? 'Registrar horas' : 'Cadastrar registro'} />}
+  >
+    <div className="form-body">
       <Field label="Título" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
       <div className="form-grid">
-        <Field label="Tipo de registro" error={errors.kind?.message}><select {...register('kind')}>
-          {(kind && !row ? [kind] : definition.kinds).map(value => <option key={value}>{value}</option>)}
-        </select></Field>
-        {!projectHours && <Field label="Situação"><select {...register('status')}>
-          {recordStatuses.map(status => <option key={status} value={status}>{bookStatuses(book)[status]}</option>)}
-        </select></Field>}
-        {!projectHours && <Field label="Responsável"><select {...register('ownerId')}>
-          {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
-        </select></Field>}
-        <Field label={definition.date} error={errors.date?.message}><input type="date" {...register('date')} /></Field>
-        {taskOptions.length > 0 && <Field label="Tarefa vinculada" error={errors.taskId?.message}>
-          <select {...register('taskId')}><option value="">Sem tarefa vinculada</option>
-            {taskOptions.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
-          </select>
-        </Field>}
+        <FormSelect label="Tipo de registro" error={errors.kind?.message} control={control} name="kind"
+          options={(kind && !row ? [kind] : definition.kinds).map(value => ({ value, label: value }))} />
+        {!projectHours && <FormSelect label="Situação" control={control} name="status"
+          options={recordStatuses.map(status => ({ value: status, label: bookStatuses(book)[status] }))} />}
+        {!projectHours && <FormSelect label="Responsável" control={control} name="ownerId" searchable
+          options={owners.map(owner => ({ value: owner.id, label: owner.name }))} />}
+        <FormDatePicker label={definition.date} error={errors.date?.message} control={control} name="date" />
+        {taskOptions.length > 0 && <FormSelect label="Tarefa vinculada" error={errors.taskId?.message} control={control} name="taskId" searchable
+          options={[{ value: '', label: 'Sem tarefa vinculada' }, ...taskOptions.map(task => ({ value: task.id, label: task.title }))]} />}
         {definition.reference && <Field label={definition.reference} error={errors.reference?.message}><input maxLength={100} {...register('reference')} /></Field>}
         {definition.number && <Field label={numberLabels[definition.number]} error={errors.number?.message}>
           <input inputMode="decimal" placeholder="0,00" {...register('number')} />
@@ -97,8 +97,7 @@ function RecordEditor({ book, projectId, kind, row, initialTaskId, onClose, onSa
         <textarea rows={definition.publication ? 6 : 3} maxLength={6000} {...register('detail')} />
       </Field>
       <ErrorText error={mutation.error} />
-      <FormFooter onClose={close} pending={mutation.isPending} submit={row ? 'Salvar alterações' : projectHours ? 'Registrar horas' : 'Cadastrar registro'} />
-    </form>
+    </div>
   </Modal>
 }
 
@@ -173,17 +172,24 @@ export function Records({ book, project, kind, title, embedded = false, initialT
     <div className="filter-line">
       <label className="filter-search"><Search size={17} /><input type="search" aria-label={`Buscar em ${heading}`}
         placeholder="Buscar registros…" value={search} onChange={event => setSearch(event.target.value)} /></label>
-      {!projectHours && <select className="compact-select" aria-label="Filtrar registros por situação" value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="all">Todas as situações</option>{recordStatuses.map(value => <option value={value} key={value}>{statuses[value]}</option>)}
-      </select>}
-      {projectTasks.length > 0 && <select className="compact-select" aria-label="Filtrar apontamentos por tarefa" value={selectedTask} onChange={event => setTaskFilter(event.target.value)}>
-        <option value="">Todas as tarefas</option>{projectTasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
-      </select>}
+      {!projectHours && <Select
+        className="select-compact"
+        aria-label="Filtrar registros por situação"
+        value={status}
+        onValueChange={setStatus}
+        options={[{ value: 'all', label: 'Todas as situações' }, ...recordStatuses.map(value => ({ value, label: statuses[value] }))]} />}
+      {projectTasks.length > 0 && <Select
+        className="select-compact"
+        aria-label="Filtrar apontamentos por tarefa"
+        value={selectedTask}
+        onValueChange={setTaskFilter}
+        searchable
+        options={[{ value: '', label: 'Todas as tarefas' }, ...projectTasks.map(task => ({ value: task.id, label: task.title }))]} />}
     </div>
     {projectHours && <>
       <div className="form-grid">
-        <Field label="Apontamentos a partir de"><input type="date" max={endsOn || undefined} value={startsOn} onChange={event => setStartsOn(event.target.value)} /></Field>
-        <Field label="Apontamentos até"><input type="date" min={startsOn || undefined} value={endsOn} onChange={event => setEndsOn(event.target.value)} /></Field>
+        <DatePicker label="Apontamentos a partir de" max={endsOn || undefined} value={startsOn} onValueChange={setStartsOn} />
+        <DatePicker label="Apontamentos até" min={startsOn || undefined} value={endsOn} onValueChange={setEndsOn} />
       </div>
       <div className="panel record-total" aria-label="Total de horas"><span>Horas no recorte exibido</span>
         <strong>{decimal.format(totalHours / 100)} h</strong>

@@ -14,6 +14,7 @@ import {
   type IntegrationView,
 } from '../../domain/settings-modules'
 import { Badge, Button, ErrorText, Field, Loading, Notice, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 
 const integrationsKey = ['settings', 'integrations'] as const
 
@@ -120,17 +121,10 @@ function IntegrationCard({
 
     {expanded && <div className="form-body integration-body">
       <fieldset className="form-grid" disabled={!editable} aria-label={`Configurar ${definition.name}`}>
-        <Field label="Provedor">
-          <select value={provider} onChange={event => { setProvider(event.target.value); setSavedNotice(false) }}>
-            {definition.providers.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Ambiente">
-          <select value={environment} onChange={event => { setEnvironment(event.target.value as 'production' | 'sandbox'); setSavedNotice(false) }}>
-            <option value="production">Produção</option>
-            <option value="sandbox">Homologação / Sandbox</option>
-          </select>
-        </Field>
+        <Select label="Provedor" value={provider} onValueChange={nextValue => { setProvider(nextValue); setSavedNotice(false) }}
+          options={definition.providers.map(option => ({ value: option.id, label: option.label }))} />
+        <Select label="Ambiente" value={environment} onValueChange={nextValue => { setEnvironment(nextValue as 'production' | 'sandbox'); setSavedNotice(false) }}
+          options={[{ value: 'production', label: 'Produção' }, { value: 'sandbox', label: 'Homologação / Sandbox' }]} />
         <Field label="URL do endpoint">
           <input value={endpointUrl} onChange={event => { setEndpointUrl(event.target.value); setSavedNotice(false) }}
             placeholder={definition.endpointPlaceholder} />

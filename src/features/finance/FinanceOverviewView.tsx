@@ -5,6 +5,7 @@ import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { approvalStatuses, titleKinds, type FinanceOverview } from '../../domain/finance-titles'
 import { Badge, Button, Empty, LinkButton, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 import {
   brl, buildCashflowSeries, computeFinanceMetrics, daysOverdue, installmentState,
@@ -33,31 +34,20 @@ function CashflowEvolutionChart({ data, today }: { data: FinanceOverview; today:
           <p>Comparativo entre entradas (receber) e saídas (pagar) por competência de vencimento ou baixa</p>
         </div>
         <div className="fin-chart-controls">
-          <select
-            className="compact-select"
-            aria-label="Visão do fluxo de caixa"
-            value={mode}
-            onChange={event => {
-              setMode(event.target.value as CashflowMode)
+          <Select className="select-compact" aria-label="Visão do fluxo de caixa" value={mode} onValueChange={nextValue => {
+              setMode(nextValue as CashflowMode)
               setSelectedKey(undefined)
             }}
-          >
-            <option value="projected">Previsto (geral)</option>
-            <option value="open">Somente em aberto</option>
-            <option value="realized">Realizado (baixado)</option>
-          </select>
-          <select
-            className="compact-select"
-            aria-label="Período do fluxo"
-            value={period}
-            onChange={event => {
-              setPeriod(Number(event.target.value) as 6 | 12)
+            options={[
+              { value: 'projected', label: 'Previsto (geral)' },
+              { value: 'open', label: 'Somente em aberto' },
+              { value: 'realized', label: 'Realizado (baixado)' },
+            ]} />
+          <Select className="select-compact" aria-label="Período do fluxo" value={String(period)} onValueChange={nextValue => {
+              setPeriod(Number(nextValue) as 6 | 12)
               setSelectedKey(undefined)
             }}
-          >
-            <option value={6}>6 meses</option>
-            <option value={12}>12 meses</option>
-          </select>
+            options={[{ value: '6', label: '6 meses' }, { value: '12', label: '12 meses' }]} />
         </div>
       </div>
 

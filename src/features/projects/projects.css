@@ -45,7 +45,7 @@
 .portfolio-toolbar, .portfolio-filters { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .portfolio-search { flex: 1 1 240px; min-height: 39px; min-width: 0; }
 .portfolio-search input { width: 100%; }
-.portfolio-toolbar .compact-select { min-height: 39px; max-width: min(230px, 100%); min-width: 0; }
+.portfolio-toolbar .select-compact { max-width: min(230px, 100%); min-width: 0; }
 .portfolio-page .portfolio-filter-toggle { display: none; }
 .portfolio-switch { display: flex; gap: 2px; flex: none; align-self: start; background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
 .portfolio-switch button { display: flex; align-items: center; gap: 5px; justify-content: center; min-height: 32px; padding: 4px 8px; border-radius: 6px; font-weight: 620; font-size: 12px; color: var(--muted); }
@@ -105,7 +105,7 @@
   .portfolio-toolbar .portfolio-search { flex: 1 1 100%; }
   .portfolio-filters { flex: 1 1 100%; order: 1; }
   .portfolio-filters[data-open="false"] { display: none; }
-  .portfolio-toolbar .compact-select { flex: 1 1 135px; max-width: 100%; }
+  .portfolio-toolbar .select-compact { flex: 1 1 135px; max-width: 100%; }
   .portfolio-table, .portfolio-table tbody { display: block; }
   .portfolio-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .portfolio-table tbody { display: grid; gap: 8px; }
@@ -149,7 +149,7 @@
 .project-task > p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .project-task-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 0; font-size: 12px; }
 .project-task-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; }
-.project-task-status select { min-width: 0; }
+.project-task-status .select-field { min-width: 0; }
 
 @media (max-width: 760px) {
   .project-columns { grid-template-columns: minmax(0, 1fr); }

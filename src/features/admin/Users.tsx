@@ -6,7 +6,8 @@ import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import { accountInputSchema } from '../../domain/model'
 import type { AccountInput, User } from '../../domain/model'
-import { Badge, Button, ErrorText, Field, FormFooter, IconButton, initials, Modal, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, ConfirmDialog, ErrorText, Field, FormFooter, IconButton, initials, Modal, Notice, PageHeading } from '../../ui/components'
+import { FormSelect, Select } from '../../ui/Select'
 import { DirectoryTable } from './Table'
 
 function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; onSaved: (message: string) => void }) {
@@ -43,17 +44,19 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
 
   return <Modal title={item ? 'Editar usuário' : 'Novo usuário'}
     description="Vincule a conta a uma unidade e aos perfis que ela deve usar."
-    onClose={() => { if (!mutation.isPending) onClose() }}>
-    <form className="form-body" onSubmit={handleSubmit(submit)} noValidate>
+    pending={mutation.isPending} onClose={onClose}
+    form={{ onSubmit: handleSubmit(submit), noValidate: true }}
+    footer={<FormFooter pending={mutation.isPending} submit={item ? undefined : 'Cadastrar usuário'} />}
+  >
+    <div className="form-body">
       <Field label="Nome" error={errors.name?.message}><input autoFocus {...register('name')} aria-invalid={Boolean(errors.name)} placeholder="Nome completo" /></Field>
       <Field label="E-mail" error={errors.email?.message}><input type="email" {...register('email')} aria-invalid={Boolean(errors.email)}
         placeholder="nome@empresa.com.br" /></Field>
-      {issuer && authOptions?.password && <Field label="Forma de entrada"><select value={method} onChange={event => {
-        setMethod(event.target.value)
+      {issuer && authOptions?.password && <Select label="Forma de entrada" value={method} onValueChange={nextValue => {
+        setMethod(nextValue)
         clearErrors(['identitySubject', 'password', 'email'])
-      }}>
-        <option value="password">Senha local</option><option value="corporate">Conta corporativa</option>
-      </select></Field>}
+        }}
+        options={[{ value: 'password', label: 'Senha local' }, { value: 'corporate', label: 'Conta corporativa' }]} />}
       {corporate && issuer && <Field label="Identificador da conta no provedor (sub)" error={errors.identitySubject?.message}>
         <input autoComplete="off" maxLength={255} {...register('identitySubject')} />
         <small>{item?.identity && item.identity.issuer !== issuer ? 'O provedor mudou. Confirme o identificador no provedor atual.' :
@@ -62,9 +65,11 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
       {corporate && !issuer && <p className="muted">O vínculo corporativo está cadastrado. Habilite o provedor para alterá-lo.</p>}
       {!corporate && <Field label={needsPassword ? 'Senha inicial' : 'Nova senha (opcional)'} error={errors.password?.message}><input
         type="password" autoComplete="new-password" {...register('password')} placeholder="Pelo menos 12 caracteres" /></Field>}
-      <Field label="Unidade vinculada" error={errors.organizationId?.message}><select {...register('organizationId')}><option value="">Selecione a unidade</option>
-        {state.org.filter(unit => unit.type !== 'project' && (unit.active || unit.id === item?.organizationId)).map(unit => <option key={unit.id} value={unit.id}>{unit.name}{unit.active ? '' : ' (inativa)'}</option>)}
-      </select></Field>
+      <FormSelect label="Unidade vinculada" error={errors.organizationId?.message} control={control} name="organizationId" searchable
+        options={[
+          { value: '', label: 'Selecione a unidade' },
+          ...state.org.filter(unit => unit.type !== 'project' && (unit.active || unit.id === item?.organizationId)).map(unit => ({ value: unit.id, label: `${unit.name}${unit.active ? '' : ' (inativa)'}` })),
+        ]} />
       <fieldset className="checklist"><legend>Perfis</legend>
         {state.profiles.filter(profile => profile.active || item?.profileIds.includes(profile.id)).map(profile => <label key={profile.id}>
           <input type="checkbox" checked={profiles.value.includes(profile.id)} onChange={event => profiles.onChange(event.target.checked ?
@@ -73,8 +78,7 @@ function Editor({ item, onClose, onSaved }: { item?: User; onClose: () => void; 
         {errors.profileIds?.message && <small role="alert">{errors.profileIds.message}</small>}
       </fieldset>
       <ErrorText error={mutation.error} />
-      <FormFooter onClose={onClose} pending={mutation.isPending} submit={item ? undefined : 'Cadastrar usuário'} />
-    </form>
+    </div>
   </Modal>
 }
 
@@ -110,9 +114,9 @@ export function Users() {
         </div></td>
       </>} />
     {editor && <Editor item={editor === 'new' ? undefined : editor} onClose={() => setEditor(undefined)} onSaved={message => { setEditor(undefined); setNotice(message) }} />}
-    {change && <Modal title={change.active ? 'Desativar usuário?' : 'Reativar usuário?'} description={`${change.name} · ${change.email}`} onClose={() => { if (!mutation.isPending) setChange(undefined) }}>
-      <div className="form-body"><p>{change.active ? 'As sessões abertas serão encerradas. O cadastro e os vínculos serão preservados.' : 'O acesso voltará a seguir as regras dos perfis ativos vinculados.'}</p>
-        <ErrorText error={mutation.error} /><Button variant={change.active ? 'danger' : 'primary'} disabled={mutation.isPending} onClick={() => void changeStatus(change)}>{change.active ? 'Desativar usuário' : 'Reativar usuário'}</Button></div>
-    </Modal>}
+    {change && <ConfirmDialog title={change.active ? 'Desativar usuário?' : 'Reativar usuário?'} description={`${change.name} · ${change.email}`}
+      message={change.active ? 'As sessões abertas serão encerradas. O cadastro e os vínculos serão preservados.' : 'O acesso voltará a seguir as regras dos perfis ativos vinculados.'}
+      confirm={change.active ? 'Desativar usuário' : 'Reativar usuário'} destructive={change.active}
+      pending={mutation.isPending} error={mutation.error} onClose={() => setChange(undefined)} onConfirm={() => void changeStatus(change)} />}
   </div>
 }

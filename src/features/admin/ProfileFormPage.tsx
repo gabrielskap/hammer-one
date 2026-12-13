@@ -37,9 +37,12 @@ import {
 import {
   Badge, Button, Empty, ErrorText, Field, IconButton, LinkButton, Modal, normalize, PageHeading,
 } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
 import { icons } from '../../ui/icons'
 import { Preview } from './ProfilePreview'
 import './profiles.css'
+
+import { Select } from '../../ui/Select'
 
 const workspaceShortcutIds = ['dashboard', 'approvals', 'solicitacoes', 'portal', 'tarefas']
 
@@ -107,46 +110,23 @@ function ScopeAndExpiryDrawer({
           : state.org.filter(unit => condition.dimension === 'unit' || unit.type === condition.dimension)
         return (
           <div className="scope-row" key={`${resource}-${condition.dimension}-${index}`}>
-            <Field label="Atributo">
-              <select
-                value={condition.dimension}
-                onChange={event => updateCondition(index, { dimension: event.target.value as Dimension, mode: 'subject' })}
-              >
-                {dimensions
+            <Select label="Atributo" value={condition.dimension} onValueChange={nextValue => updateCondition(index, { dimension: nextValue as Dimension, mode: 'subject' })}
+              options={dimensions
                   .filter(dimension => dimension === condition.dimension || !rule.scope.some(item => item.dimension === dimension))
-                  .map(dimension => (
-                    <option key={dimension} value={dimension}>{scopeLabels[dimension]}</option>
-                  ))}
-              </select>
-            </Field>
-            <Field label="Correspondência">
-              <select
-                value={condition.mode}
-                onChange={event => updateCondition(
+                  .map(dimension => ({ value: dimension, label: scopeLabels[dimension] }))} />
+            <Select label="Correspondência" value={condition.mode} onValueChange={nextValue => updateCondition(
                   index,
-                  event.target.value === 'subject'
+                  nextValue === 'subject'
                     ? { dimension: condition.dimension, mode: 'subject' }
                     : { dimension: condition.dimension, mode: 'value', value: '' },
                 )}
-              >
-                <option value="subject">Igual ao atributo do usuário</option>
-                <option value="value">Valor selecionado</option>
-              </select>
-            </Field>
+              options={[{ value: 'subject', label: 'Igual ao atributo do usuário' }, { value: 'value', label: 'Valor selecionado' }]} />
             {condition.mode === 'value' && (
-              <Field label="Valor">
-                <select
-                  value={condition.value}
-                  onChange={event => updateCondition(index, { ...condition, value: event.target.value })}
-                >
-                  <option value="">Selecione</option>
-                  {options.map(item => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}{item.active ? '' : ' (inativo)'}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <Select label="Valor" value={condition.value} onValueChange={nextValue => updateCondition(index, { ...condition, value: nextValue })}
+                options={[
+                  { value: '', label: 'Selecione' },
+                  ...options.map(item => ({ value: item.id, label: `${item.name}${item.active ? '' : ' (inativo)'}` })),
+                ]} />
             )}
             <IconButton
               label={`Remover atributo ${scopeLabels[condition.dimension]}`}
@@ -159,9 +139,7 @@ function ScopeAndExpiryDrawer({
       })}
 
       <div className="profile-expiry-field">
-        <Field label="Expira em (opcional)">
-          <input type="date" value={rule.expiresOn} onChange={event => onExpiryChange(event.target.value)} />
-        </Field>
+        <DatePicker label="Expira em (opcional)" value={rule.expiresOn} onValueChange={onExpiryChange} />
       </div>
       {error && <ErrorText error={error} />}
     </div>
@@ -919,7 +897,7 @@ function ProfileFormEditor({
       </div>
 
       {previewOpen && (
-        <Modal title="Simulação de acesso" description={draftProfile.name} onClose={() => setPreviewOpen(false)} wide>
+        <Modal title="Simulação de acesso" description={draftProfile.name} onClose={() => setPreviewOpen(false)} size="xl">
           <div className="form-body">
             <Preview profile={draftProfile} />
           </div>

@@ -28,6 +28,22 @@ const built = 'server/dist/server/src'
 const credentials = (role) => role === 'admin'
   ? { email: adminEmail, password: adminPassword } : { email: viewerEmail, password: viewerPassword }
 
+async function chooseOption(page, control, name) {
+  await control.click()
+  await page.getByRole('listbox').getByRole('option', { name, exact: true }).click()
+}
+
+async function enterDate(page, control, date) {
+  await control.click()
+  const calendar = page.getByRole('dialog', { name: /^Calendário:/ })
+  if (date) {
+    await calendar.getByRole('textbox', { name: /^Digitar data/ }).fill(date)
+    await calendar.getByRole('button', { name: 'Aplicar', exact: true }).click()
+  } else {
+    await calendar.getByRole('button', { name: 'Limpar', exact: true }).click()
+  }
+}
+
 async function freePort() {
   const socket = serverSocket()
   socket.listen(0, '127.0.0.1')
@@ -380,19 +396,25 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         const financeTitle = `Conferência financeira ${randomUUID().slice(0, 6)}`
         await page.getByRole('button', { name: 'Novo título' }).click()
         await moneyForm.getByLabel('Contraparte').fill(financeTitle)
-        await moneyForm.getByLabel('Categoria').selectOption({ label: '2.01 · Fornecedores e serviços' })
+        const category = moneyForm.getByRole('combobox', { name: 'Categoria', exact: true })
+        await category.click()
+        await visible(moneyForm.getByRole('listbox'))
+        await category.press('Escape')
+        await moneyForm.getByRole('listbox').waitFor({ state: 'hidden' })
+        await visible(moneyForm)
+        await chooseOption(page, category, '2.01 · Fornecedores e serviços')
         await moneyForm.getByLabel('Valor total (R$)').fill('52,15')
         await moneyForm.getByRole('button', { name: 'Cadastrar título' }).click()
         await visible(page.getByRole('region', { name: 'Títulos' }).getByText(financeTitle, { exact: true }))
         await page.goto(`${url}#/modulos/importacoes`)
-        await page.getByLabel('Destino').selectOption('services')
+        await chooseOption(page, page.getByRole('combobox', { name: 'Destino', exact: true }), 'Catálogo de serviços')
         const catalogName = `Serviço navegador ${randomUUID().slice(0, 6)}`
         await page.getByLabel('Abrir CSV ou JSON').setInputFiles({
           name: 'catalogo.csv', mimeType: 'text/csv', buffer: Buffer.from(`codigo;nome;descricao\nCAT-${randomUUID()};${catalogName};Teste`),
         })
-        await page.getByRole('combobox', { name: 'Código (obrigatório)', exact: true }).selectOption('codigo')
-        await page.getByRole('combobox', { name: 'Nome (obrigatório)', exact: true }).selectOption('nome')
-        await page.getByRole('combobox', { name: 'Descrição (opcional)', exact: true }).selectOption('descricao')
+        await chooseOption(page, page.getByRole('combobox', { name: 'Código (obrigatório)', exact: true }), 'codigo')
+        await chooseOption(page, page.getByRole('combobox', { name: 'Nome (obrigatório)', exact: true }), 'nome')
+        await chooseOption(page, page.getByRole('combobox', { name: 'Descrição (opcional)', exact: true }), 'descricao')
         await page.getByRole('button', { name: 'Gerar prévia' }).click()
         await page.getByRole('button', { name: 'Confirmar importação' }).click()
         await visible(page.getByRole('status').filter({ hasText: 'Importação concluída.' }))
@@ -405,21 +427,21 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         const form = page.getByRole('dialog')
         await form.getByLabel('Nome do projeto').fill(projectName)
         await form.getByLabel('Código', { exact: true }).fill(`UI-${randomUUID().slice(0, 8)}`)
-        await form.getByRole('combobox', { name: 'Unidade superior' }).selectOption('test-team')
+        await chooseOption(page, form.getByRole('combobox', { name: 'Unidade superior' }), 'Equipe Atlas · Equipe')
         await form.getByRole('button', { name: 'Cadastrar projeto' }).click()
         await page.getByRole('link', { name: projectName, exact: true }).click()
         const projectUrl = page.url()
         await page.getByRole('button', { name: 'Nova tarefa' }).click()
         await form.getByLabel('Título da tarefa').fill(taskTitle)
-        await form.getByRole('combobox', { name: 'Responsável pela tarefa' }).selectOption('test-viewer')
+        await chooseOption(page, form.getByRole('combobox', { name: 'Responsável pela tarefa' }), 'Nina Costa')
         await form.getByRole('button', { name: 'Criar tarefa' }).click()
-        await page.getByRole('combobox', { name: `Situação de ${taskTitle}` }).selectOption('done')
+        await chooseOption(page, page.getByRole('combobox', { name: `Situação de ${taskTitle}` }), 'Concluída')
         const completed = page.getByRole('region', { name: 'Concluídas', exact: true }).getByText(taskTitle, { exact: true })
         await visible(completed)
         const hoursPanel = page.getByRole('region', { name: 'Apontamentos de horas', exact: true })
         await hoursPanel.getByRole('button', { name: 'Lançar horas' }).click()
         await form.getByLabel('Título').fill('Acompanhamento do projeto')
-        await form.getByLabel('Data do apontamento').fill('2030-01-12')
+        await enterDate(page, form.getByRole('button', { name: 'Data do apontamento' }), '12/01/2030')
         await form.getByLabel('Horas', { exact: true }).fill('2,25')
         await form.getByRole('button', { name: 'Registrar horas' }).click()
         await visible(hoursPanel.getByRole('heading', { name: 'Acompanhamento do projeto' }))
@@ -428,9 +450,9 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         await form.getByLabel('Horas', { exact: true }).fill('2,50')
         await form.getByRole('button', { name: 'Salvar alterações' }).click()
         await visible(hoursPanel.getByLabel('Total de horas', { exact: true }).getByText('2,5 h'))
-        await hoursPanel.getByLabel('Apontamentos a partir de').fill('2030-01-13')
+        await enterDate(page, hoursPanel.getByRole('button', { name: 'Apontamentos a partir de' }), '13/01/2030')
         await visible(hoursPanel.getByRole('heading', { name: 'Nenhum apontamento encontrado' }))
-        await hoursPanel.getByLabel('Apontamentos a partir de').fill('')
+        await enterDate(page, hoursPanel.getByRole('button', { name: 'Apontamentos a partir de' }), '')
         await visible(hoursPanel.getByLabel('Total de horas', { exact: true }).getByText('2,5 h'))
         await page.goto(`${url}#/`)
         await visible(metric.getByText(`${done + 1} de ${total + 1}`, { exact: true }))
@@ -463,7 +485,7 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         await visible(adminPage.getByRole('heading', { name: 'Empresa', exact: true }))
         await adminPage.goto(`${url}#/perfis`)
         await adminPage.getByRole('button', { name: 'Duplicar Consulta da unidade', exact: true }).click()
-        const profileForm = adminPage.getByRole('dialog')
+        const profileForm = adminPage.getByRole('main')
         const copiedProfile = `Consulta navegador ${randomUUID().slice(0, 6)}`
         await profileForm.getByLabel('Nome do perfil').fill(copiedProfile)
         await profileForm.getByRole('button', { name: 'Criar cópia' }).click()
@@ -477,7 +499,7 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         await accountForm.getByLabel('Nome', { exact: true }).fill(accountName)
         await accountForm.getByLabel('E-mail').fill(email)
         await accountForm.getByLabel('Senha inicial').fill(password)
-        await accountForm.getByLabel('Unidade vinculada').selectOption('test-ops')
+        await chooseOption(adminPage, accountForm.getByRole('combobox', { name: 'Unidade vinculada' }), 'Operações')
         await accountForm.getByRole('checkbox', { name: copiedProfile }).check()
         await accountForm.getByRole('button', { name: 'Cadastrar usuário' }).click()
         await visible(adminPage.getByText('Usuário cadastrado.', { exact: true }))
@@ -543,10 +565,10 @@ test('Hammer One completo com PostgreSQL, API e navegador', { timeout: 120000 },
         const form = admin.getByRole('dialog')
         await form.getByLabel('Nome', { exact: true }).fill('Consulta corporativa')
         await form.getByLabel('E-mail').fill(accountEmail)
-        await form.getByLabel('Forma de entrada').selectOption('corporate')
+        await chooseOption(admin, form.getByRole('combobox', { name: 'Forma de entrada' }), 'Conta corporativa')
         await form.getByLabel('Identificador da conta no provedor', { exact: false }).fill(subject)
         assert.equal(await form.getByLabel('Senha inicial').count(), 0)
-        await form.getByLabel('Unidade vinculada').selectOption('test-ops')
+        await chooseOption(admin, form.getByRole('combobox', { name: 'Unidade vinculada' }), 'Operações')
         await form.getByRole('checkbox', { name: 'Consulta da unidade' }).check()
         await form.getByRole('button', { name: 'Cadastrar usuário' }).click()
         await admin.getByText('Usuário cadastrado.', { exact: true }).waitFor({ timeout: 10000 })

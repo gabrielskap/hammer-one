@@ -14,6 +14,34 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXOpeningElement[name.name=/^(select|option|optgroup|datalist|dialog)$/]',
+          message: 'Use Modal, Select, FormSelect, Combobox ou MultiSelect do design system.',
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value=/^(date|month)$/]',
+          message: 'Use DatePicker ou FormDatePicker do design system.',
+        },
+        {
+          selector: 'CallExpression[callee.object.name="window"][callee.property.name=/^(alert|confirm|prompt)$/]',
+          message: 'Use Modal ou ConfirmDialog para diálogos no aplicativo.',
+        },
+        {
+          selector: 'CallExpression[callee.name=/^(alert|confirm|prompt)$/]',
+          message: 'Use Modal ou ConfirmDialog para diálogos no aplicativo.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/ui/Modal.tsx'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{ name: '@radix-ui/react-dialog', message: 'Use Modal do design system.' }],
+      }],
     },
   },
   {

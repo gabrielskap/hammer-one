@@ -13,6 +13,7 @@ import {
   type LgpdTargetMode,
 } from '../../domain/settings-modules'
 import { Badge, Button, Empty, ErrorText, Field, Loading, Modal, normalize, Notice, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 
 const lgpdKey = ['settings', 'lgpd'] as const
 
@@ -119,12 +120,8 @@ function LgpdForm({ overview, editable }: { overview: LgpdOverview; editable: bo
         <fieldset className="lgpd-target-box" disabled={!editable}>
           <legend>Quem precisa realizar o aceite</legend>
           <div className="form-grid">
-            <Field label="Critério de aplicação">
-              <select value={policy.targetMode} onChange={event => patch({ targetMode: event.target.value as LgpdTargetMode, targetIds: [] })}>
-                {(Object.entries(lgpdTargetModes) as [LgpdTargetMode, string][]).map(([key, label]) =>
-                  <option key={key} value={key}>{label}</option>)}
-              </select>
-            </Field>
+            <Select label="Critério de aplicação" value={policy.targetMode} onValueChange={nextValue => patch({ targetMode: nextValue as LgpdTargetMode, targetIds: [] })}
+              options={(Object.entries(lgpdTargetModes) as [LgpdTargetMode, string][]).map(([key, label]) => ({ value: key, label }))} />
             <div className="lgpd-version-rule">
               <label className="inline-check">
                 <input type="checkbox" checked={policy.requireOnVersionChange}
@@ -226,11 +223,12 @@ function LgpdForm({ overview, editable }: { overview: LgpdOverview; editable: bo
       </div> : <Empty title="Nenhum registro neste filtro" description="Ajuste os filtros ou a busca para visualizar os usuários." />}
     </section>
 
-    {previewOpen && <Modal wide title={policy.title || 'Termo LGPD'} description={`Versão ${policy.version || '1.0'}`} onClose={() => setPreviewOpen(false)}>
+    {previewOpen && <Modal size="xl" title={policy.title || 'Termo LGPD'} description={`Versão ${policy.version || '1.0'}`} bodyLabel="Texto do termo LGPD"
+      indicator={<span className="tile-icon tile-mint"><ShieldCheck size={18} aria-hidden="true" /></span>}
+      onClose={() => setPreviewOpen(false)}>
       <div className="form-body">
         <div className="lgpd-preview-box">
           <div className="lgpd-preview-head">
-            <span className="tile-icon tile-mint"><ShieldCheck size={18} /></span>
             <div>
               <strong>{policy.title || 'Termo de Privacidade e Proteção de Dados (LGPD)'}</strong>
               {(policy.dpoName || policy.dpoEmail) && <small className="muted">
@@ -239,9 +237,6 @@ function LgpdForm({ overview, editable }: { overview: LgpdOverview; editable: bo
             </div>
           </div>
           <div className="lgpd-term-text">{policy.content || 'Nenhum texto de termo informado ainda.'}</div>
-        </div>
-        <div className="form-footer">
-          <Button variant="outline" onClick={() => setPreviewOpen(false)}>Fechar</Button>
         </div>
       </div>
     </Modal>}

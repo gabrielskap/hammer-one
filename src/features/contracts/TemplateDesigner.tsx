@@ -15,7 +15,8 @@ import {
   blankTemplate, clauseHeading, clauseLibrary, documentHtml, kindTitles, newId, parseTemplate, renumberClauses, serializeTemplate,
   starterTemplate, templateIssues, toVariableName, variableCatalog, variableLabel, type TemplateClause, type TemplateDraft,
 } from '../../domain/contractTemplate'
-import { Button, ErrorText, Field, IconButton } from '../../ui/components'
+import { Button, ConfirmDialog, ErrorText, Field, IconButton } from '../../ui/components'
+import { Combobox, Select } from '../../ui/Select'
 import { importContract, renameVariable, sentenceCase, type ImportResult } from '../../domain/contractImport'
 import { ContractDocument, type DocumentSection } from './ContractDocument'
 import { acceptedFiles, ImportFileError, readContractFile } from './importFile'
@@ -61,29 +62,24 @@ function TemplateText({ label, value, onChange, rows = 6, hint, onFocus }: {
   </div>
 }
 
+const variableOptions = variableCatalog.map(item => ({
+  value: item.name, label: item.label, description: item.group, keywords: item.name,
+}))
+
 function VariablePicker({ onPick }: { onPick: (name: string) => void }) {
-  const [custom, setCustom] = useState('')
-  const groups = [...new Set(variableCatalog.map(item => item.group))]
-  const name = toVariableName(custom)
+  const [value, setValue] = useState('')
+  const name = toVariableName(value)
+  const insert = () => { if (name) { onPick(name); setValue('') } }
   return <details className="designer-picker">
     <summary><Braces size={14} /> Inserir campo variável</summary>
     <div className="designer-picker-body">
-      {groups.map(group => <div key={group}>
-        <p>{group}</p>
-        <div className="chip-row">{variableCatalog.filter(item => item.group === group).map(item =>
-          <button key={item.name} type="button" className="chip" title={`{{${item.name}}}`} onClick={() => onPick(item.name)}>{item.label}</button>)}</div>
-      </div>)}
-      <div>
-        <p>Campo personalizado</p>
-        <div className="designer-inline">
-          <input aria-label="Nome do campo personalizado" placeholder="Ex.: número do pedido" maxLength={60} value={custom}
-            onChange={event => setCustom(event.target.value)} onKeyDown={event => {
-              if (event.key === 'Enter' && name) { event.preventDefault(); onPick(name); setCustom('') }
-            }} />
-          <Button variant="outline" disabled={!name} onClick={() => { onPick(name); setCustom('') }}><Plus size={15} /> Inserir</Button>
-        </div>
-        {custom && <small className="designer-hint">{name ? <>Entra como <code>{`{{${name}}}`}</code></> : 'Use letras e números.'}</small>}
+      <div className="designer-inline">
+        <Combobox aria-label="Nome do campo variável" placeholder="Busque ou digite o nome do campo"
+          allowCustomValue maxLength={60} value={value} onValueChange={setValue} options={variableOptions}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); insert() } }} />
+        <Button variant="outline" disabled={!name} onClick={insert}><Plus size={15} /> Inserir</Button>
       </div>
+      {value && <small className="designer-hint">{name ? <>Entra como <code>{`{{${name}}}`}</code></> : 'Use letras e números.'}</small>}
     </div>
   </details>
 }
@@ -97,10 +93,17 @@ function ModuleHeading({ title, where, children }: { title: string; where: strin
 
 /* ----------------------------------------------------------------- módulos --- */
 
-type ModuleProps = { draft: TemplateDraft; change: (patch: Partial<TemplateDraft>) => void; focus: (section: DocumentSection | null) => void }
+type Confirmation = { title: string; description: string; confirm: string; action: () => void }
+type ModuleProps = {
+  draft: TemplateDraft
+  change: (patch: Partial<TemplateDraft>) => void
+  focus: (section: DocumentSection | null) => void
+  requestConfirmation: (confirmation: Confirmation) => void
+}
+type ApplyImport = (result: ImportResult, onApplied: () => void) => void
 
 /** Upload de um contrato de exemplo: o texto vira título, partes, cláusulas e assinaturas do modelo. */
-function ImportBox({ onImport }: { onImport: (result: ImportResult) => boolean }) {
+function ImportBox({ onImport }: { onImport: ApplyImport }) {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [asVariables, setAsVariables] = useState(true)
@@ -114,7 +117,7 @@ function ImportBox({ onImport }: { onImport: (result: ImportResult) => boolean }
     try {
       const { lines, warnings } = await readContractFile(file)
       const result = importContract(lines, { variables: asVariables })
-      if (onImport(result)) setReport({ file: file.name, result, warnings: [...warnings, ...result.warnings] })
+      onImport(result, () => setReport({ file: file.name, result, warnings: [...warnings, ...result.warnings] }))
     } catch (failure) {
       setError(failure instanceof ImportFileError ? failure.message : 'Não foi possível ler o arquivo. Tente outro PDF ou Word.')
     } finally {
@@ -160,7 +163,7 @@ function ImportBox({ onImport }: { onImport: (result: ImportResult) => boolean }
 
 function Identification({ name, kind, setName, setKind, draft, change, isNew, restart, onImport }: ModuleProps & {
   name: string; kind: ContractKind; setName: (value: string) => void; setKind: (value: ContractKind) => void; isNew: boolean
-  restart: (mode: 'starter' | 'blank') => void; onImport: (result: ImportResult) => boolean
+  restart: (mode: 'starter' | 'blank') => void; onImport: ApplyImport
 }) {
   const variables = templateVariables(serializeTemplate(draft))
   return <div className="designer-module">
@@ -169,8 +172,8 @@ function Identification({ name, kind, setName, setKind, draft, change, isNew, re
     <div className="form-grid">
       <Field label="Nome do modelo"><input maxLength={100} value={name} placeholder="Ex.: Prestação de serviços de consultoria"
         onChange={event => setName(event.target.value)} /></Field>
-      <Field label="Tipo"><select value={kind} onChange={event => setKind(event.target.value as ContractKind)}>
-        {Object.entries(contractKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+      <Select label="Tipo" value={kind} onValueChange={nextValue => setKind(nextValue as ContractKind)}
+        options={Object.entries(contractKinds).map(([value, label]) => ({ value, label }))} />
     </div>
     <Field label="Título do documento"><input maxLength={200} value={draft.title} placeholder={kindTitles[kind]}
       onChange={event => change({ title: event.target.value })} /></Field>
@@ -214,7 +217,7 @@ function Parties({ draft, change, focus }: ModuleProps) {
   </div>
 }
 
-function Clauses({ draft, change, focus }: ModuleProps) {
+function Clauses({ draft, change, focus, requestConfirmation }: ModuleProps) {
   const [open, setOpen] = useState<string | null>(draft.clauses[0]?.id ?? null)
   const update = (id: string, patch: Partial<TemplateClause>) =>
     change({ clauses: draft.clauses.map(item => item.id === id ? { ...item, ...patch } : item) })
@@ -254,7 +257,9 @@ function Clauses({ draft, change, focus }: ModuleProps) {
             <IconButton label="Mover para cima" disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></IconButton>
             <IconButton label="Mover para baixo" disabled={index === draft.clauses.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></IconButton>
             <IconButton label="Remover cláusula" onClick={() => {
-              if ((item.text.trim().length < 12 && !item.title) || window.confirm(`Remover “${heading}”?`)) setClauses(draft.clauses.filter(clause => clause.id !== item.id))
+              const action = () => setClauses(draft.clauses.filter(clause => clause.id !== item.id))
+              if (item.text.trim().length < 12 && !item.title) action()
+              else requestConfirmation({ title: 'Remover cláusula?', description: heading, confirm: 'Remover cláusula', action })
             }}><Trash2 size={15} /></IconButton>
           </div>
         </div>
@@ -307,21 +312,27 @@ function Signatures({ draft, change, focus }: ModuleProps) {
 }
 
 /** Troca o nome de um campo no modelo inteiro: os nomes genéricos da importação (campo_2, cpf) viram nomes que dizem algo. */
-function RenameVariable({ name, used, onRename }: { name: string; used: string[]; onRename: (to: string) => void }) {
+function RenameVariable({ name, used, onRename, requestConfirmation }: {
+  name: string; used: string[]; onRename: (to: string) => void; requestConfirmation: ModuleProps['requestConfirmation']
+}) {
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
   const target = toVariableName(value)
   if (!open) return <Button variant="ghost" onClick={() => setOpen(true)}>Renomear</Button>
   const apply = () => {
     if (!target || target === name) return
-    if (used.includes(target) && !window.confirm(`Já existe o campo {{${target}}}. Juntar os dois em um só?`)) return
-    onRename(target)
-    setOpen(false)
-    setValue('')
+    const action = () => { onRename(target); setOpen(false); setValue('') }
+    if (used.includes(target)) {
+      requestConfirmation({
+        title: 'Juntar campos variáveis?', description: `O campo {{${target}}} já existe no modelo.`,
+        confirm: 'Juntar campos', action,
+      })
+    } else action()
   }
   return <div className="designer-inline variable-rename">
-    <input autoFocus list="hammer-variable-catalog" aria-label={`Novo nome para ${variableLabel(name)}`} placeholder="Novo nome" maxLength={60} value={value}
-      onChange={event => setValue(event.target.value)} onKeyDown={event => {
+    <Combobox autoFocus allowCustomValue aria-label={`Novo nome para ${variableLabel(name)}`} placeholder="Novo nome"
+      options={variableOptions.filter(item => !used.includes(item.value))}
+      maxLength={60} value={value} onValueChange={setValue} onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); apply() }
         if (event.key === 'Escape') setOpen(false)
       }} />
@@ -330,7 +341,7 @@ function RenameVariable({ name, used, onRename }: { name: string; used: string[]
   </div>
 }
 
-function Variables({ draft, samples, setSamples, rename }: ModuleProps & {
+function Variables({ draft, samples, setSamples, rename, requestConfirmation }: ModuleProps & {
   samples: Record<string, string>; setSamples: (values: Record<string, string>) => void; rename: (from: string, to: string) => void
 }) {
   const where = (name: string) => {
@@ -350,12 +361,10 @@ function Variables({ draft, samples, setSamples, rename }: ModuleProps & {
     </ModuleHeading>
     {names.length ? <ul className="variable-rows">{names.map(name => <li key={name}>
       <div><strong>{variableLabel(name)}</strong><small><code>{`{{${name}}}`}</code> · {where(name)}</small>
-        <RenameVariable name={name} used={names} onRename={to => rename(name, to)} /></div>
+        <RenameVariable name={name} used={names} onRename={to => rename(name, to)} requestConfirmation={requestConfirmation} /></div>
       <input aria-label={`Exemplo para ${variableLabel(name)}`} placeholder="Valor de exemplo" maxLength={300} value={samples[name] ?? ''}
         onChange={event => setSamples({ ...samples, [name]: event.target.value })} />
     </li>)}</ul> : <p className="designer-hint">Nenhum campo variável. Use “Inserir campo variável” nos textos dos outros módulos.</p>}
-    <datalist id="hammer-variable-catalog">{variableCatalog.filter(item => !names.includes(item.name)).map(item =>
-      <option key={item.name} value={item.name}>{item.label}</option>)}</datalist>
   </div>
 }
 
@@ -369,6 +378,7 @@ export function TemplateDesigner({ template, onClose, onSaved }: { template?: Ed
   const [focus, setFocus] = useState<DocumentSection | null>('titulo')
   const [samples, setSamples] = useState<Record<string, string>>({})
   const [changed, setChanged] = useState(false)
+  const [confirmation, setConfirmation] = useState<Confirmation>()
   const save = useWorkspaceMutation((input: TemplateInput) => apiClient.write(template ? `contracts/templates/${encodeURIComponent(template.id)}` : 'contracts/templates',
     template ? 'PUT' : 'POST', input), [['contracts']])
 
@@ -382,19 +392,28 @@ export function TemplateDesigner({ template, onClose, onSaved }: { template?: Ed
     setChanged(true)
   }
   const restart = (mode: 'starter' | 'blank') => {
-    if (changed || template) if (!window.confirm('Substituir todo o texto do modelo? O que foi escrito aqui será descartado.')) return
-    setDraft(mode === 'starter' ? starterTemplate(kind) : blankTemplate(kind))
-    setChanged(true)
+    const action = () => { setDraft(mode === 'starter' ? starterTemplate(kind) : blankTemplate(kind)); setChanged(true) }
+    if (changed || template) setConfirmation({
+      title: 'Substituir o texto do modelo?', description: 'O texto atual do modelo será descartado.',
+      confirm: 'Substituir texto', action,
+    })
+    else action()
   }
-  const applyImport = (result: ImportResult) => {
-    if ((changed || template) && !window.confirm('Substituir o texto atual do modelo pelo do arquivo importado?')) return false
-    setDraft(result.draft)
-    setSamples(result.samples)
-    if (!template) setKindState(result.kind)
-    if (!name.trim() && result.draft.title) setName(sentenceCase(result.draft.title).slice(0, 100))
-    setChanged(true)
-    setFocus('titulo')
-    return true
+  const applyImport: ApplyImport = (result, onApplied) => {
+    const action = () => {
+      setDraft(result.draft)
+      setSamples(result.samples)
+      if (!template) setKindState(result.kind)
+      if (!name.trim() && result.draft.title) setName(sentenceCase(result.draft.title).slice(0, 100))
+      setChanged(true)
+      setFocus('titulo')
+      onApplied()
+    }
+    if (changed || template) setConfirmation({
+      title: 'Substituir o texto pelo arquivo importado?', description: 'O texto atual do modelo será descartado.',
+      confirm: 'Aplicar importação', action,
+    })
+    else action()
   }
   const rename = (from: string, to: string) => {
     setDraft(current => renameVariable(current, from, to))
@@ -408,8 +427,11 @@ export function TemplateDesigner({ template, onClose, onSaved }: { template?: Ed
   }
   const leave = () => {
     if (save.isPending) return
-    if (changed && !window.confirm('Há alterações não salvas neste modelo. Sair mesmo assim?')) return
-    onClose()
+    if (changed) setConfirmation({
+      title: 'Sair do editor?', description: 'As alterações não salvas neste modelo serão descartadas.',
+      confirm: 'Descartar alterações e sair', action: onClose,
+    })
+    else onClose()
   }
   const submit = () => {
     if (issues.length) return
@@ -456,7 +478,7 @@ export function TemplateDesigner({ template, onClose, onSaved }: { template?: Ed
     partes: !draft.preamble.trim(),
     clausulas: !draft.clauses.some(item => item.text.trim()) || (!draft.numbered && draft.clauses.some(item => !item.title.trim())),
   }
-  const props: ModuleProps = { draft, change, focus: setFocus }
+  const props: ModuleProps = { draft, change, focus: setFocus, requestConfirmation: setConfirmation }
   const variables = templateVariables(body)
 
   return <div className="designer">
@@ -504,5 +526,10 @@ export function TemplateDesigner({ template, onClose, onSaved }: { template?: Ed
         </div>
       </aside>
     </div>
+    {confirmation && <ConfirmDialog title={confirmation.title} description={confirmation.description} confirm={confirmation.confirm}
+      onClose={() => setConfirmation(undefined)} onConfirm={() => {
+        setConfirmation(undefined)
+        confirmation.action()
+      }} />}
   </div>
 }

@@ -3,6 +3,8 @@ import { ArrowDownUp, ArrowUpRight, CalendarClock, CalendarDays, CircleDollarSig
 import { crmStageLabels, crmStages, type Deal } from '../../domain/crm'
 import type { DealStage } from '../../domain/contracts'
 import { Button, Empty, Field, normalize } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
+import { Select } from '../../ui/Select'
 import { amount, displayDate, displayMonth, forecastSignal, money, pipelineMetrics, total } from './crmView'
 
 const stageTabsMedia = window.matchMedia('(width < 1024px)')
@@ -44,11 +46,13 @@ type PipelineProps = {
 function StageSelect({ row, canMove, onMove, moving }: Pick<PipelineProps, 'canMove' | 'onMove' | 'moving'> & { row: Deal }) {
   if (!canMove(row)) return null
   const stage = row.stage
-  return <label className="crm-move"><ArrowDownUp size={13} aria-hidden="true" /><select disabled={moving} value=""
-    aria-label={`Mover ${row.title} de etapa`} onChange={event => onMove(row, event.target.value as DealStage)}>
-    <option value="" disabled>Mover etapa</option>
-    {crmStages.filter(value => value !== stage).map(value => <option key={value} value={value}>{crmStageLabels[value]}</option>)}
-  </select></label>
+  return <div className="crm-move"><ArrowDownUp size={13} aria-hidden="true" /><Select
+    disabled={moving}
+    value=""
+    aria-label={`Mover ${row.title} de etapa`}
+    onValueChange={nextValue => onMove(row, nextValue as DealStage)}
+    placeholder="Mover etapa"
+    options={crmStages.filter(value => value !== stage).map(value => ({ value, label: crmStageLabels[value] }))} /></div>
 }
 
 function Card({ row, ...props }: PipelineProps & { row: Deal }) {
@@ -116,12 +120,19 @@ export function Pipeline(props: PipelineProps) {
       <div className="crm-toolbar">
         <label className="filter-search crm-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Buscar oportunidade ou cliente"
           placeholder="Buscar oportunidade ou cliente" value={filters.search} onChange={event => patch('search', event.target.value)} /></label>
-        <select className="compact-select" aria-label="Filtrar por etapa" value={filters.stage} onChange={event => patch('stage', event.target.value)}>
-          <option value="">Todas as etapas</option>{options.map(stage => <option key={stage} value={stage}>{crmStageLabels[stage]}</option>)}
-        </select>
-        <select className="compact-select" aria-label="Filtrar por responsável" value={filters.owner} onChange={event => patch('owner', event.target.value)}>
-          <option value="">Todos os responsáveis</option>{owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        <Select
+          className="select-compact"
+          aria-label="Filtrar por etapa"
+          value={filters.stage}
+          onValueChange={nextValue => patch('stage', nextValue)}
+          options={[{ value: '', label: 'Todas as etapas' }, ...options.map(stage => ({ value: stage, label: crmStageLabels[stage] }))]} />
+        <Select
+          className="select-compact"
+          aria-label="Filtrar por responsável"
+          value={filters.owner}
+          onValueChange={nextValue => patch('owner', nextValue)}
+          searchable
+          options={[{ value: '', label: 'Todos os responsáveis' }, ...owners.map(([id, name]) => ({ value: id, label: name }))]} />
         <details className="crm-filters">
           <summary><SlidersHorizontal size={16} aria-hidden="true" /> Filtros{rangeCount > 0 && <span className="crm-count">{rangeCount}</span>}</summary>
           <div className="panel crm-filter-popover">
@@ -130,8 +141,8 @@ export function Pipeline(props: PipelineProps) {
               <Field label="Valor máximo (R$)"><input type="number" min="0" step="0.01" value={filters.max} onChange={event => patch('max', event.target.value)} /></Field>
             </div></fieldset>
             <fieldset><legend>Período de previsão</legend><div className="form-grid">
-              <Field label="Previsão a partir de"><input type="date" value={filters.from} onChange={event => patch('from', event.target.value)} /></Field>
-              <Field label="Previsão até"><input type="date" value={filters.to} onChange={event => patch('to', event.target.value)} /></Field>
+              <DatePicker label="Previsão a partir de" value={filters.from} onValueChange={nextDate => patch('from', nextDate)} />
+              <DatePicker label="Previsão até" value={filters.to} onValueChange={nextDate => patch('to', nextDate)} />
             </div></fieldset>
           </div>
         </details>

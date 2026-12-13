@@ -65,7 +65,7 @@ function AuditTable({ rows, onAuthor, onDetail }: {
 }
 
 function AuditDetail({ row, timeZone, origin, onClose }: { row: AuditRow; timeZone: string; origin: string; onClose: () => void }) {
-  return <Modal title="Detalhes do evento" description={row.title} onClose={onClose}>
+  return <Modal placement="right" title="Detalhes do evento" description={row.title} onClose={onClose}>
     <div className="form-body audit-detail">
       <EventSummary row={row} />
       <dl className="audit-detail-facts">

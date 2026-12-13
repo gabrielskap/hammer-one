@@ -61,11 +61,17 @@ export function Approvals() {
         })}</tbody></table></div> : <Empty title={list.selectedId ? 'Solicitação indisponível' : 'Sem solicitações'}
           description={list.selectedId ? 'Confira as solicitações disponíveis na lista de aprovações.' : 'Selecione outro status para consultar a lista.'} />}
     </section>
-    {selected && <Modal title="Analisar solicitação" description={selected.title} onClose={() => { if (!mutation.isPending) setSelected(undefined) }}>
+    {selected && <Modal title="Analisar solicitação" description={selected.title} pending={mutation.isPending} onClose={() => setSelected(undefined)}
+      footer={<>
+        <Button variant="outline" disabled={mutation.isPending} loading={mutation.isPending && mutation.variables === 'returned'}
+          onClick={() => void review('returned')}>Devolver</Button>
+        <Button disabled={mutation.isPending} loading={mutation.isPending && mutation.variables === 'approved'}
+          onClick={() => void review('approved')}>Aprovar</Button>
+      </>}
+    >
       <div className="form-body">
         {selected.description && <p className="request-description">{selected.description}</p>}
         <ErrorText error={mutation.error} />
-        <div className="form-footer"><Button variant="outline" disabled={mutation.isPending} onClick={() => void review('returned')}>Devolver</Button><Button disabled={mutation.isPending} onClick={() => void review('approved')}>Aprovar</Button></div>
       </div>
     </Modal>}
   </div>

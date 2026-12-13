@@ -5,7 +5,9 @@ import { apiClient } from '../../api/http-client'
 import {
   contractTypes, formatCpfDisplay, maskCpfDisplay, maskedPayLabel, type ContractType, type EmployeeInput,
 } from '../../domain/people'
-import { Button, ErrorText, Field, IconButton, Modal } from '../../ui/components'
+import { Button, ErrorText, Field, IconButton, Modal, ModalClose } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
+import { Select } from '../../ui/Select'
 import { currency, peopleKey, workspaceToday, type Employee, type Overview } from './peopleModel'
 
 export function SensitiveText({
@@ -128,44 +130,14 @@ export function EmployeeEditor({
   )
   return (
     <Modal
-      wide
+      size="lg"
       title={employee ? 'Editar cadastro funcional' : 'Nova admissão'}
       description="Dados de vínculo, jornada e remuneração do colaborador."
-      onClose={() => { if (!save.isPending) onClose() }}
-    >
-      <div className="form-body">
-        <div className="form-grid">
-          <Field label="Nome completo"><input autoFocus maxLength={120} value={form.name} onChange={event => set({ name: event.target.value })} /></Field>
-          <Field label="CPF"><input inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={event => set({ cpf: event.target.value })} /></Field>
-          <Field label="Vínculo"><select value={form.contractType} onChange={event => set({ contractType: event.target.value as ContractType })}>
-            {Object.entries(contractTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></Field>
-          {form.contractType === 'pj' && (
-            <Field label="CNPJ da PJ"><input inputMode="numeric" placeholder="00.000.000/0000-00" value={form.pjCnpj} onChange={event => set({ pjCnpj: event.target.value })} /></Field>
-          )}
-          <Field label="Cargo ou função"><input maxLength={80} value={form.role} onChange={event => set({ role: event.target.value })} /></Field>
-          <Field label="Unidade / Setor"><select value={form.unitId} onChange={event => set({ unitId: event.target.value })}>
-            {data.units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-          </select></Field>
-          <Field label="Conta de acesso (opcional)"><select value={form.userId} onChange={event => set({ userId: event.target.value })}>
-            <option value="">Sem conta vinculada</option>
-            {data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-          </select></Field>
-          <Field label={form.contractType === 'clt' ? 'Data de admissão' : 'Início da prestação'}>
-            <input type="date" value={form.admissionDate} onChange={event => set({ admissionDate: event.target.value })} />
-          </Field>
-          <Field label="Jornada semanal (horas)">
-            <input type="number" min={1} max={44} value={form.weeklyHours} onChange={event => set({ weeklyHours: Number(event.target.value) })} />
-          </Field>
-          <Field label={form.contractType === 'clt' ? 'Salário mensal (R$)' : 'Valor mensal da prestação (R$)'}>
-            <input inputMode="decimal" placeholder="0,00" value={form.pay} onChange={event => set({ pay: event.target.value })} />
-          </Field>
-        </div>
-        <ErrorText error={save.error} />
-        <div className="form-footer">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button
-            disabled={save.isPending}
+      pending={save.isPending} onClose={onClose}
+      footer={<>
+        <ModalClose asChild><Button variant="outline" disabled={save.isPending}>Cancelar</Button></ModalClose>
+        <Button
+            loading={save.isPending}
             onClick={() => save.mutate(undefined, {
               onSuccess: () => {
                 onSaved?.(employee ? 'Cadastro funcional atualizado.' : 'Admissão iniciada com checklist de onboarding.')
@@ -175,7 +147,36 @@ export function EmployeeEditor({
           >
             {employee ? 'Salvar alterações' : 'Iniciar admissão'}
           </Button>
+      </>}
+    >
+      <div className="form-body">
+        <div className="form-grid">
+          <Field label="Nome completo" className="form-span"><input autoFocus maxLength={120} value={form.name} onChange={event => set({ name: event.target.value })} /></Field>
+          <Field label="CPF"><input inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={event => set({ cpf: event.target.value })} /></Field>
+          <Select
+            label="Vínculo"
+            value={form.contractType}
+            onValueChange={nextValue => set({ contractType: nextValue as ContractType })}
+            options={Object.entries(contractTypes).map(([value, label]) => ({ value, label }))} />
+          {form.contractType === 'pj' && (
+            <Field label="CNPJ da PJ"><input inputMode="numeric" placeholder="00.000.000/0000-00" value={form.pjCnpj} onChange={event => set({ pjCnpj: event.target.value })} /></Field>
+          )}
+          <Field label="Cargo ou função"><input maxLength={80} value={form.role} onChange={event => set({ role: event.target.value })} /></Field>
+          <Select label="Unidade / Setor" value={form.unitId} onValueChange={nextValue => set({ unitId: nextValue })} searchable
+            options={data.units.map(unit => ({ value: unit.id, label: unit.name }))} />
+          <Select label="Conta de acesso (opcional)" value={form.userId} onValueChange={nextValue => set({ userId: nextValue })}
+            options={[{ value: '', label: 'Sem conta vinculada' }, ...data.users.map(user => ({ value: user.id, label: user.name }))]} />
+          <DatePicker label={form.contractType === 'clt' ? 'Data de admissão' : 'Início da prestação'}
+            value={form.admissionDate}
+            onValueChange={nextDate => set({ admissionDate: nextDate })} />
+          <Field label="Jornada semanal (horas)">
+            <input type="number" min={1} max={44} value={form.weeklyHours} onChange={event => set({ weeklyHours: Number(event.target.value) })} />
+          </Field>
+          <Field label={form.contractType === 'clt' ? 'Salário mensal (R$)' : 'Valor mensal da prestação (R$)'}>
+            <input inputMode="decimal" placeholder="0,00" value={form.pay} onChange={event => set({ pay: event.target.value })} />
+          </Field>
         </div>
+        <ErrorText error={save.error} />
       </div>
     </Modal>
   )
@@ -206,32 +207,12 @@ export function VacationModal({
     <Modal
       title="Lançar férias"
       description={target ? `${target.name} · saldo atual de ${target.vacation?.available ?? 0} dia(s)` : 'Solicitação de período de férias CLT.'}
-      onClose={() => { if (!save.isPending) onClose() }}
-    >
-      <div className="form-body">
-        {!employee && (
-          <Field label="Colaborador CLT">
-            <select value={selectedId} onChange={event => setSelectedId(event.target.value)}>
-              {candidates.map(item => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.vacation?.available ?? 0} dia(s) disponíveis
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <div className="form-grid">
-          <Field label="Início"><input type="date" value={startsOn} onChange={event => setStartsOn(event.target.value)} /></Field>
-          <Field label="Quantidade de dias"><input type="number" min={5} max={30} value={days} onChange={event => setDays(event.target.value)} /></Field>
-        </div>
-        <p className="muted hr-modal-note">
-          Regra CLT: até 3 períodos por ciclo aquisitivo, sendo um com pelo menos 14 dias e os demais com no mínimo 5 dias.
-        </p>
-        <ErrorText error={save.error} />
-        <div className="form-footer">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button
-            disabled={save.isPending || !selectedId || !startsOn}
+      pending={save.isPending} onClose={onClose}
+      footer={<>
+        <ModalClose asChild><Button variant="outline" disabled={save.isPending}>Cancelar</Button></ModalClose>
+        <Button
+            loading={save.isPending}
+            disabled={!selectedId || !startsOn}
             onClick={() => save.mutate(undefined, {
               onSuccess: () => {
                 onSaved?.('Solicitação de férias registrada.')
@@ -241,7 +222,21 @@ export function VacationModal({
           >
             Solicitar férias
           </Button>
+      </>}
+    >
+      <div className="form-body">
+        {!employee && (
+          <Select label="Colaborador CLT" value={selectedId} onValueChange={setSelectedId} searchable
+            options={candidates.map(item => ({ value: item.id, label: `${item.name} · ${item.vacation?.available ?? 0} dia(s) disponíveis ` }))} />
+        )}
+        <div className="form-grid">
+          <DatePicker label="Início" value={startsOn} onValueChange={setStartsOn} />
+          <Field label="Quantidade de dias"><input type="number" min={5} max={30} value={days} onChange={event => setDays(event.target.value)} /></Field>
         </div>
+        <p className="muted hr-modal-note">
+          Regra CLT: até 3 períodos por ciclo aquisitivo, sendo um com pelo menos 14 dias e os demais com no mínimo 5 dias.
+        </p>
+        <ErrorText error={save.error} />
       </div>
     </Modal>
   )
@@ -272,35 +267,13 @@ export function TerminationModal({
     <Modal
       title="Registrar desligamento"
       description={target ? `${target.name} · ${target.role}` : 'Encerramento de vínculo funcional.'}
-      onClose={() => { if (!save.isPending) onClose() }}
-    >
-      <div className="form-body">
-        {!employee && (
-          <Field label="Colaborador ativo">
-            <select value={selectedId} onChange={event => setSelectedId(event.target.value)}>
-              {candidates.map(item => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {contractTypes[item.contractType]} · {item.unitName}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <div className="form-grid">
-          <Field label="Data do desligamento"><input type="date" value={date} onChange={event => setDate(event.target.value)} /></Field>
-          <Field label="Motivo"><input maxLength={200} placeholder="Ex.: Pedido de demissão, fim de contrato…" value={reason} onChange={event => setReason(event.target.value)} /></Field>
-        </div>
-        {target?.userId && (
-          <p className="error-text" role="status">
-            Ao confirmar, a conta de acesso vinculada no Hammer One será desativada imediatamente e todas as sessões abertas serão encerradas.
-          </p>
-        )}
-        <ErrorText error={save.error} />
-        <div className="form-footer">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button
+      pending={save.isPending} onClose={onClose}
+      footer={<>
+        <ModalClose asChild><Button variant="outline" disabled={save.isPending}>Cancelar</Button></ModalClose>
+        <Button
             variant="danger"
-            disabled={save.isPending || !selectedId || reason.trim().length < 3}
+            loading={save.isPending}
+            disabled={!selectedId || reason.trim().length < 3}
             onClick={() => save.mutate(undefined, {
               onSuccess: () => {
                 onSaved?.('Desligamento registrado na auditoria.')
@@ -310,7 +283,23 @@ export function TerminationModal({
           >
             Confirmar desligamento
           </Button>
+      </>}
+    >
+      <div className="form-body">
+        {!employee && (
+          <Select label="Colaborador ativo" value={selectedId} onValueChange={setSelectedId} searchable
+            options={candidates.map(item => ({ value: item.id, label: `${item.name} · ${contractTypes[item.contractType]} · ${item.unitName}` }))} />
+        )}
+        <div className="form-grid">
+          <DatePicker label="Data do desligamento" value={date} onValueChange={setDate} />
+          <Field label="Motivo"><input maxLength={200} placeholder="Ex.: Pedido de demissão, fim de contrato…" value={reason} onChange={event => setReason(event.target.value)} /></Field>
         </div>
+        {target?.userId && (
+          <p className="error-text" role="status">
+            Ao confirmar, a conta de acesso vinculada no Hammer One será desativada imediatamente e todas as sessões abertas serão encerradas.
+          </p>
+        )}
+        <ErrorText error={save.error} />
       </div>
     </Modal>
   )
@@ -348,45 +337,12 @@ export function PjInvoiceModal({
     <Modal
       title="Lançar NF de prestador PJ"
       description="Gera automaticamente uma conta a pagar na categoria de pessoal sujeita às aprovações do Financeiro."
-      onClose={() => { if (!save.isPending) onClose() }}
-    >
-      <div className="form-body">
-        {!employee && (
-          <Field label="Prestador PJ">
-            <select
-              value={selectedId}
-              onChange={event => {
-                const nextId = event.target.value
-                setSelectedId(nextId)
-                const next = candidates.find(item => item.id === nextId)
-                if (next?.pay) setAmount(next.pay)
-              }}
-            >
-              {candidates.map(item => (
-                <option key={item.id} value={item.id}>{item.name} · {item.unitName}</option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <div className="form-grid">
-          <Field label="Competência (AAAA-MM)">
-            <input type="month" value={competence} onChange={event => setCompetence(event.target.value)} />
-          </Field>
-          <Field label="Número da NF">
-            <input maxLength={60} placeholder="Ex.: NF-2026-0142" value={documentRef} onChange={event => setDocumentRef(event.target.value)} />
-          </Field>
-          <Field label="Valor (R$)">
-            <input inputMode="decimal" placeholder={target?.pay ?? '0,00'} value={amount} onChange={event => setAmount(event.target.value)} />
-          </Field>
-          <Field label="Vencimento">
-            <input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} />
-          </Field>
-        </div>
-        <ErrorText error={save.error} />
-        <div className="form-footer">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button
-            disabled={save.isPending || !selectedId || !documentRef.trim() || !amount.trim()}
+      pending={save.isPending} onClose={onClose}
+      footer={<>
+        <ModalClose asChild><Button variant="outline" disabled={save.isPending}>Cancelar</Button></ModalClose>
+        <Button
+            loading={save.isPending}
+            disabled={!selectedId || !documentRef.trim() || !amount.trim()}
             onClick={() => save.mutate(undefined, {
               onSuccess: () => {
                 onSaved?.('NF PJ lançada e enviada como conta a pagar no Financeiro.')
@@ -396,7 +352,29 @@ export function PjInvoiceModal({
           >
             Lançar NF do mês
           </Button>
+      </>}
+    >
+      <div className="form-body">
+        {!employee && (
+          <Select label="Prestador PJ" value={selectedId} onValueChange={nextValue => {
+                const nextId = nextValue
+                setSelectedId(nextId)
+                const next = candidates.find(item => item.id === nextId)
+                if (next?.pay) setAmount(next.pay)
+              }} searchable
+            options={candidates.map(item => ({ value: item.id, label: `${item.name} · ${item.unitName}` }))} />
+        )}
+        <div className="form-grid">
+          <DatePicker label="Competência (AAAA-MM)" granularity="month" value={competence} onValueChange={setCompetence} />
+          <Field label="Número da NF">
+            <input maxLength={60} placeholder="Ex.: NF-2026-0142" value={documentRef} onChange={event => setDocumentRef(event.target.value)} />
+          </Field>
+          <Field label="Valor (R$)">
+            <input inputMode="decimal" placeholder={target?.pay ?? '0,00'} value={amount} onChange={event => setAmount(event.target.value)} />
+          </Field>
+          <DatePicker label="Vencimento" value={dueDate} onValueChange={setDueDate} />
         </div>
+        <ErrorText error={save.error} />
       </div>
     </Modal>
   )

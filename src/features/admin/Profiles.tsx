@@ -5,7 +5,7 @@ import { api, useWorkspaceMutation } from '../../api/client'
 import { useApp } from '../../app/context'
 import type { Profile } from '../../domain/model'
 import { adminProfileId } from '../../domain/authorization'
-import { Badge, Button, ErrorText, IconButton, Modal, Notice, PageHeading } from '../../ui/components'
+import { Badge, Button, ConfirmDialog, IconButton, Modal, Notice, PageHeading } from '../../ui/components'
 import { Preview } from './ProfilePreview'
 import { DirectoryTable } from './Table'
 
@@ -45,10 +45,10 @@ export function Profiles() {
           </>}
         </div></td>
       </>} />
-    {simulated && <Modal title="Prévia de acesso" description={simulated.name} onClose={() => setSimulated(undefined)} wide><div className="form-body"><Preview profile={simulated} /></div></Modal>}
-    {change && <Modal title={change.active ? 'Desativar perfil?' : 'Reativar perfil?'} description={change.name} onClose={() => { if (!mutation.isPending) setChange(undefined) }}>
-      <div className="form-body"><p>{change.active ? 'As regras deste perfil deixarão de conceder acesso. Os vínculos permanecerão cadastrados.' : 'As regras válidas deste perfil voltarão a conceder acesso.'}</p>
-        <ErrorText error={mutation.error} /><Button variant={change.active ? 'danger' : 'primary'} disabled={mutation.isPending} onClick={() => void changeStatus(change)}>{change.active ? 'Desativar perfil' : 'Reativar perfil'}</Button></div>
-    </Modal>}
+    {simulated && <Modal title="Prévia de acesso" description={simulated.name} onClose={() => setSimulated(undefined)} size="xl"><div className="form-body"><Preview profile={simulated} /></div></Modal>}
+    {change && <ConfirmDialog title={change.active ? 'Desativar perfil?' : 'Reativar perfil?'} description={change.name}
+      message={change.active ? 'As regras deste perfil deixarão de conceder acesso. Os vínculos permanecerão cadastrados.' : 'As regras válidas deste perfil voltarão a conceder acesso.'}
+      confirm={change.active ? 'Desativar perfil' : 'Reativar perfil'} destructive={change.active}
+      pending={mutation.isPending} error={mutation.error} onClose={() => setChange(undefined)} onConfirm={() => void changeStatus(change)} />}
   </div>
 }

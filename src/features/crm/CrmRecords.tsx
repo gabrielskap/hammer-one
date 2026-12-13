@@ -3,6 +3,7 @@ import { ArrowUpRight, Building2, CalendarDays, FileText, Search } from 'lucide-
 import { Link } from 'react-router-dom'
 import { crmStages, crmStageLabels, proposalStatuses, type Client, type CrmEntry, type Deal } from '../../domain/crm'
 import { Badge, Empty, normalize } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { PipelineMetrics } from './Pipeline'
 import { amount, displayDate, displayMonth, money, monthOf, pipelineMetrics, total } from './crmView'
 
@@ -80,9 +81,12 @@ export function EntryList({ entries, agenda, relationship, onOpen }: {
   return <>
     <div className="crm-toolbar">
       <SearchRecords label={agenda ? 'Buscar atividade' : 'Buscar proposta'} query={query} onChange={setQuery} />
-      {agenda && <select className="compact-select" aria-label="Situação da atividade" value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="pending">Pendentes</option><option value="done">Concluídas</option><option value="all">Todas</option>
-      </select>}
+      {agenda && <Select
+        className="select-compact"
+        aria-label="Situação da atividade"
+        value={status}
+        onValueChange={setStatus}
+        options={[{ value: 'pending', label: 'Pendentes' }, { value: 'done', label: 'Concluídas' }, { value: 'all', label: 'Todas' }]} />}
     </div>
     {rows.length ? <ul className="panel crm-directory">{rows.map(row => <li key={row.id}>
       <button type="button" onClick={() => onOpen(row)}>

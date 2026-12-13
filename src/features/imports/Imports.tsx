@@ -5,6 +5,7 @@ import { apiClient } from '../../api/http-client'
 import { importLimits, type ImportBatchInput } from '../../domain/imports'
 import { orgTypes, parentTypes, type WorkspaceState } from '../../domain/model'
 import { Badge, Button, Empty, ErrorText, Field, Notice, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import {
   emptyImportSource, importFields, importStatuses, previewImport,
   type ImportField, type ImportPreview, type ImportSource, type ImportStatus, type ImportSummary,
@@ -176,9 +177,8 @@ export function Imports() {
         <fieldset className="form-body import-file" disabled={saving || loadingFile}>
           <legend className="sr-only">Arquivo local</legend>
           <p className="muted">Use um CSV ou JSON em UTF-8 com até 500 registros e 1 MB.</p>
-          <Field label="Separador CSV"><select value={delimiter} onChange={event => setDelimiter(event.target.value as CsvDelimiter)}>
-            <option value=";">Ponto e vírgula</option><option value=",">Vírgula</option><option value={'\t'}>Tabulação</option>
-          </select></Field>
+          <Select label="Separador CSV" value={delimiter} onValueChange={nextValue => setDelimiter(nextValue as CsvDelimiter)}
+            options={[{ value: ';', label: 'Ponto e vírgula' }, { value: ',', label: 'Vírgula' }, { value: '\t', label: 'Tabulação' }]} />
           <Field label="Abrir CSV ou JSON"><input type="file" accept=".csv,.json" onChange={event => {
             const file = event.target.files?.[0]
             event.target.value = ''
@@ -195,38 +195,45 @@ export function Imports() {
           <h2 id="import-mapping-title">Mapear colunas</h2>
           <p>Relacione as colunas da origem aos campos do destino.</p>
         </div></div>
-        <form onSubmit={generatePreview}>
+        <form noValidate onSubmit={generatePreview}>
           <fieldset className="form-body" disabled={saving || loadingFile}>
             <legend className="sr-only">Campos de destino</legend>
             <>
-              <Field label="Destino"><select value={destination} onChange={event => {
-                setDestination(event.target.value as ImportBatchInput['destination'])
+              <Select label="Destino" value={destination} onValueChange={nextValue => {
+                setDestination(nextValue as ImportBatchInput['destination'])
                 setPreview(undefined)
-              }}>
-                {canImportUnits && <option value="units">Unidades organizacionais</option>}
-                <option value="services">Catálogo de serviços</option>
-              </select></Field>
+              }} searchable
+                options={[
+                  ...(canImportUnits ? [{ value: 'units', label: 'Unidades organizacionais' }] : []),
+                  { value: 'services', label: 'Catálogo de serviços' },
+                ]} />
               {destination === 'units' && <div className="form-grid">
-                <Field label="Tipo de unidade"><select value={unitType} onChange={event => {
-                  setUnitType(event.target.value as typeof unitType)
+                <Select label="Tipo de unidade" value={unitType} onValueChange={nextValue => {
+                  setUnitType(nextValue as typeof unitType)
                   setParentId('')
                   setPreview(undefined)
-                }}>{(['branch', 'department', 'costCenter', 'position', 'team'] as const).map(type =>
-                  <option key={type} value={type}>{orgTypes[type]}</option>)}</select></Field>
-                <Field label="Unidade superior"><select value={parentId} onChange={event => {
-                  setParentId(event.target.value)
+                }}
+                  options={(['branch', 'department', 'costCenter', 'position', 'team'] as const).map(type =>
+ ({ value: type, label: orgTypes[type] }))} />
+                <Select label="Unidade superior" value={parentId} onValueChange={nextValue => {
+                  setParentId(nextValue)
                   setPreview(undefined)
-                }}><option value="">Selecione</option>{parents.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></Field>
+                }} searchable
+                  options={[{ value: '', label: 'Selecione' }, ...parents.map(unit => ({ value: unit.id, label: unit.name }))]} />
               </div>}
             </>
             <div className="form-grid">
-              {source.id === 'local-file' && importFields.map(field => <Field key={field.id} label={`${field.label}${field.required ? ' (obrigatório)' : ' (opcional)'}`}>
-                <select value={mapping[field.id]} onChange={event => changeMapping(field.id, event.target.value)}
-                  aria-required={field.required || undefined}>
-                  <option value="">{field.required ? 'Selecione uma coluna' : 'Ignorar campo'}</option>
-                  {source.columns.map(column => <option value={column} key={column}>{column}</option>)}
-                </select>
-              </Field>)}
+              {source.id === 'local-file' && importFields.map(field => <Select
+                key={field.id}
+                label={`${field.label}${field.required ? ' (obrigatório)' : ' (opcional)'}`}
+                value={mapping[field.id]}
+                onValueChange={nextValue => changeMapping(field.id, nextValue)}
+                required={field.required || undefined}
+                searchable
+                options={[
+                  { value: '', label: field.required ? 'Selecione uma coluna' : 'Ignorar campo' },
+                  ...source.columns.map(column => ({ value: column, label: column })),
+                ]} />)}
             </div>
             <ErrorText error={mappingError} />
             <div><Button type="submit" disabled={source.id !== 'local-file' || !targetSupported}>Gerar prévia</Button></div>

@@ -2,6 +2,7 @@ import { Download, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../../app/context'
 import { Badge, Button, Empty, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { filterReport, getReports, reportCsv } from './reportData'
 import type { Report } from './reportData'
 import { Records } from '../records/Records'
@@ -46,10 +47,12 @@ function ReportView({ report, canExport }: { report: Report; canExport: boolean 
           <Search size={16} />
           <input type="search" aria-label="Buscar registros" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar registros…" />
         </label>
-        <select className="compact-select" aria-label="Status do relatório" value={status} onChange={event => setStatus(event.target.value)}>
-          <option value="all">Todos os status</option>
-          {statuses.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
-        </select>
+        <Select
+          className="select-compact"
+          aria-label="Status do relatório"
+          value={status}
+          onValueChange={setStatus}
+          options={[{ value: 'all', label: 'Todos os status' }, ...statuses.map(([key, label]) => ({ value: key, label }))]} />
         <span className="report-count" role="status">{rows.length} {rows.length === 1 ? 'registro exibido' : 'registros exibidos'}</span>
       </div>
       {rows.length ? (

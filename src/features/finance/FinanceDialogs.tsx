@@ -1,4 +1,3 @@
-import * as Dialog from '@radix-ui/react-dialog'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   ArrowDownLeft, ArrowUpRight, Check, ChevronDown, Eye, ListChecks, MoreHorizontal, Pencil, Trash2, X,
@@ -12,7 +11,9 @@ import {
   approvalStatuses, bankAccountInputSchema, categoryInputSchema, financeTitleInputSchema, secondApprovalCents,
   titleKinds, titleStatuses, type FinanceOverview, type FinanceTitleInput, type TitleKind,
 } from '../../domain/finance-titles'
-import { Badge, Button, ErrorText, Field, FormFooter, IconButton, Modal } from '../../ui/components'
+import { Badge, Button, ErrorText, Field, FormFooter, IconButton, Modal, ModalClose } from '../../ui/components'
+import { DatePicker, FormDatePicker } from '../../ui/DatePicker'
+import { FormSelect, Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 import {
   brl, daysOverdue, financeOverviewKey, installmentState, titleInstallmentSummary,
@@ -39,7 +40,7 @@ export function TitleEditorModal({
   const firstDueDate = sortedInstallments[0]?.dueDate ?? today
   const fromPurchase = Boolean(title?.purchaseId)
 
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<z.input<typeof financeTitleInputSchema>, unknown, FinanceTitleInput>({
+  const { control, register, handleSubmit, watch, formState: { errors } } = useForm<z.input<typeof financeTitleInputSchema>, unknown, FinanceTitleInput>({
     resolver: zodResolver(financeTitleInputSchema),
     defaultValues: title
       ? {
@@ -79,67 +80,48 @@ export function TitleEditorModal({
 
   return (
     <Modal
-      wide
+      size="lg"
       title={isEditing ? 'Editar título' : 'Novo título'}
       description={
         isEditing
           ? 'Alterações de valor, tipo ou parcelamento em títulos já aprovados reiniciam o ciclo de alçadas.'
           : `Contas a pagar acima de ${brl(secondApprovalCents / 100)} exigem duas aprovações.`
       }
-      onClose={() => { if (!save.isPending) onClose() }}
-    >
-      <form
-        className="form-body"
-        noValidate
-        onSubmit={handleSubmit(input =>
+      pending={save.isPending} onClose={onClose}
+      form={{ noValidate: true, onSubmit: handleSubmit(input =>
           save.mutate(input, {
             onSuccess: () => {
               onSaved?.(isEditing ? 'Título atualizado.' : 'Título cadastrado.')
               onClose()
             },
           }),
-        )}
-      >
+        ) }}
+      footer={<FormFooter pending={save.isPending} submit={isEditing ? 'Salvar alterações' : 'Cadastrar título'} />}
+    >
+      <div className="form-body">
         <div className="form-grid">
-          <Field label="Tipo">
-            <select disabled={fromPurchase} {...register('kind')}>
-              {Object.entries(titleKinds).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Contraparte" error={errors.counterparty?.message}>
+          <Field label="Contraparte" className="form-span" error={errors.counterparty?.message}>
             <input autoFocus maxLength={120} placeholder="Fornecedor, cliente ou prestador" {...register('counterparty')} />
           </Field>
-          <Field label="Categoria" error={errors.categoryId?.message}>
-            <select {...register('categoryId')}>
-              <option value="">Selecione</option>
-              {data.categories
+          <FormSelect label="Tipo" disabled={fromPurchase} control={control} name="kind"
+            options={Object.entries(titleKinds).map(([value, label]) => ({ value, label }))} />
+          <FormSelect label="Categoria" error={errors.categoryId?.message} control={control} name="categoryId" searchable
+            options={[
+              { value: '', label: 'Selecione' },
+              ...data.categories
                 .filter(item => item.active && (item.kind === 'income') === (selectedKind === 'receivable'))
-                .map(item => (
-                  <option key={item.id} value={item.id}>{item.code} · {item.name}</option>
-                ))}
-            </select>
-          </Field>
-          <Field label="Centro de custo ou unidade" error={errors.unitId?.message}>
-            <select {...register('unitId')}>
-              {data.units.map(unit => (
-                <option key={unit.id} value={unit.id}>{unit.name}</option>
-              ))}
-            </select>
-          </Field>
+                .map(item => ({ value: item.id, label: `${item.code} · ${item.name}` })),
+            ]} />
+          <FormSelect label="Centro de custo ou unidade" error={errors.unitId?.message} control={control} name="unitId" searchable
+            options={data.units.map(unit => ({ value: unit.id, label: unit.name }))} />
           <Field label="Valor total (R$)" error={errors.total?.message}>
             <input inputMode="decimal" readOnly={fromPurchase} placeholder="0,00" {...register('total')} />
           </Field>
           <Field label="Documento (NF, boleto)" error={errors.documentRef?.message}>
             <input maxLength={60} {...register('documentRef')} />
           </Field>
-          <Field label="Emissão" error={errors.issueDate?.message}>
-            <input type="date" {...register('issueDate')} />
-          </Field>
-          <Field label="Primeiro vencimento" error={errors.firstDueDate?.message}>
-            <input type="date" {...register('firstDueDate')} />
-          </Field>
+          <FormDatePicker label="Emissão" error={errors.issueDate?.message} control={control} name="issueDate" />
+          <FormDatePicker label="Primeiro vencimento" error={errors.firstDueDate?.message} control={control} name="firstDueDate" />
           <Field label="Parcelas mensais" error={errors.installments?.message}>
             <input type="number" min={1} max={60} {...register('installments')} />
           </Field>
@@ -153,8 +135,7 @@ export function TitleEditorModal({
           <textarea rows={2} maxLength={600} {...register('description')} />
         </Field>
         <ErrorText error={save.error} />
-        <FormFooter onClose={onClose} pending={save.isPending} submit={isEditing ? 'Salvar alterações' : 'Cadastrar título'} />
-      </form>
+      </div>
     </Modal>
   )
 }
@@ -200,41 +181,12 @@ export function SettleInstallmentDialog({
     <Modal
       title="Baixar parcela"
       description={`${title ? `${title.counterparty} · ` : ''}Parcela ${activeInstallment.number} · ${brl(activeInstallment.amount)} · vence ${dateLabel(activeInstallment.dueDate)}`}
-      onClose={() => { if (!settle.isPending) onClose() }}
-    >
-      <div className="form-body">
-        {!statement && openInstallments.length > 1 && (
-          <Field label="Parcela em aberto">
-            <select value={activeInstallment.id} onChange={event => setSelectedInstallmentId(event.target.value)}>
-              {openInstallments.map(item => (
-                <option key={item.id} value={item.id}>
-                  {item.number}ª parcela · vence {dateLabel(item.dueDate)} · {brl(item.amount)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        {accounts.length ? (
-          <div className="form-grid">
-            <Field label="Conta bancária">
-              <select value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}>
-                {accounts.map(item => (
-                  <option key={item.id} value={item.id}>{item.name} · {item.bank}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Data do pagamento">
-              <input type="date" value={paidOn} onChange={event => setPaidOn(event.target.value)} />
-            </Field>
-          </div>
-        ) : (
-          <p className="muted">Cadastre uma conta bancária em Conciliação bancária antes de baixar parcelas.</p>
-        )}
-        <ErrorText error={settle.error} />
-        <div className="form-footer">
-          <Button variant="outline" onClick={onClose} disabled={settle.isPending}>Cancelar</Button>
-          <Button
-            disabled={!bankAccountId || settle.isPending}
+      pending={settle.isPending} onClose={onClose}
+      footer={<>
+        <ModalClose asChild><Button variant="outline" disabled={settle.isPending}>Cancelar</Button></ModalClose>
+        <Button
+            loading={settle.isPending}
+            disabled={!bankAccountId}
             onClick={() =>
               settle.mutate(undefined, {
                 onSuccess: () => {
@@ -246,7 +198,26 @@ export function SettleInstallmentDialog({
           >
             {settle.isPending ? 'Confirmando…' : 'Confirmar baixa'}
           </Button>
-        </div>
+      </>}
+    >
+      <div className="form-body">
+        {!statement && openInstallments.length > 1 && (
+          <Select
+            label="Parcela em aberto"
+            value={activeInstallment.id}
+            onValueChange={setSelectedInstallmentId}
+            options={openInstallments.map(item => ({ value: item.id, label: `${item.number}ª parcela · vence ${dateLabel(item.dueDate)} · ${brl(item.amount)}` }))} />
+        )}
+        {accounts.length ? (
+          <div className="form-grid">
+            <Select label="Conta bancária" value={bankAccountId} onValueChange={setBankAccountId}
+              options={accounts.map(item => ({ value: item.id, label: `${item.name} · ${item.bank}` }))} />
+            <DatePicker label="Data do pagamento" value={paidOn} onValueChange={setPaidOn} />
+          </div>
+        ) : (
+          <p className="muted">Cadastre uma conta bancária em Conciliação bancária antes de baixar parcelas.</p>
+        )}
+        <ErrorText error={settle.error} />
       </div>
     </Modal>
   )
@@ -366,171 +337,134 @@ export function TitleDetailDrawer({
   const isReceivable = title.kind === 'receivable'
 
   return (
-    <Dialog.Root open onOpenChange={open => { if (!open) onClose() }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="modal-overlay" />
-        <Dialog.Content className="fin-drawer" aria-label={`Detalhes de ${title.counterparty}`}>
-          <div className="fin-drawer-head">
-            <div className="fin-drawer-identity">
-              <span className={`fin-dir-icon ${isReceivable ? 'fin-dir-in' : 'fin-dir-out'}`} aria-hidden="true">
-                {isReceivable ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}
-              </span>
-              <div>
-                <Dialog.Title>{title.counterparty}</Dialog.Title>
-                <Dialog.Description>
-                  {titleKinds[title.kind]} · {title.categoryName} · {title.unitName}
-                </Dialog.Description>
-                <div className="fin-drawer-badges">
-                  <Badge tone={isReceivable ? 'green' : 'amber'}>
-                    {isReceivable ? 'Entrada (Receber)' : 'Saída (Pagar)'}
-                  </Badge>
-                  <Badge
-                    tone={
-                      title.approval === 'approved'
-                        ? 'green'
-                        : title.approval === 'notRequired'
-                          ? 'blue'
-                          : title.approval === 'rejected'
-                            ? 'danger'
-                            : 'amber'
-                    }
-                  >
-                    {approvalStatuses[title.approval]}
-                  </Badge>
-                  {summary.hasOverdue && <Badge tone="danger">{summary.overdueInstallments.length} vencida(s)</Badge>}
-                </div>
-              </div>
+    <Modal placement="right" onClose={onClose}
+      title={title.counterparty}
+      description={`${titleKinds[title.kind]} · ${title.categoryName} · ${title.unitName}`}
+      indicator={<span className={`fin-dir-icon ${isReceivable ? 'fin-dir-in' : 'fin-dir-out'}`} aria-hidden="true">
+        {isReceivable ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}
+      </span>}
+      badges={<>
+        <Badge tone={isReceivable ? 'green' : 'amber'}>{isReceivable ? 'Entrada (Receber)' : 'Saída (Pagar)'}</Badge>
+        <Badge tone={title.approval === 'approved' ? 'green' : title.approval === 'notRequired' ? 'blue' : title.approval === 'rejected' ? 'danger' : 'amber'}>
+          {approvalStatuses[title.approval]}
+        </Badge>
+        {summary.hasOverdue && <Badge tone="danger">{summary.overdueInstallments.length} vencida(s)</Badge>}
+      </>}
+      footer={<>
+        <ModalClose asChild><Button variant="outline">Fechar</Button></ModalClose>
+        {title.status === 'open' && title.canUpdate && <>
+          <Button variant="outline" onClick={() => onEdit(title)}><Pencil size={14} /> Editar</Button>
+          <Button variant="danger" onClick={() => onCancel(title)}><Trash2 size={14} /> Cancelar título</Button>
+        </>}
+      </>}
+    >
+      <div className="fin-drawer-body">
+        <section className="fin-drawer-section" aria-label="Resumo financeiro">
+          <h3>Resumo do título</h3>
+          <dl className="fin-kv-grid">
+            <div>
+              <dt>Valor total</dt>
+              <dd>{brl(title.total)}</dd>
             </div>
-            <Dialog.Close asChild>
-              <IconButton label="Fechar detalhes"><X size={19} /></IconButton>
-            </Dialog.Close>
-          </div>
+            <div>
+              <dt>Saldo em aberto</dt>
+              <dd>{brl(summary.openAmount)} · {titleStatuses[title.status]}</dd>
+            </div>
+            <div>
+              <dt>Centro de custo</dt>
+              <dd>{title.unitName}</dd>
+            </div>
+            <div>
+              <dt>Categoria</dt>
+              <dd>{title.categoryName}</dd>
+            </div>
+            <div>
+              <dt>Documento</dt>
+              <dd>{title.documentRef || 'Não informado'}</dd>
+            </div>
+            <div>
+              <dt>Emissão / Cadastro</dt>
+              <dd>{dateLabel(title.issueDate)} · {title.createdByName}</dd>
+            </div>
+          </dl>
+          {title.description && <div className="fin-description-box">{title.description}</div>}
+        </section>
 
-          <div className="fin-drawer-body">
-            <section className="fin-drawer-section" aria-label="Resumo financeiro">
-              <h3>Resumo do título</h3>
-              <dl className="fin-kv-grid">
-                <div>
-                  <dt>Valor total</dt>
-                  <dd>{brl(title.total)}</dd>
-                </div>
-                <div>
-                  <dt>Saldo em aberto</dt>
-                  <dd>{brl(summary.openAmount)} · {titleStatuses[title.status]}</dd>
-                </div>
-                <div>
-                  <dt>Centro de custo</dt>
-                  <dd>{title.unitName}</dd>
-                </div>
-                <div>
-                  <dt>Categoria</dt>
-                  <dd>{title.categoryName}</dd>
-                </div>
-                <div>
-                  <dt>Documento</dt>
-                  <dd>{title.documentRef || 'Não informado'}</dd>
-                </div>
-                <div>
-                  <dt>Emissão / Cadastro</dt>
-                  <dd>{dateLabel(title.issueDate)} · {title.createdByName}</dd>
-                </div>
-              </dl>
-              {title.description && <div className="fin-description-box">{title.description}</div>}
-            </section>
-
-            <section className="fin-drawer-section" aria-label="Aprovação e segregação">
-              <h3>Aprovação ({title.approvals.length}/{title.requiredApprovals})</h3>
-              {title.approvals.length > 0 ? (
-                <ul className="fin-installment-list">
-                  {title.approvals.map(item => (
-                    <li key={item.approverId} className="fin-installment-item">
-                      <span><strong>{item.approverName}</strong></span>
-                      <Badge tone={item.decision === 'approved' ? 'green' : 'danger'}>
-                        {item.decision === 'approved' ? 'Aprovado' : 'Reprovado'}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  {title.requiredApprovals === 0
-                    ? 'Contas a receber não exigem aprovação prévia.'
-                    : 'Nenhuma decisão registrada ainda.'}
-                </p>
-              )}
-              {title.approval === 'pending' && !title.canApprove && title.status !== 'cancelled' && (
-                <p className="fin-segregation-note">
-                  Segregação de funções: quem cadastrou o título não aprova e alçadas acima de {brl(secondApprovalCents / 100)} exigem dois aprovadores distintos.
-                </p>
-              )}
-              {title.canApprove && title.status !== 'cancelled' && (
-                <div className="row-actions">
-                  <Button
-                    variant="outline"
-                    className="fin-btn-xs fin-btn-approve"
-                    disabled={deciding}
-                    onClick={() => onApprove(title)}
-                  >
-                    <Check size={14} /> Aprovar título
-                  </Button>
-                  <Button variant="ghost" className="fin-btn-xs" disabled={deciding} onClick={() => onReject(title)}>
-                    <X size={14} /> Reprovar
-                  </Button>
-                </div>
-              )}
-            </section>
-
-            <section className="fin-drawer-section" aria-label="Parcelas do título">
-              <h3>Parcelas ({title.installments.length})</h3>
-              <ul className="fin-installment-list">
-                {summary.sorted.map(item => {
-                  const state = installmentState(item, title.status, today)
-                  const bank = item.bankAccountId ? bankMap.get(item.bankAccountId) : undefined
-                  return (
-                    <li key={item.id} className="fin-installment-item">
-                      <div className="fin-installment-item-info">
-                        <strong>{item.number}ª</strong>
-                        <span>{dateLabel(item.dueDate)}</span>
-                        {state === 'paid' && <Badge tone="green">Paga em {dateLabel(item.paidOn!)}</Badge>}
-                        {state === 'overdue' && <Badge tone="danger">Vencida há {daysOverdue(item.dueDate, today)}d</Badge>}
-                        {state === 'due_today' && <Badge tone="amber">Vence hoje</Badge>}
-                        {state === 'upcoming' && <Badge tone="neutral">A vencer</Badge>}
-                        {state === 'cancelled' && <Badge tone="neutral">Cancelada</Badge>}
-                        {bank && <small className="muted">{bank.name}</small>}
-                      </div>
-                      <div className="fin-installment-item-actions">
-                        <strong>{brl(item.amount)}</strong>
-                        {!item.paidOn && summary.canSettleNow && (
-                          <Button variant="outline" className="fin-btn-xs" onClick={() => onSettle(title, item)}>
-                            Baixar
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          </div>
-
-          <div className="fin-drawer-footer">
+        <section className="fin-drawer-section" aria-label="Aprovação e segregação">
+          <h3>Aprovação ({title.approvals.length}/{title.requiredApprovals})</h3>
+          {title.approvals.length > 0 ? (
+            <ul className="fin-installment-list">
+              {title.approvals.map(item => (
+                <li key={item.approverId} className="fin-installment-item">
+                  <span><strong>{item.approverName}</strong></span>
+                  <Badge tone={item.decision === 'approved' ? 'green' : 'danger'}>
+                    {item.decision === 'approved' ? 'Aprovado' : 'Reprovado'}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">
+              {title.requiredApprovals === 0
+                ? 'Contas a receber não exigem aprovação prévia.'
+                : 'Nenhuma decisão registrada ainda.'}
+            </p>
+          )}
+          {title.approval === 'pending' && !title.canApprove && title.status !== 'cancelled' && (
+            <p className="fin-segregation-note">
+              Segregação de funções: quem cadastrou o título não aprova e alçadas acima de {brl(secondApprovalCents / 100)} exigem dois aprovadores distintos.
+            </p>
+          )}
+          {title.canApprove && title.status !== 'cancelled' && (
             <div className="row-actions">
-              {title.status === 'open' && title.canUpdate && (
-                <>
-                  <Button variant="outline" className="fin-btn-xs" onClick={() => onEdit(title)}>
-                    <Pencil size={14} /> Editar
-                  </Button>
-                  <Button variant="danger" className="fin-btn-xs" onClick={() => onCancel(title)}>
-                    <Trash2 size={14} /> Cancelar título
-                  </Button>
-                </>
-              )}
+              <Button
+                variant="outline"
+                className="fin-btn-xs fin-btn-approve"
+                disabled={deciding}
+                onClick={() => onApprove(title)}
+              >
+                <Check size={14} /> Aprovar título
+              </Button>
+              <Button variant="ghost" className="fin-btn-xs" disabled={deciding} onClick={() => onReject(title)}>
+                <X size={14} /> Reprovar
+              </Button>
             </div>
-            <Button variant="outline" onClick={onClose}>Fechar</Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          )}
+        </section>
+
+        <section className="fin-drawer-section" aria-label="Parcelas do título">
+          <h3>Parcelas ({title.installments.length})</h3>
+          <ul className="fin-installment-list">
+            {summary.sorted.map(item => {
+              const state = installmentState(item, title.status, today)
+              const bank = item.bankAccountId ? bankMap.get(item.bankAccountId) : undefined
+              return (
+                <li key={item.id} className="fin-installment-item">
+                  <div className="fin-installment-item-info">
+                    <strong>{item.number}ª</strong>
+                    <span>{dateLabel(item.dueDate)}</span>
+                    {state === 'paid' && <Badge tone="green">Paga em {dateLabel(item.paidOn!)}</Badge>}
+                    {state === 'overdue' && <Badge tone="danger">Vencida há {daysOverdue(item.dueDate, today)}d</Badge>}
+                    {state === 'due_today' && <Badge tone="amber">Vence hoje</Badge>}
+                    {state === 'upcoming' && <Badge tone="neutral">A vencer</Badge>}
+                    {state === 'cancelled' && <Badge tone="neutral">Cancelada</Badge>}
+                    {bank && <small className="muted">{bank.name}</small>}
+                  </div>
+                  <div className="fin-installment-item-actions">
+                    <strong>{brl(item.amount)}</strong>
+                    {!item.paidOn && summary.canSettleNow && (
+                      <Button variant="outline" className="fin-btn-xs" onClick={() => onSettle(title, item)}>
+                        Baixar
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      </div>
+    </Modal>
   )
 }
 
@@ -541,7 +475,7 @@ export function CategoryEditorModal({
   onClose: () => void
   onSaved?: (message: string) => void
 }) {
-  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof categoryInputSchema>>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof categoryInputSchema>>({
     resolver: zodResolver(categoryInputSchema),
     defaultValues: { code: '', name: '', kind: 'expense' },
   })
@@ -551,36 +485,30 @@ export function CategoryEditorModal({
   )
 
   return (
-    <Modal title="Nova categoria financeira" description="Classificação usada nos lançamentos e relatórios de centro de custo." onClose={() => { if (!save.isPending) onClose() }}>
-      <form
-        className="form-body"
-        noValidate
-        onSubmit={handleSubmit(input =>
+    <Modal title="Nova categoria financeira" description="Classificação usada nos lançamentos e relatórios de centro de custo." pending={save.isPending} onClose={onClose}
+      form={{ noValidate: true, onSubmit: handleSubmit(input =>
           save.mutate(input, {
             onSuccess: () => {
               onSaved?.(`Categoria ${input.code} · ${input.name} cadastrada.`)
               onClose()
             },
           }),
-        )}
-      >
+        ) }}
+      footer={<FormFooter pending={save.isPending} submit="Cadastrar categoria" />}
+    >
+      <div className="form-body">
         <div className="form-grid">
           <Field label="Código" error={errors.code?.message}>
             <input autoFocus maxLength={20} placeholder="Ex.: 2.04" {...register('code')} />
           </Field>
-          <Field label="Natureza" error={errors.kind?.message}>
-            <select {...register('kind')}>
-              <option value="expense">Despesa (Saída)</option>
-              <option value="income">Receita (Entrada)</option>
-            </select>
-          </Field>
+          <FormSelect label="Natureza" error={errors.kind?.message} control={control} name="kind"
+            options={[{ value: 'expense', label: 'Despesa (Saída)' }, { value: 'income', label: 'Receita (Entrada)' }]} />
         </div>
         <Field label="Nome da categoria" error={errors.name?.message}>
           <input maxLength={80} placeholder="Ex.: Softwares e licenças" {...register('name')} />
         </Field>
         <ErrorText error={save.error} />
-        <FormFooter onClose={onClose} pending={save.isPending} submit="Cadastrar categoria" />
-      </form>
+      </div>
     </Modal>
   )
 }
@@ -602,19 +530,18 @@ export function BankAccountEditorModal({
   )
 
   return (
-    <Modal title="Nova conta bancária" description="Conta utilizada na baixa de parcelas e na conciliação de extratos OFX." onClose={() => { if (!save.isPending) onClose() }}>
-      <form
-        className="form-body"
-        noValidate
-        onSubmit={handleSubmit(input =>
+    <Modal title="Nova conta bancária" description="Conta utilizada na baixa de parcelas e na conciliação de extratos OFX." pending={save.isPending} onClose={onClose}
+      form={{ noValidate: true, onSubmit: handleSubmit(input =>
           save.mutate(input, {
             onSuccess: () => {
               onSaved?.(`Conta ${input.name} cadastrada.`)
               onClose()
             },
           }),
-        )}
-      >
+        ) }}
+      footer={<FormFooter pending={save.isPending} submit="Cadastrar conta" />}
+    >
+      <div className="form-body">
         <div className="form-grid">
           <Field label="Apelido da conta" error={errors.name?.message}>
             <input autoFocus maxLength={80} placeholder="Ex.: Conta Movimento" {...register('name')} />
@@ -624,8 +551,7 @@ export function BankAccountEditorModal({
           </Field>
         </div>
         <ErrorText error={save.error} />
-        <FormFooter onClose={onClose} pending={save.isPending} submit="Cadastrar conta" />
-      </form>
+      </div>
     </Modal>
   )
 }

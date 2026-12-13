@@ -9,6 +9,7 @@ import type { ProjectTask } from '../../domain/model'
 import { projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { canReadWorkRecord } from '../../domain/work-records'
 import { Badge, Empty, IconButton, LinkButton, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 
 function useVisibleTasks() {
@@ -109,18 +110,39 @@ export function TaskCalendar() {
   return <div className="page-stack">
     <PageHeading title="Tarefas e calendário" description="Consulte os prazos das tarefas disponíveis para sua conta." />
     <div className="filter-line">
-      <select className="compact-select" aria-label="Escopo das tarefas" value={scope} onChange={event => setScope(event.target.value)}>
-        <option value="mine">Minhas tarefas</option><option value="all">Todas as tarefas visíveis</option>
-        {state.users.filter(person => person.id !== user.id && availableOwners.has(person.id)).map(person =>
-          <option key={person.id} value={person.id}>{person.name}</option>)}
-      </select>
-      <select className="compact-select" aria-label="Filtrar por projeto" value={project} onChange={event => setProject(event.target.value)}>
-        <option value="">Todos os projetos</option>{Array.from(projects.values()).map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-      </select>
-      <select className="compact-select" aria-label="Filtrar tarefas por situação" value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="">Todas as situações</option><option value="late">Prazo vencido</option>
-        {Object.entries(taskStatuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-      </select>
+      <Select
+        className="select-compact"
+        aria-label="Escopo das tarefas"
+        value={scope}
+        onValueChange={setScope}
+        searchable
+        options={[
+          { value: 'mine', label: 'Minhas tarefas' },
+          { value: 'all', label: 'Todas as tarefas visíveis' },
+          ...state.users.filter(person => person.id !== user.id && availableOwners.has(person.id)).map(person =>
+ ({ value: person.id, label: person.name })),
+        ]} />
+      <Select
+        className="select-compact"
+        aria-label="Filtrar por projeto"
+        value={project}
+        onValueChange={setProject}
+        searchable
+        options={[
+          { value: '', label: 'Todos os projetos' },
+          ...Array.from(projects.values()).map(item => ({ value: item.id, label: item.name })),
+        ]} />
+      <Select
+        className="select-compact"
+        aria-label="Filtrar tarefas por situação"
+        value={status}
+        onValueChange={setStatus}
+        searchable
+        options={[
+          { value: '', label: 'Todas as situações' },
+          { value: 'late', label: 'Prazo vencido' },
+          ...Object.entries(taskStatuses).map(([value, label]) => ({ value, label })),
+        ]} />
     </div>
     <div className="dashboard-grid">
       <section className="panel calendar-panel">

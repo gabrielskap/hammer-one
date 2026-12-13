@@ -78,22 +78,19 @@ p {
 
 button,
 input,
-select,
 textarea {
   font: inherit;
 }
 
 button,
 summary,
-select,
 input[type="checkbox"],
 input[type="radio"] {
   cursor: pointer;
 }
 
 button:disabled,
-fieldset:disabled input,
-fieldset:disabled select {
+fieldset:disabled input {
   cursor: not-allowed;
   opacity: .6;
 }
@@ -1459,16 +1456,6 @@ svg {
   font-size: 13px;
 }
 
-.compact-select {
-  max-width: 100%;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 7px;
-  font-size: 12px;
-}
-
 .table-tools {
   padding: 16px 18px;
 }
@@ -1557,96 +1544,6 @@ td small {
   border-color: var(--line);
 }
 
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--brand-blue) 75%, transparent);
-  z-index: 9;
-}
-
-.modal {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(calc(100% - 24px), 540px);
-  max-height: calc(100dvh - 30px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  z-index: 10;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: 0 18px 65px #0005;
-}
-
-.modal-wide {
-  width: min(calc(100% - 24px), 820px);
-}
-
-.modal-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface);
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding: 17px 18px 14px;
-}
-
-.modal-header h2 {
-  font-size: 20px;
-  font-weight: 720;
-  letter-spacing: -.04em;
-}
-
-.modal-header p {
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 4px;
-}
-
-.modal-drawer {
-  inset: 0 auto 0 0;
-  transform: none;
-  display: flex;
-  flex-direction: column;
-  width: min(340px, calc(100% - 32px));
-  max-height: none;
-  overflow: hidden;
-  border: 0;
-  border-radius: 0 12px 12px 0;
-  background: var(--rail);
-  color: var(--rail-text);
-}
-
-.modal-drawer .modal-header {
-  flex: none;
-  align-items: center;
-  background: var(--rail);
-  border-color: var(--rail-line);
-}
-
-.modal-drawer .modal-header p,
-.modal-drawer .modal-header .icon-button {
-  color: var(--rail-text);
-}
-
-.modal-drawer .modal-header .icon-button:hover {
-  background: var(--rail-hover);
-}
-
-.modal-side-panel {
-  inset: 0 0 0 auto;
-  transform: none;
-  width: min(100%, 480px);
-  max-height: none;
-  border-radius: 16px 0 0 16px;
-}
-
 .form-body {
   padding: 16px 18px 18px;
   display: grid;
@@ -1675,7 +1572,6 @@ td small {
 }
 
 .field input,
-.field select,
 .field textarea,
 .form-body input[type="search"] {
   width: 100%;
@@ -1893,6 +1789,11 @@ input[type="radio"] {
   overflow: auto;
 }
 
+.modal-body .lgpd-term-text {
+  max-height: none;
+  overflow: visible;
+}
+
 .lgpd-gate-card {
   width: min(680px, 100%);
   padding: 26px;
@@ -1922,8 +1823,6 @@ input[type="radio"] {
 .search-results {
   display: grid;
   gap: 3px;
-  max-height: min(48dvh, 340px);
-  overflow: auto;
 }
 
 .search-results a {

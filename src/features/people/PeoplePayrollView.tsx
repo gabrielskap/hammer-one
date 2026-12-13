@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { contractTypes, formatCnpjDisplay, maskedPayLabel } from '../../domain/people'
 import { Badge, Button, Empty, LinkButton, Notice, PageHeading, initials } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
 import { dateLabel } from '../records/Records'
 import { PayValue } from './PeopleDialogs'
 import {
@@ -94,16 +95,8 @@ export function PeoplePayrollView({
                 <p>Envio de nota fiscal mensal gera título a pagar no Financeiro na categoria Pessoal</p>
               </div>
               <div className="row-actions">
-                <label className="hr-inline-label">
-                  <span>Competência</span>
-                  <input
-                    type="month"
-                    className="compact-select"
-                    aria-label="Competência das notas fiscais"
-                    value={competence}
-                    onChange={event => { if (event.target.value) setCompetence(event.target.value) }}
-                  />
-                </label>
+                <DatePicker label="Competência" className="date-compact" granularity="month" value={competence}
+                  today={today} required onValueChange={setCompetence} />
                 <LinkButton to="/setores/financeiro">Abrir Financeiro</LinkButton>
               </div>
             </div>

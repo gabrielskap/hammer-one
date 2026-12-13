@@ -94,7 +94,7 @@ export function CrmPage({ kind = 'oportunidades' }: { kind?: string }) {
             relationship={relationship} onOpen={row => open({ kind: 'entry', id: row.id })} />}
     {kind === 'oportunidades' && !data.deals.length && <Empty title="Nenhuma oportunidade cadastrada" description="Cadastre um cliente e abra a primeira oportunidade." />}
 
-    {!form && deal && <Modal title={deal.title} description="Oportunidade comercial" onClose={closeDetails} sidePanel>
+    {!form && deal && <Modal title={deal.title} description="Oportunidade comercial" onClose={closeDetails} placement="right">
       <div className="form-body crm-detail">
         <dl className="crm-detail-grid">
           <div><dt>Cliente</dt><dd>{clientNames.has(deal.clientId) ? <button type="button" className="quiet-link" onClick={() => open({ kind: 'client', id: deal.clientId })}>{clientName(deal)}</button> : clientName(deal)}</dd></div>
@@ -112,7 +112,7 @@ export function CrmPage({ kind = 'oportunidades' }: { kind?: string }) {
       </div>
     </Modal>}
 
-    {!form && client && <Modal title={client.name} description="Cliente e conta" onClose={closeDetails} sidePanel>
+    {!form && client && <Modal title={client.name} description="Cliente e conta" onClose={closeDetails} placement="right">
       <div className="form-body crm-detail">
         <dl className="crm-detail-grid">
           <div><dt>Contato</dt><dd>{client.contactName || 'Sem contato cadastrado'}</dd></div>
@@ -165,7 +165,7 @@ function EntryDetail({ entry, entries, relationship, canRevise, onClose, onOpen,
       next = entries.find(row => row.previousId === currentId)
     }
   }
-  return <Modal title={entry.title} description={describeEntry(entry)} onClose={onClose} sidePanel>
+  return <Modal title={entry.title} description={describeEntry(entry)} onClose={onClose} placement="right">
     <div className="form-body crm-detail">
       <dl className="crm-detail-grid">
         {(proposal || activity) && <div><dt>{proposal ? 'Oportunidade' : 'Cliente'}</dt><dd>{relationship}</dd></div>}

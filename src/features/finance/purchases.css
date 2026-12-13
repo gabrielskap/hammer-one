@@ -51,7 +51,6 @@
 .purchase-card-title h2 { overflow-wrap: anywhere; }
 .purchase-prose { white-space: pre-wrap; color: var(--muted); font-size: 13px; }
 
-.modal-side-panel:has(> .purchase-drawer-body) { width: min(100%, 600px); overflow-wrap: anywhere; }
 .purchase-drawer-body, .purchase-dialog-body { grid-template-columns: minmax(0, 1fr); }
 .purchase-drawer-body { gap: 17px; }
 .purchase-drawer-body h3, .purchase-workflow > summary { font-size: 14px; font-weight: 700; }
@@ -69,7 +68,6 @@
   .purchase-table-wrap { display: none; }
   .purchase-cards { display: grid; gap: 10px; }
   .purchase-cards > li { padding: 14px; }
-  .modal-side-panel:has(> .purchase-drawer-body) { width: 100vw; border-radius: 0; }
 }
 
 @media (max-width: 580px) {

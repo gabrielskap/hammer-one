@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { useWorkspaceMutation } from '../../api/client'
 import { apiClient } from '../../api/http-client'
 import { Badge, Button, ErrorText, Field, Loading, Notice } from '../../ui/components'
+import { DatePicker } from '../../ui/DatePicker'
 import { dateLabel } from '../records/Records'
 import { EmployeeDrawer } from './EmployeeDrawer'
 import { EmployeeEditor, PjInvoiceModal, TerminationModal, VacationModal } from './PeopleDialogs'
@@ -187,7 +188,7 @@ export function MyVacations() {
         </p>
       ))}
       <div className="form-grid">
-        <Field label="Início"><input type="date" value={startsOn} onChange={event => setStartsOn(event.target.value)} /></Field>
+        <DatePicker label="Início" value={startsOn} onValueChange={setStartsOn} />
         <Field label="Dias"><input type="number" min={5} max={30} value={days} onChange={event => setDays(event.target.value)} /></Field>
       </div>
       <ErrorText error={request.error} />

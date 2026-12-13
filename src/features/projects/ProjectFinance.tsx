@@ -9,6 +9,8 @@ import { billingModes, billingTermsSchema, costRateSchema, type BillingTerms, ty
 import type { OrgUnit } from '../../domain/model'
 import { useApp } from '../../app/context'
 import { Badge, Button, Empty, ErrorText, Field, FormFooter, Loading, Modal, Notice } from '../../ui/components'
+import { FormDatePicker } from '../../ui/DatePicker'
+import { FormSelect } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -18,46 +20,48 @@ export const financeKey = (projectId: string) => ['project-finance', projectId] 
 export const costRatesKey = ['cost-rates'] as const
 
 function TermsEditor({ project, terms, onClose, onSaved }: { project: OrgUnit; terms?: BillingTerms; onClose: () => void; onSaved: () => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm<BillingTerms>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<BillingTerms>({
     resolver: zodResolver(billingTermsSchema),
     defaultValues: terms ?? { clientName: '', contractRef: '', billingMode: 'ust', unitPrice: '', startsOn: '', endsOn: '' },
   })
   const save = useWorkspaceMutation((values: BillingTerms) => apiClient.saveBillingTerms(project.id, values), [financeKey(project.id)])
-  return <Modal title="Condições de cobrança" description={`${project.name} · base para valorar as medições aprovadas.`} onClose={() => { if (!save.isPending) onClose() }}>
-    <form className="form-body" noValidate onSubmit={handleSubmit(values => save.mutate(values, { onSuccess: onSaved }))}>
+  return <Modal title="Condições de cobrança" description={`${project.name} · base para valorar as medições aprovadas.`} pending={save.isPending} onClose={onClose}
+    form={{ noValidate: true, onSubmit: handleSubmit(values => save.mutate(values, { onSuccess: onSaved })) }}
+    footer={<FormFooter pending={save.isPending} submit="Salvar condições" />}
+  >
+    <div className="form-body">
       <div className="form-grid">
         <Field label="Cliente" error={errors.clientName?.message}><input autoFocus maxLength={120} {...register('clientName')} /></Field>
         <Field label="Referência do contrato" error={errors.contractRef?.message}><input maxLength={60} {...register('contractRef')} /></Field>
-        <Field label="Forma de cobrança" error={errors.billingMode?.message}><select {...register('billingMode')}>
-          {Object.entries(billingModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></Field>
+        <FormSelect label="Forma de cobrança" error={errors.billingMode?.message} control={control} name="billingMode"
+          options={Object.entries(billingModes).map(([value, label]) => ({ value, label }))} />
         <Field label="Preço unitário (R$)" error={errors.unitPrice?.message}><input inputMode="decimal" placeholder="0,00" {...register('unitPrice')} /></Field>
-        <Field label="Início da vigência" error={errors.startsOn?.message}><input type="date" {...register('startsOn')} /></Field>
-        <Field label="Fim da vigência" error={errors.endsOn?.message}><input type="date" {...register('endsOn')} /></Field>
+        <FormDatePicker label="Início da vigência" error={errors.startsOn?.message} control={control} name="startsOn" />
+        <FormDatePicker label="Fim da vigência" error={errors.endsOn?.message} control={control} name="endsOn" />
       </div>
       <ErrorText error={save.error} />
-      <FormFooter onClose={onClose} pending={save.isPending} submit="Salvar condições" />
-    </form>
+    </div>
   </Modal>
 }
 
 function CostRateEditor({ people, onClose }: { people: { id: string; name: string }[]; onClose: () => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm<CostRate>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<CostRate>({
     resolver: zodResolver(costRateSchema), defaultValues: { userId: people[0]?.id ?? '', validFrom: '', hourlyCost: '' },
   })
   const save = useWorkspaceMutation((rate: CostRate) => apiClient.saveCostRate(rate), [costRatesKey, ['project-finance']])
-  return <Modal title="Custo-hora" description="Vale a partir da data informada, até a próxima vigência cadastrada para a pessoa." onClose={() => { if (!save.isPending) onClose() }}>
-    <form className="form-body" noValidate onSubmit={handleSubmit(rate => save.mutate(rate, { onSuccess: onClose }))}>
+  return <Modal title="Custo-hora" description="Vale a partir da data informada, até a próxima vigência cadastrada para a pessoa." pending={save.isPending} onClose={onClose}
+    form={{ noValidate: true, onSubmit: handleSubmit(rate => save.mutate(rate, { onSuccess: onClose })) }}
+    footer={<FormFooter pending={save.isPending} submit="Salvar custo-hora" />}
+  >
+    <div className="form-body">
       <div className="form-grid">
-        <Field label="Pessoa" error={errors.userId?.message}><select {...register('userId')}>
-          {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-        </select></Field>
-        <Field label="Vigente a partir de" error={errors.validFrom?.message}><input type="date" {...register('validFrom')} /></Field>
+        <FormSelect label="Pessoa" error={errors.userId?.message} control={control} name="userId" searchable
+          options={people.map(person => ({ value: person.id, label: person.name }))} />
+        <FormDatePicker label="Vigente a partir de" error={errors.validFrom?.message} control={control} name="validFrom" />
         <Field label="Custo por hora (R$)" error={errors.hourlyCost?.message}><input inputMode="decimal" placeholder="0,00" {...register('hourlyCost')} /></Field>
       </div>
       <ErrorText error={save.error} />
-      <FormFooter onClose={onClose} pending={save.isPending} submit="Salvar custo-hora" />
-    </form>
+    </div>
   </Modal>
 }
 

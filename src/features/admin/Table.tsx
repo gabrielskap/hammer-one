@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { Empty, IconButton, normalize } from '../../ui/components'
+import { Select } from '../../ui/Select'
 
 const pageSize = 8
 
@@ -33,9 +34,8 @@ export function DirectoryTable<T extends { id: string; active: boolean }>({ item
       }}>Ver todos os registros</button>
     </div> : <div className="table-tools">
       <label className="filter-search"><Search size={17} /><input type="search" aria-label={`Buscar em ${label}`} placeholder="Buscar…" value={search} onChange={event => { setSearch(event.target.value); setPage(0) }} /></label>
-      <select className="compact-select" aria-label="Filtrar por status" value={status} onChange={event => { setStatus(event.target.value); setPage(0) }}>
-        <option value="all">Todos os status</option><option value="active">Ativos</option><option value="inactive">Inativos</option>
-      </select>
+      <Select className="select-compact" aria-label="Filtrar por status" value={status} onValueChange={nextValue => { setStatus(nextValue); setPage(0) }}
+        options={[{ value: 'all', label: 'Todos os status' }, { value: 'active', label: 'Ativos' }, { value: 'inactive', label: 'Inativos' }]} />
     </div>}
     {filtered.length ? <div className="table-scroll"><table><thead><tr>{columns.map(head => <th key={head} scope="col">{head}</th>)}</tr></thead>
       <tbody>{filtered.slice(start, start + pageSize).map(item => <tr key={item.id}>{row(item)}</tr>)}</tbody></table></div> :

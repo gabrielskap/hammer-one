@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { apiClient } from '../api/http-client'
 import { passwordChangeSchema } from '../domain/model'
-import { Button, ErrorText, Field, Modal, Notice } from '../ui/components'
+import { Button, ErrorText, Field, Modal, ModalClose, Notice } from '../ui/components'
 import { useApp } from './context'
 
 const formSchema = passwordChangeSchema.and(z.object({ confirmation: z.string() }))
@@ -25,14 +25,19 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
     onSuccess: () => { reset(); setDone(true) },
   })
 
-  return <Modal title="Minha conta" description={`${user.name} · ${user.email}`} onClose={() => { if (!change.isPending) onClose() }}>
+  const canChangePassword = authOptions?.password
+  return <Modal title="Minha conta" description={`${user.name} · ${user.email}`} pending={change.isPending} onClose={onClose}
+    form={canChangePassword ? { noValidate: true, onSubmit: handleSubmit(input => { setDone(false); change.mutate(input) }) } : undefined}
+    footer={canChangePassword ? <>
+      <ModalClose asChild><Button variant="outline" disabled={change.isPending}>Fechar</Button></ModalClose>
+      <Button type="submit" loading={change.isPending}>{change.isPending ? 'Salvando…' : 'Alterar senha'}</Button>
+    </> : undefined}>
     <div className="form-body">
       <dl className="account-summary">
         <div><dt>Unidade</dt><dd>{unit?.name ?? '—'}</dd></div>
         {profiles && <div><dt>Perfis</dt><dd>{profiles}</dd></div>}
       </dl>
-      {authOptions?.password ? <form className="form-body account-password" noValidate
-        onSubmit={handleSubmit(input => { setDone(false); change.mutate(input) })}>
+      {canChangePassword ? <div className="form-body account-password">
         <h3>Alterar senha</h3>
         <p className="muted">As outras sessões abertas desta conta serão encerradas. Contas com login corporativo alteram a senha no provedor.</p>
         <Field label="Senha atual" error={errors.currentPassword?.message}>
@@ -47,11 +52,7 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         </Field>
         <ErrorText error={change.error} />
         {done && <Notice>Senha alterada. As outras sessões foram encerradas.</Notice>}
-        <div className="form-footer">
-          <Button variant="outline" onClick={onClose} disabled={change.isPending}>Fechar</Button>
-          <Button type="submit" disabled={change.isPending}>{change.isPending ? 'Salvando…' : 'Alterar senha'}</Button>
-        </div>
-      </form> : <p className="muted">O acesso desta conta é gerenciado pelo provedor corporativo.</p>}
+      </div> : <p className="muted">O acesso desta conta é gerenciado pelo provedor corporativo.</p>}
     </div>
   </Modal>
 }

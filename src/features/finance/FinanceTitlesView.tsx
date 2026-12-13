@@ -5,6 +5,8 @@ import { Fragment, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { approvalStatuses, titleKinds, titleStatuses, type FinanceOverview, type TitleKind } from '../../domain/finance-titles'
 import { Badge, Button, Empty, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
+import { DatePicker } from '../../ui/DatePicker'
 import { dateLabel } from '../records/Records'
 import { ExpandChevron, TitleActionMenu } from './FinanceDialogs'
 import {
@@ -486,65 +488,44 @@ export function FinanceTitlesView({
             </div>
 
             <div className="fin-toolbar-selects">
-              <select
-                className="compact-select fin-select"
+              <Select
+                className="select-compact fin-select"
                 aria-label="Filtrar por centro de custo"
                 value={unitId}
-                onChange={event => setUnitId(event.target.value)}
-              >
-                <option value="">Todos os centros de custo</option>
-                {units.map(unit => (
-                  <option key={unit.id} value={unit.id}>{unit.name}</option>
-                ))}
-              </select>
+                onValueChange={setUnitId}
+                searchable
+                options={[{ value: '', label: 'Todos os centros de custo' }, ...units.map(unit => ({ value: unit.id, label: unit.name }))]} />
 
-              <select
-                className="compact-select fin-select"
+              <Select
+                className="select-compact fin-select"
                 aria-label="Filtrar por categoria"
                 value={categoryId}
-                onChange={event => setCategoryId(event.target.value)}
-              >
-                <option value="">Todas as categorias</option>
-                {categories.map(category => (
-                  <option key={category.id} value={category.id}>{category.code} · {category.name}</option>
-                ))}
-              </select>
+                onValueChange={setCategoryId}
+                searchable
+                options={[
+                  { value: '', label: 'Todas as categorias' },
+                  ...categories.map(category => ({ value: category.id, label: `${category.code} · ${category.name}` })),
+                ]} />
 
-              <select
-                className="compact-select fin-select"
+              <Select
+                className="select-compact fin-select"
                 aria-label="Filtrar por período de vencimento"
-                value={period}
-                onChange={event => setPeriod(event.target.value as FinancePeriodPreset)}
-              >
-                <option value="all">Todos os períodos</option>
-                <option value="this_month">Este mês</option>
-                <option value="next_30">Próximos 30 dias</option>
-                <option value="overdue">Somente vencidos</option>
-                <option value="custom">Período personalizado</option>
-              </select>
+                value={String(period)}
+                onValueChange={nextValue => setPeriod(nextValue as FinancePeriodPreset)}
+                options={[
+                  { value: 'all', label: 'Todos os períodos' },
+                  { value: 'this_month', label: 'Este mês' },
+                  { value: 'next_30', label: 'Próximos 30 dias' },
+                  { value: 'overdue', label: 'Somente vencidos' },
+                  { value: 'custom', label: 'Período personalizado' },
+                ]} />
             </div>
           </div>
 
           {period === 'custom' && (
             <div className="fin-custom-dates">
-              <label className="fin-inline-label">
-                <span>Vencimento de</span>
-                <input
-                  type="date"
-                  className="compact-select"
-                  value={customFrom}
-                  onChange={event => setCustomFrom(event.target.value)}
-                />
-              </label>
-              <label className="fin-inline-label">
-                <span>até</span>
-                <input
-                  type="date"
-                  className="compact-select"
-                  value={customTo}
-                  onChange={event => setCustomTo(event.target.value)}
-                />
-              </label>
+              <DatePicker label="Vencimento de" className="date-compact" value={customFrom} onValueChange={setCustomFrom} />
+              <DatePicker label="Vencimento até" className="date-compact" value={customTo} onValueChange={setCustomTo} />
             </div>
           )}
         </div>

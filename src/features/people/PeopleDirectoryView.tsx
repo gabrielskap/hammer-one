@@ -2,6 +2,7 @@ import { Eye, EyeOff, Plus, Search, SlidersHorizontal, UserRound } from 'lucide-
 import { useState } from 'react'
 import { contractTypes, hasExpiringVacation } from '../../domain/people'
 import { Badge, Button, Empty, Notice, PageHeading, initials } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { dateLabel } from '../records/Records'
 import { CpfValue, EmployeeActionMenu, PayValue } from './PeopleDialogs'
 import {
@@ -154,17 +155,13 @@ export function PeopleDirectoryView({
               ))}
             </div>
 
-            <select
-              className="compact-select hr-unit-select"
+            <Select
+              className="select-compact hr-unit-select"
               aria-label="Filtrar por setor ou unidade"
               value={unitId}
-              onChange={event => setUnitId(event.target.value)}
-            >
-              <option value="">Todos os setores</option>
-              {units.map(unit => (
-                <option key={unit.id} value={unit.id}>{unit.name}</option>
-              ))}
-            </select>
+              onValueChange={setUnitId}
+              searchable
+              options={[{ value: '', label: 'Todos os setores' }, ...units.map(unit => ({ value: unit.id, label: unit.name }))]} />
           </div>
         </div>
 

@@ -9,6 +9,7 @@ import type { OrgUnit, ProjectTask, TaskStatus } from '../../domain/model'
 import { projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { canReadProjectBook } from '../../domain/work-records'
 import { Badge, Empty, ErrorText, IconButton, normalize, Notice, PageHeading } from '../../ui/components'
+import { Select } from '../../ui/Select'
 import { ProjectEditor, TaskEditor } from './ProjectForms'
 import { portfolioRoute, portfolioStatuses, shortProjectDate, type PortfolioProject } from './portfolioModel'
 
@@ -43,15 +44,36 @@ export function CrossProjectTasks({ rows }: { rows: PortfolioProject[] }) {
       <label className="filter-search portfolio-search"><Search size={17} aria-hidden="true" />
         <input type="search" aria-label="Buscar tarefas" placeholder="Buscar tarefa, projeto ou responsável…" value={query} onChange={event => setQuery(event.target.value)} />
       </label>
-      <select className="compact-select" aria-label="Filtrar tarefas por projeto" value={projectId} onChange={event => setProjectId(event.target.value)}>
-        <option value="">Todos os projetos</option>{rows.filter(row => row.canReadTasks).map(({ project }) => <option key={project.id} value={project.id}>{project.name}</option>)}
-      </select>
-      <select className="compact-select" aria-label="Filtrar tarefas por status" value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="">Todos os status</option>{Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-      <select className="compact-select" aria-label="Filtrar tarefas por responsável" value={owner} onChange={event => setOwner(event.target.value)}>
-        <option value="">Todos os responsáveis</option>{owners.map(id => <option value={id || 'unassigned'} key={id}>{names.get(id) ?? 'Sem responsável'}</option>)}
-      </select>
+      <Select
+        className="select-compact"
+        aria-label="Filtrar tarefas por projeto"
+        value={projectId}
+        onValueChange={setProjectId}
+        searchable
+        options={[
+          { value: '', label: 'Todos os projetos' },
+          ...rows.filter(row => row.canReadTasks).map(({ project }) => ({ value: project.id, label: project.name })),
+        ]} />
+      <Select
+        className="select-compact"
+        aria-label="Filtrar tarefas por status"
+        value={status}
+        onValueChange={setStatus}
+        searchable
+        options={[
+          { value: '', label: 'Todos os status' },
+          ...Object.entries(taskStatuses).map(([value, label]) => ({ value, label })),
+        ]} />
+      <Select
+        className="select-compact"
+        aria-label="Filtrar tarefas por responsável"
+        value={owner}
+        onValueChange={setOwner}
+        searchable
+        options={[
+          { value: '', label: 'Todos os responsáveis' },
+          ...owners.map(id => ({ value: id || 'unassigned', label: names.get(id) ?? 'Sem responsável' })),
+        ]} />
     </div>
     {visible.length ? <div className="panel portfolio-table-wrap">
       <table className="portfolio-table portfolio-task-table" role="table" aria-label="Tarefas e entregas dos projetos">
@@ -63,10 +85,13 @@ export function CrossProjectTasks({ rows }: { rows: PortfolioProject[] }) {
             <td role="cell"><strong>{task.title}</strong><Link className="portfolio-table-link" to={projectPath(project.id)}>{project.name}</Link></td>
             <td role="cell" data-label="Responsável">{names.get(task.assigneeId) ?? 'Sem responsável'}</td>
             <td role="cell" data-label="Prazo">{task.dueOn ? <time dateTime={task.dueOn}>{shortProjectDate(task.dueOn)}</time> : 'A definir'}</td>
-            <td role="cell" data-label="Status">{editable ? <select className="compact-select" aria-label={`Situação de ${task.title}`} value={task.status} disabled={move.isPending}
-              onChange={event => { setNotice(''); move.mutate({ task, next: event.target.value as TaskStatus }, { onSuccess: () => setNotice('Situação da tarefa atualizada.') }) }}>
-              {Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select> : <Badge tone={task.status === 'done' ? 'green' : 'neutral'}>{taskStatuses[task.status]}</Badge>}</td>
+            <td role="cell" data-label="Status">{editable ? <Select
+              className="select-compact"
+              aria-label={`Situação de ${task.title}`}
+              value={task.status}
+              disabled={move.isPending}
+              onValueChange={nextValue => { setNotice(''); move.mutate({ task, next: nextValue as TaskStatus }, { onSuccess: () => setNotice('Situação da tarefa atualizada.') }) }}
+              options={Object.entries(taskStatuses).map(([value, label]) => ({ value, label }))} /> : <Badge tone={task.status === 'done' ? 'green' : 'neutral'}>{taskStatuses[task.status]}</Badge>}</td>
             <td role="cell" className="portfolio-task-actions">
               {editable && <IconButton label={`Editar tarefa ${task.title}`} onClick={() => setEditing({ project, task })}><Pencil size={15} /></IconButton>}
               {hoursProjects.has(project.id) && <Link className="portfolio-table-link" to={portfolioRoute('horas', { projeto: project.id, tarefa: task.id })}>Horas</Link>}

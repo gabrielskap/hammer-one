@@ -41,8 +41,6 @@
 .contracts-expiry li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 0; overflow-wrap: anywhere; }
 
 .contract-dialog-body { grid-template-columns: minmax(0, 1fr); }
-.modal:has(> .contract-dialog-body) .modal-header > div { min-width: 0; overflow-wrap: anywhere; }
-.contract-print { justify-self: end; }
 
 @container contracts-page (min-width: 1060px) {
   .contracts-layout-with-models { grid-template-columns: minmax(0, 1fr) minmax(270px, 29%); }
@@ -66,8 +64,6 @@
   .contracts-section-heading { padding: 13px; }
   .contracts-model-list > li { padding-inline: 11px; }
   .contracts-model-list li > .button { min-height: 42px; padding-inline: 6px; }
-  .contract-print { justify-self: stretch; }
-  .contract-dialog-body .form-footer > .button { flex: 1 1 auto; }
 }
 
 /* Editor de modelos e folha do documento. */
@@ -107,7 +103,8 @@
 .designer-stats dt { color: var(--muted); font-size: 11px; font-weight: 600; }
 .designer-stats dd { margin: 3px 0 0; font-size: 21px; font-weight: 730; letter-spacing: -.04em; }
 .designer-inline { display: flex; gap: 8px; }
-.designer-inline input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; padding: 8px 9px; background: var(--surface); color: var(--text); }
+.designer-inline .select-field { flex: 1; }
+.designer-inline > input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; padding: 8px 9px; background: var(--surface); color: var(--text); }
 
 .designer-import { display: grid; gap: 11px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--brand-green) 5%, var(--surface)); }
 .designer-import h3 { display: inline-flex; align-items: center; gap: 6px; }
@@ -165,6 +162,7 @@
 .designer-preview-head span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
 .designer-preview-head i { width: 10px; height: 10px; border-radius: 3px; background: #fde68a; border: 1px dashed #d99a06; }
 .paper-scroll { background: color-mix(in srgb, var(--brand-blue) 9%, var(--bg)); border: 1px solid var(--line); border-radius: 13px; padding: 14px; max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.paper-scroll.paper-reading { max-height: none; overflow: visible; }
 
 /* A folha é sempre branca, como o papel impresso, também no tema escuro. */
 .paper { overflow-wrap: anywhere; background: #fff; color: #1d2430; font: 13px/1.62 Georgia, "Times New Roman", serif; padding: 46px 50px 56px; border-radius: 4px; box-shadow: 0 1px 3px #0002, 0 8px 28px #0b2a4a14; }
@@ -193,7 +191,6 @@
   .designer-tabs { flex-wrap: wrap; overflow: visible; }
   .designer-tabs button { flex: 1 1 8rem; min-width: 0; }
   .paper-scroll { padding: 8px; }
-  .paper-scroll.paper-reading { max-height: none; }
   .paper { padding: 26px 20px 34px; }
   .designer-stats { grid-template-columns: minmax(0, 1fr); }
   .signature-rows li, .variable-rows li { grid-template-columns: minmax(0, 1fr); }
@@ -201,5 +198,4 @@
 }
 
 @media (min-width: 641px) {
-  .paper-scroll.paper-reading { max-height: 62dvh; }
 }

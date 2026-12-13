@@ -7,6 +7,8 @@ import { orgTypes, parentTypes, projectInputSchema, taskInputSchema } from '../.
 import type { OrgUnit, ProjectInput, ProjectTask, TaskInput } from '../../domain/model'
 import { draftProjectTarget, projectTarget, projectTaskResource, taskStatuses } from '../../domain/projects'
 import { Button, ConfirmDialog, ErrorText, Field, FormFooter, Modal } from '../../ui/components'
+import { FormDatePicker } from '../../ui/DatePicker'
+import { FormSelect } from '../../ui/Select'
 
 type EditorCallbacks = {
   onClose: () => void
@@ -24,7 +26,7 @@ export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & {
   }
   const parents = state.org.filter(unit => unit.active && parentTypes.project.includes(unit.type) &&
     possibleOwners.some(owner => canSaveIn(unit.id, owner)))
-  const { register, handleSubmit, formState: { errors } } = useForm<ProjectInput>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<ProjectInput>({
     resolver: zodResolver(projectInputSchema),
     defaultValues: {
       name: project?.name ?? '',
@@ -46,30 +48,31 @@ export function ProjectEditor({ project, onClose, onSaved }: EditorCallbacks & {
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title={project ? 'Editar projeto' : 'Novo projeto'} description="Preencha o cadastro e escolha uma unidade superior para o projeto." onClose={close}>
-    <form className="form-body" noValidate onSubmit={handleSubmit(submit)}>
+  return <Modal title={project ? 'Editar projeto' : 'Novo projeto'} description="Preencha o cadastro e escolha uma unidade superior para o projeto." onClose={close}
+    form={{ noValidate: true, onSubmit: handleSubmit(submit) }}
+    pending={mutation.isPending}
+    footer={<FormFooter pending={mutation.isPending} submit={project ? 'Salvar projeto' : 'Cadastrar projeto'} />}
+  >
+    <div className="form-body">
       <div className="form-grid">
-        <Field label="Nome do projeto" error={errors.name?.message}><input autoFocus maxLength={80} {...register('name')} /></Field>
+        <Field label="Nome do projeto" className="form-span" error={errors.name?.message}><input autoFocus maxLength={80} {...register('name')} /></Field>
         <Field label="Código" error={errors.code?.message}><input maxLength={20} {...register('code')} /></Field>
-        <Field label="Unidade superior" error={errors.parentId?.message}>
-          <select {...register('parentId')} required>
-            <option value="">Selecione uma unidade</option>
-            {parents.map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {orgTypes[unit.type]}</option>)}
-          </select>
-        </Field>
-        <Field label="Responsável pelo projeto" error={errors.ownerId?.message}>
-          <select {...register('ownerId')}>
-            <option value="">Sem responsável</option>
-            {owners.map(person => <option value={person.id} key={person.id}>{person.name}{person.active ? '' : ' (inativo)'}</option>)}
-          </select>
-        </Field>
-        <Field label="Data de início" error={errors.startsOn?.message}><input type="date" {...register('startsOn')} /></Field>
-        <Field label="Data de entrega" error={errors.dueOn?.message}><input type="date" {...register('dueOn')} /></Field>
+        <FormSelect label="Unidade superior" error={errors.parentId?.message} control={control} name="parentId" required searchable
+          options={[
+            { value: '', label: 'Selecione uma unidade' },
+            ...parents.map(unit => ({ value: unit.id, label: `${unit.name} · ${orgTypes[unit.type]}` })),
+          ]} />
+        <FormSelect label="Responsável pelo projeto" error={errors.ownerId?.message} control={control} name="ownerId" searchable
+          options={[
+            { value: '', label: 'Sem responsável' },
+            ...owners.map(person => ({ value: person.id, label: `${person.name}${person.active ? '' : ' (inativo)'}` })),
+          ]} />
+        <FormDatePicker label="Data de início" error={errors.startsOn?.message} control={control} name="startsOn" />
+        <FormDatePicker label="Data de entrega" error={errors.dueOn?.message} control={control} name="dueOn" />
       </div>
       <Field label="Descrição" error={errors.description?.message}><textarea rows={3} maxLength={600} {...register('description')} /></Field>
       <ErrorText error={mutation.error} />
-      <FormFooter onClose={close} pending={mutation.isPending} submit={project ? 'Salvar projeto' : 'Cadastrar projeto'} />
-    </form>
+    </div>
   </Modal>
 }
 
@@ -82,7 +85,7 @@ export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks 
   }
   const assignees = state.users.filter(person => (person.active || person.id === task?.assigneeId) && canAssign(person.id))
   const canUnassign = canAssign('')
-  const { register, handleSubmit, formState: { errors } } = useForm<TaskInput>({
+  const { control, register, handleSubmit, formState: { errors } } = useForm<TaskInput>({
     resolver: zodResolver(taskInputSchema),
     defaultValues: task ?? {
       title: '',
@@ -110,29 +113,28 @@ export function TaskEditor({ project, task, onClose, onSaved }: EditorCallbacks 
     } catch { /* mutation state holds the error */ }
   }
 
-  return <Modal title={task ? 'Editar tarefa' : 'Nova tarefa'} description={`Atividade vinculada a ${project.name}.`} onClose={close}>
-    <form className="form-body" noValidate onSubmit={handleSubmit(submit)}>
+  return <Modal title={task ? 'Editar tarefa' : 'Nova tarefa'} description={`Atividade vinculada a ${project.name}.`} onClose={close}
+    form={{ noValidate: true, onSubmit: handleSubmit(submit) }}
+    pending={mutation.isPending}
+    footer={<FormFooter pending={mutation.isPending} submit={task ? 'Salvar tarefa' : 'Criar tarefa'} />}
+  >
+    <div className="form-body">
       <Field label="Título da tarefa" error={errors.title?.message}><input autoFocus maxLength={100} {...register('title')} /></Field>
       <div className="form-grid">
-        <Field label="Responsável pela tarefa" error={errors.assigneeId?.message}>
-          <select {...register('assigneeId')}>
-            {canUnassign && <option value="">Sem responsável</option>}
-            {assignees.map(person => <option value={person.id} key={person.id}>{person.name}{person.active ? '' : ' (inativo)'}</option>)}
-          </select>
-        </Field>
-        <Field label="Prazo" error={errors.dueOn?.message}><input type="date" {...register('dueOn')} /></Field>
-        <Field label="Situação da tarefa" error={errors.status?.message}>
-          <select {...register('status')}>
-            {Object.entries(taskStatuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select>
-        </Field>
+        <FormSelect label="Responsável pela tarefa" error={errors.assigneeId?.message} control={control} name="assigneeId" searchable
+          options={[
+            ...(canUnassign ? [{ value: '', label: 'Sem responsável' }] : []),
+            ...assignees.map(person => ({ value: person.id, label: `${person.name}${person.active ? '' : ' (inativo)'}` })),
+          ]} />
+        <FormDatePicker label="Prazo" error={errors.dueOn?.message} control={control} name="dueOn" />
+        <FormSelect label="Situação da tarefa" error={errors.status?.message} control={control} name="status" searchable
+          options={Object.entries(taskStatuses).map(([value, label]) => ({ value, label }))} />
       </div>
       <Field label="Descrição" error={errors.description?.message}><textarea rows={3} maxLength={600} {...register('description')} /></Field>
       <ErrorText error={mutation.error} />
       {canArchive && <Button variant="ghost" className="self-start" onClick={() => { archive.reset(); setConfirming(true) }}>
         Arquivar tarefa
       </Button>}
-      <FormFooter onClose={close} pending={mutation.isPending} submit={task ? 'Salvar tarefa' : 'Criar tarefa'} />
-    </form>
+    </div>
   </Modal>
 }
